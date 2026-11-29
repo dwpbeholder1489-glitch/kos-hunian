@@ -1245,7 +1245,7 @@ input::placeholder,textarea::placeholder{color:var(--muted-2)}
 @media (pointer:coarse){.topbar .iconbtn,.topbar .helpbtn{width:44px;height:44px;min-height:44px}}
 .tb-search{position:relative;flex:1;max-width:520px;display:flex;align-items:center;gap:8px;height:40px;padding:0 10px 0 12px;border:1px solid var(--line);border-radius:var(--radius-md);background:var(--bg);color:var(--muted)}
 .tb-search:focus-within{border-color:var(--gold);box-shadow:0 0 0 3px var(--glow);background:var(--surface)}
-.tb-search input{flex:1;border:0;background:transparent;min-height:0;height:38px;padding:0;font-size:14px;outline:none}
+.tb-search input{flex:1;border:0;background:transparent;min-height:0;height:38px;padding:0;font-size:16px;outline:none}
 .tb-search input::-webkit-search-cancel-button{display:none}
 .tb-kbd{font:600 11px var(--font);color:var(--muted-2);border:1px solid var(--line);border-radius:4px;padding:1px 5px;white-space:nowrap}
 .tb-results{position:absolute;top:calc(100% + 6px);left:0;right:0;z-index:30;display:flex;flex-direction:column;gap:2px;max-height:60vh;overflow:auto;padding:6px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-lg);box-shadow:var(--shadow-md)}

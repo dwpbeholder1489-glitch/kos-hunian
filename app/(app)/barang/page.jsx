@@ -94,7 +94,18 @@ function InventoryWorkspace({ kosId, ver, kos }) {
   const [layout, setLayout] = useState('list');
   const [showSummary, setShowSummary] = useState(true);
   const [extra, setExtra] = useState(null);
-  useEffect(() => { try { const t = new URLSearchParams(window.location.search).get('tab'); if (['kedaluwarsa', 'kesehatan'].includes(t)) setF(t); } catch {} }, []);
+  useEffect(() => {
+    try {
+      const u = new URLSearchParams(window.location.search);
+      const t = u.get('tab');
+      if (['kedaluwarsa', 'kesehatan'].includes(t)) setF(t);
+      // dari Pencarian Bisnis: ?kondisi=kosong|menipis|negatif (filter stok) dan ?cari=<nama/kode barang>
+      const k = u.get('kondisi');
+      if (['kosong', 'menipis', 'negatif'].includes(k)) { setF(k); setShowSummary(false); }
+      const c = u.get('cari');
+      if (c) { setQ(c.slice(0, 80)); setShowSummary(false); }
+    } catch {}
+  }, []);
   const [edit, setEdit] = useState(null);   // null | 'new' | product
   useBaru(() => setEdit('new'));
   const [adj, setAdj] = useState(null);

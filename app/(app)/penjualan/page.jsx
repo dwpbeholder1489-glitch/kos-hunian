@@ -54,6 +54,8 @@ export default function Penjualan() {
   useEffect(() => { try { const t = new URLSearchParams(window.location.search).get('tab'); if (t === 'nota' || t === 'offline') setTab(t); } catch {} }, []);
   // dari daftar transaksi offline: buka detail penjualannya
   const openSale = async (id) => { const { data, error } = await supabase.rpc('sale_detail', { p_sale: id }); if (error) return toast(errMsg(error)); if (data?.sale) setOpen({ ...data.sale, contact_name: data.contact?.name }); };
+  // ?nota=<id penjualan> dari Pencarian Bisnis: langsung buka detail nota
+  useEffect(() => { try { const id = new URLSearchParams(window.location.search).get('nota'); if (id && /^[0-9a-f-]{36}$/i.test(id)) openSale(id); } catch {} }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   const load = async () => {
     // kasir hanya menerima penjualannya sendiri, tanpa harga modal (diatur database)
     const id = ++request.current;

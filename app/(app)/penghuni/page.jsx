@@ -49,7 +49,11 @@ export default function Penghuni() {
   const [sheet, setSheet] = useState(null);
   const add = () => setSheet({ t: 'edit', occ: null });
   useBaru(add);
-  const overdueView = useSearchParams().get('tunggakan') === '1';
+  const params = useSearchParams();
+  const overdueView = params.get('tunggakan') === '1';
+  // dari Pencarian Bisnis: ?penghuni=<id> membuka profil penghuni
+  const linkedOcc = params.get('penghuni');
+  useEffect(() => { if (linkedOcc && /^[0-9a-f-]{36}$/i.test(linkedOcc)) setSheet({ t: 'detail', id: linkedOcc }); }, [linkedOcc]);
   useEffect(() => {
     if (overdueView) {
       setF('semua');
