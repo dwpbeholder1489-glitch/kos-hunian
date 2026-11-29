@@ -99,6 +99,7 @@ const P = {
   '/aset': <><path d="M3 21h18M5 21V8l7-4 7 4v13" /><path d="M9 21v-5h6v5M9 11h.01M15 11h.01" /></>,
   '/risiko': <><path d="M12 3 2 20h20L12 3z" /><path d="M12 10v4M12 17h.01" /></>,
   '/anggaran': <><path d="M4 20V10M10 20V4M16 20v-7M21 20H3" /></>,
+  '/dana': <><path d="M19 7V5a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v3m0 4v3a1 1 0 0 1-1 1H5a2 2 0 0 1-2-2V6" /><path d="M22 12v4h-4a2 2 0 0 1 0-4z" /></>,
   '/booking-event': <><rect x="5" y="4" width="14" height="17" rx="2" /><path d="M9 4V2.5h6V4M9 12l2 2 4-4" /></>,
   '/jadwal': <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M8 3v4M16 3v4M3 10h18M8 14h2M14 14h2M8 17h2" /></>,
   '/vendor': <><path d="M4 10h16l-1.5-5h-13z" /><path d="M5 10v10h14V10M9 20v-5h6v5" /></>,

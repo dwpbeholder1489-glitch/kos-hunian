@@ -26,6 +26,7 @@ const MENUS_TOKO = [
   ['Prospek & tindak lanjut', 'Calon pelanggan/penghuni, tahapan, catatan, jadwal hubungi lagi'],
   ['Halaman bisnis', 'Tautan publik: profil, katalog/kamar, formulir permintaan (Portal, Paket Pro)'],
   ['Kas & kasbon', 'Saldo kas/bank, biaya, kasbon pelanggan, utang, pinjaman & cicilan'],
+  ['Manajemen Dana', 'Pos dana virtual, alokasi laba, Kas Bebas, keuntungan aman dibagikan, target & proyeksi'],
   ['Barang & stok', 'Barang, satuan, harga, barcode, label, tombol cepat'],
   ['Pelanggan & supplier', 'Kontak, sisa kasbon/utang, riwayat'],
   ['Laporan', 'Laba, barang terlaris dan tidak laku'],
@@ -1224,6 +1225,26 @@ const PARTS = [
       <>Acara molor atau maju? Tekan <b>Geser jadwal</b>: pilih hari, mulai dari jam berapa, mundur/maju berapa menit. Semua kegiatan berikutnya yang belum selesai ikut bergeser sekaligus dan tercatat di riwayat event.</>,
       <>Di <b>Jadwal &amp; Tim</b>, kartu <b>Agenda</b> menampilkan rundown semua event hari ini; ketuk tanggal di kalender untuk agenda hari lain. PIC bisa menekan Mulai/Selesai langsung dari sana.</>,
     ], <>Status pelaksanaan bukan perubahan isi rundown (tidak membuat versi baru). Menjalankan &amp; menggeser rundown tetap bisa walau paket turun; menambah &amp; mengubah item butuh Paket Dasar.</>, null, null, 'dasar'],
+  ]],
+  ['AV', 'Keuangan: Manajemen Dana Bisnis', [
+    ['Membaca Ringkasan Dana, Kas Bebas & Keuntungan Aman', 'Keuangan › Manajemen Dana › Ringkasan', [
+      <><b>Pos dana</b> adalah amplop berlabel di dalam satu dompet: uangnya tetap saldo <b>Kas + Bank</b> di Pembukuan. Total semua pos tidak boleh melebihi kas nyata; sisanya tampil sebagai <b>Belum dialokasikan</b>.</>,
+      <>Kartu kiri: <b>Laba Bersih</b> bulan terpilih (dari jurnal, dibanding bulan lalu), <b>Saldo Kas Aktual</b>, <b>Kas Bebas</b>, dan <b>Keuntungan Aman Dibagikan</b>. Ketuk angka mana pun untuk melihat cara hitung dan baris jurnal sumbernya.</>,
+      <><b>Kas Bebas</b> = kas &amp; bank − cadangan modal kerja − kewajiban jatuh tempo 30 hari (utang supplier, cicilan pinjaman, PPh &amp; PPN terutang) − biaya operasional 30 hari − dana terproteksi lain − batas minimum kas. Setiap cadangan memakai yang lebih besar antara saldo pos dan kebutuhan dari data (rata-rata 3 bulan terakhir), agar tidak dihitung dua kali.</>,
+      <><b>Keuntungan Aman Dibagikan</b> = yang lebih kecil antara Kas Bebas dan laba yang belum diambil (laba kumulatif − prive kumulatif), tidak pernah minus. <b>Rekomendasi Sistem</b> memakai aturan tertulis (bukan AI) dan selalu menyebut angka buktinya.</>,
+    ], <>Ringkasan, Kas Bebas, Keuntungan Aman Dibagikan, dan Pengambilan Pemilik tersedia di semua paket. Pos dana, aturan, alokasi, target, transfer, proteksi, dan proyeksi mulai Paket Bisnis.</>],
+    ['Membuat pos dana & mengalokasikan laba', 'Manajemen Dana › Pos Dana · Aturan Alokasi · Alokasi Laba', [
+      <>Tab <b>Pos Dana</b> › <b>Buat pos usulan</b> (Modal Kerja, Operasional, Dana Darurat, Pengembangan, Investasi Aset, Utang &amp; Pajak, Dana Pemilik — tanpa saldo &amp; tanpa persen) atau <b>Pos Baru</b>. Tiap pos punya <b>peran</b>, warna, target opsional, saldo minimum opsional, dan tanda <b>Terproteksi</b>.</>,
+      <>Tab <b>Aturan Alokasi</b>: isi persen laba per pos (total maks. 100%; sisanya tetap Belum dialokasikan), pilih <b>Manual</b> atau <b>Otomatis tiap awal bulan</b>, lalu <b>Simpan Aturan</b>. Setiap perubahan tercatat di Riwayat Penggunaan › Perubahan aturan.</>,
+      <>Tab <b>Alokasi Laba</b>: pilih bulan yang sudah selesai, periksa usulan, ubah nominal bila perlu (<b>Ubah nominal manual</b>), lalu <b>Alokasikan Laba</b>. Bila sebagian laba belum menjadi kas (mis. masih piutang), nominal dipotong sebanding agar pos tidak melebihi kas nyata. Satu bulan hanya sekali; <b>Batalkan</b> (alasan wajib) untuk mengulang.</>,
+      <><b>Isi dari Kas</b> (dari Belum dialokasikan), <b>Lepas ke Kas</b>, dan <b>Transfer Antarpos</b> hanya memindahkan label. Pos <b>Terproteksi</b> (bawaan: Dana Darurat, Utang &amp; Pajak) wajib diberi alasan bila dipindah atau dipakai.</>,
+    ], <>Alokasi, isi, lepas, dan transfer TIDAK membuat jurnal, beban, pendapatan, atau catatan kas — laba rugi, neraca, dan arus kas tidak berubah. Pos tidak bisa diarsipkan selama saldonya bukan 0.</>, null, null, 'bisnis'],
+    ['Menandai penggunaan dana, target, proyeksi & pengambilan pemilik', 'Manajemen Dana › Riwayat Penggunaan · Target Dana · Proyeksi Dana · Pengambilan Pemilik', [
+      <>Uang keluar tetap dicatat di menu biasanya (Pengeluaran, Belanja tunai/transfer, Kas › prive/bayar pinjaman/pajak, Bayar utang). Di <b>Riwayat Penggunaan</b> › <b>Uang keluar</b> ketuk <b>Tandai</b> untuk memilih pos sumbernya — sistem menyarankan pos sesuai jenis transaksi. Melebihi saldo pos tetap boleh (saldo pos menjadi minus dan ditandai).</>,
+      <>Transaksi yang dihapus/dibatalkan otomatis tidak lagi mengurangi pos (tertulis <b>transaksi sumber dihapus</b>). <b>Lepas tanda</b> tidak mengubah transaksinya.</>,
+      <><b>Target Dana</b>: progres, kekurangan, kebutuhan per bulan sampai tanggal target, dan perkiraan tercapai dari rata-rata alokasi. <b>Proyeksi Dana</b> (berlabel PROYEKSI): kas &amp; saldo pos 3/6/12 bulan dari rata-rata jurnal dengan asumsi pertumbuhan dan prive yang Anda isi.</>,
+      <><b>Pengambilan Pemilik</b>: catat prive (masuk ke Kas seperti biasa, jurnal Prive ↔ Kas/Bank) dan pilih pos sumbernya. Di atas Keuntungan Aman Dibagikan tetap bisa dicatat dengan alasan, ditandai, dan tercatat di riwayat konfigurasi. <b>Cadangan &amp; Proteksi</b>: atur batas minimum kas (tanpa angka bawaan) dan proteksi tiap pos.</>,
+    ], <>Peringatan tidak pernah memblokir kenyataan: pemakaian dan prive yang melebihi batas tetap tercatat, hanya diberi tanda. Proyeksi bukan angka aktual dan tidak memodelkan waktu piutang/utang.</>, null, null, 'bisnis'],
   ]],
 ];
 
