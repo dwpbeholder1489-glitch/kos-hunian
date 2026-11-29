@@ -118,6 +118,8 @@ const P = {
   more: <><circle cx="5" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="19" cy="12" r="1.6" /></>,
   logout: <><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><path d="m16 17 5-5-5-5M21 12H9" /></>,
   swap: <><path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7" /></>,
+  '/pencarian': <><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 4.5 4.5" /><path d="M8 10.5h5M10.5 8v5" /></>,
+  bolt: <><path d="M13 2 4 14h7l-1 8 9-12h-7z" /></>,
 };
 export default function NavIcon({ name, size = 22 }) {
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{P[name] || P['/' + String(name).split('/')[1]] || P.more}</svg>;

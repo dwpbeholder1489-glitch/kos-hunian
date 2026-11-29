@@ -1,5 +1,5 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useKos } from '@/components/KosProvider';
 import TourCatalog from '@/components/TourCatalog';
@@ -15,6 +15,8 @@ export default function Bantuan() {
   const { kos } = useKos();
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(null);
+  // Tautan dari Pencarian Bisnis: /bantuan?q=<pertanyaan>&buka=<id jawaban>
+  useEffect(() => { try { const u = new URLSearchParams(window.location.search); if (u.get('q')) setQ(u.get('q').slice(0, 120)); if (u.get('buka')) setOpen(u.get('buka')); } catch { /* abaikan */ } }, []);
   const hasil = useMemo(() => knowledgeFor(kos, q), [kos, q]);
   const categories = HELP_CATS.filter(([cat]) => hasil.some((h) => h.cat === cat));
   const wa = `https://wa.me/${BUSINESS.whatsapp}?text=${encodeURIComponent(`Halo tim PRASARA, saya menggunakan PRASARA untuk ${kos?.name || 'kos'}. Saya butuh bantuan: `)}`;

@@ -15,8 +15,10 @@ import { notifSignOut } from '@/lib/notif';
 import { logoUrl } from '@/lib/logo';
 import { SIDE_KEY } from '@/lib/theme';
 import { isKuliner, typeOf, roleOf, ROLES, isDraft, homeOf } from '@/lib/business';
-import { sectionsFor, groupsFor, subOf, bizIcon, crumbsFor, groupIcon, pinsFor } from '@/lib/menu';
+import { sectionsFor, bizIcon, crumbsFor, groupIcon, pinsFor } from '@/lib/menu';
 import QuickPanel from '@/components/QuickPanel';
+import { useBizSearch, readHistory, pushHistory } from '@/lib/search/useBizSearch';
+import { autocomplete, entityLink, ENTITY_LABEL, ENTITY_ICON } from '@/lib/search/engine';
 
 const Chev = ({ dir = 'down', size = 16 }) => (
   <svg className="chev" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -148,6 +150,7 @@ export function Sidebar({ kos, path, on, admin, onBiz }) {
           <div key={k} className="side-sec">
             <span className="side-sh">{name}</span>
             {i === 0 && <Link href={home} className={'side-i' + (on(home) ? ' on' : '')} aria-current={on(home) ? 'page' : undefined} data-tip="Beranda"><NavIcon name="/beranda" size={20} /><span className="side-t">Beranda</span></Link>}
+            {i === 0 && <Link href="/pencarian" className={'side-i' + (on('/pencarian') ? ' on' : '')} aria-current={on('/pencarian') ? 'page' : undefined} data-tip="Pencarian Bisnis"><NavIcon name="/pencarian" size={20} /><span className="side-t">Pencarian Bisnis</span></Link>}
             {gs.map(group)}
           </div>
         ))}
@@ -168,9 +171,11 @@ export function Sidebar({ kos, path, on, admin, onBiz }) {
   );
 }
 
-// Pencarian di topbar: menemukan menu/fitur yang boleh dibuka (tanpa data bisnis lain). Ctrl+K atau "/" untuk fokus.
-function MenuSearch({ kos }) {
+// Pencarian di topbar = mesin Pencarian Bisnis yang sama (lib/search): saran ketik, data, fitur, aksi cepat; Enter = halaman hasil lengkap.
+// Ctrl+K atau "/" untuk fokus. Hanya data bisnis aktif & yang boleh dilihat peran ini (dicek di server).
+function GlobalSearch({ kos }) {
   const router = useRouter();
+  const { kosId, user } = useKos();
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(false);
   const [sel, setSel] = useState(0);
@@ -185,29 +190,39 @@ function MenuSearch({ kos }) {
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
   }, []);
-  const term = q.trim().toLowerCase();
-  const pool = [['Beranda', homeOf(kos), 'Beranda'], ...groupsFor(kos, { all: true }).flatMap(([, g, , items]) => items.map(([h, l]) => [l, h, g])), ['Akun & tampilan', '/akun', 'Akun'], ['Panduan & Bantuan', '/bantuan', 'Bantuan'], ['Learning Center', '/learning-center', 'Bantuan'], ['Notifikasi', '/notifikasi', 'Akun']];
-  const hits = term ? pool.filter(([l, h, g]) => `${l} ${subOf(h)} ${g}`.toLowerCase().includes(term)).slice(0, 8) : [];
-  const go = (h) => { setQ(''); setOpen(false); router.push(h); };
+  const s = useBizSearch(open ? q : '', kos, kosId, { limit: 4 });
+  const term = q.trim();
+  const all = (path) => `/pencarian?q=${encodeURIComponent(path)}`;
+  let items = [];
+  if (!term) items = autocomplete('', kos, readHistory(user?.id, kosId)).map((x) => ({ href: all(x.text), label: x.text, sub: x.kind === 'riwayat' ? 'Riwayat pencarian' : 'Contoh pencarian', icon: x.kind === 'riwayat' ? 'clock' : 'search', text: x.text }));
+  else {
+    items.push({ href: all(term), label: `Lihat semua hasil untuk “${term}”`, sub: s.a?.intents?.length ? 'Ringkasan data, halaman terkait & aksi cepat' : 'Data, fitur, laporan', icon: '/pencarian', text: term });
+    for (const e of (s.data?.entities || []).slice(0, 4)) items.push({ href: entityLink(e) || all(term), label: e.title, sub: ENTITY_LABEL[e.type], icon: ENTITY_ICON[e.type] });
+    for (const f of (s.local?.pages || []).slice(0, 5)) items.push({ href: f.href, label: f.title, sub: f.sub || f.group, icon: f.icon || f.href.split('?')[0] });
+    for (const x of (s.local?.actions || []).slice(0, 2)) items.push({ href: x.href, label: x.label, sub: 'Aksi cepat', icon: 'plus' });
+  }
+  const go = (it) => { if (it.text) pushHistory(user?.id, kosId, it.text); setQ(''); setOpen(false); router.push(it.href); };
   return (
-    <div className="tb-search" ref={ref}>
+    <div className="tb-search" ref={ref} role="search">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-      <input type="search" value={q} placeholder="Cari menu atau fitur…" aria-label="Cari menu atau fitur" role="combobox" aria-expanded={open && hits.length > 0} aria-controls="tb-search-list" aria-autocomplete="list"
+      <input type="search" value={q} placeholder="Cari data, fitur, laporan…" aria-label="Pencarian bisnis" role="combobox" aria-expanded={open && items.length > 0} aria-controls="tb-search-list" aria-autocomplete="list"
+        enterKeyHint="search" autoComplete="off" spellCheck={false}
         onChange={(e) => { setQ(e.target.value); setSel(0); setOpen(true); }} onFocus={() => setOpen(true)}
         onKeyDown={(e) => {
-          if (e.key === 'ArrowDown') { e.preventDefault(); setSel((s) => Math.min(s + 1, hits.length - 1)); }
-          else if (e.key === 'ArrowUp') { e.preventDefault(); setSel((s) => Math.max(s - 1, 0)); }
-          else if (e.key === 'Enter' && hits[sel]) { e.preventDefault(); go(hits[sel][1]); }
+          if (e.key === 'ArrowDown') { e.preventDefault(); setSel((x) => Math.min(x + 1, items.length - 1)); }
+          else if (e.key === 'ArrowUp') { e.preventDefault(); setSel((x) => Math.max(x - 1, 0)); }
+          else if (e.key === 'Enter' && items[sel]) { e.preventDefault(); go(items[sel]); }
           else if (e.key === 'Escape') { setOpen(false); e.currentTarget.blur(); }
         }} />
       <kbd className="tb-kbd" aria-hidden="true">Ctrl K</kbd>
-      {open && term && (
+      {open && items.length > 0 && (
         <div className="tb-results" id="tb-search-list" role="listbox">
-          {hits.length ? hits.map(([l, h, g], i) => (
-            <button type="button" key={h} role="option" aria-selected={i === sel} className={i === sel ? 'sel' : ''} onMouseEnter={() => setSel(i)} onClick={() => go(h)}>
-              <NavIcon name={h} size={18} /><span className="t"><b>{l}</b><small>{g}{subOf(h) ? ` · ${subOf(h)}` : ''}</small></span>
+          {items.map((it, i) => (
+            <button type="button" key={i + it.href} role="option" aria-selected={i === sel} className={i === sel ? 'sel' : ''} onMouseEnter={() => setSel(i)} onClick={() => go(it)}>
+              <NavIcon name={it.icon} size={18} /><span className="t"><b>{it.label}</b>{it.sub && <small>{it.sub}</small>}</span>
             </button>
-          )) : <p className="small muted" style={{ margin: 0, padding: '10px 12px' }}>Tidak ada menu yang cocok. Menu di luar jenis bisnis atau peran Anda memang tidak ditampilkan.</p>}
+          ))}
+          {term && s.loading && <p className="small muted" style={{ margin: 0, padding: '6px 12px' }}>Mencari data bisnis…</p>}
         </div>
       )}
     </div>
@@ -224,7 +239,7 @@ export function Topbar({ kos, path, bell, share, admin, onMenu, onBiz }) {
       <button type="button" className="iconbtn tb-menu" onClick={onMenu} aria-label="Menu" title="Menu">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
       </button>
-      <MenuSearch kos={kos} />
+      <GlobalSearch kos={kos} />
       <div className="tb-right">
         {/* (+) permanen di desktop/tablet — padanan tombol tengah menu bawah HP (§13, §26) */}
         <Dropdown label="Aksi cepat" className="primary tb-quick" button={<><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg><span className="tb-ql">Aksi cepat</span></>}>

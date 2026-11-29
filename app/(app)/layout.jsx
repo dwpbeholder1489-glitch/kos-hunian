@@ -55,6 +55,7 @@ function Drawer({ kos, on, onClose, onBiz, admin }) {
     <SmartDetailSheet title="Menu PRASARA" subtitle={kos.name} icon="/operasional" side onClose={onClose}>
         <nav className="drawer-nav" aria-label="Semua menu">
           <Link href={home} className={'drawer-i' + (on(home) ? ' on' : '')} onClick={onClose}><NavIcon name="/beranda" />Beranda</Link>
+          <Link href="/pencarian" className={'drawer-i' + (on('/pencarian') ? ' on' : '')} onClick={onClose}><NavIcon name="/pencarian" />Pencarian Bisnis</Link>
           {pins.length > 0 && <><span className="drawer-sh">Pintasan</span>{pins.map(([h, l]) => <Link key={'pin' + h} href={h} className={'drawer-i' + (on(h) ? ' on' : '')} onClick={onClose}><NavIcon name={h} />{l}</Link>)}</>}
           {secs.map(([sk, title, gs]) => (
             <div key={sk}>
@@ -142,7 +143,7 @@ export default function AppLayout({ children }) {
               <svg className="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
             </button>
             <div className="right">
-              <Link href="/operasional?cari=1" className="helpbtn" aria-label="Cari menu" title="Cari menu"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg></Link>
+              <Link href="/pencarian" className="helpbtn" aria-label="Pencarian bisnis" title="Pencarian bisnis"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg></Link>
               {bell}
               {!kos.closed_at && <Bagikan />}
               <button className="helpbtn menubtn" onClick={() => setSheet('menu')} aria-label="Buka menu" aria-haspopup="dialog"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg></button>
