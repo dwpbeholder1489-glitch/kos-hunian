@@ -5,9 +5,8 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import { useKos } from '@/components/KosProvider';
-import PageHelp from '@/components/PageHelp';
-import { PageHeader } from '@/components/Page';
-import { Sheet, Field, Loading, Empty, Tile, run, toast } from '@/components/ui';
+import { ModulePage, ModuleHero, ModuleTabs, ModuleMetrics, ModuleSection, ModuleNote, ModuleFilter } from '@/components/ModulePage';
+import { Sheet, Field, Loading, Empty, run, toast } from '@/components/ui';
 import { rp, angka, parseRp, tgl, today, errMsg } from '@/lib/format';
 import { canArea } from '@/lib/business';
 
@@ -33,14 +32,15 @@ export default function SDM() {
     setTab('gaji');
   }, []);
   return (
-    <div className="stack">
-      <PageHeader title="SDM & gaji" help={<PageHelp page="sdm" />} />
+    <ModulePage>
+      <ModuleHero title="SDM & Gaji" art="sdm" help="sdm"
+        desc={admin ? 'Absensi harian, jadwal shift, data karyawan, kasbon, dan penggajian dalam satu tempat.' : 'Absen masuk & pulang dari HP, lihat jadwal, dan unduh slip gaji Anda.'} />
       <AbsenSaya kosId={kosId} ver={ver} admin={admin} />
       {admin && <>
-        <div className="seg">{[['hari', 'Absensi'], ['jadwal', 'Jadwal'], ['karyawan', 'Karyawan'], ['gaji', 'Gaji']].map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>
+        <ModuleTabs label="Bagian SDM" value={tab} onChange={setTab} tabs={[['hari', 'Absensi', 'done'], ['jadwal', 'Jadwal', 'calendar'], ['karyawan', 'Karyawan', '/karyawan'], ['gaji', 'Gaji', 'wallet']]} />
         <Admin kosId={kosId} kos={kos} ver={ver} tab={tab} payrollPeriod={payrollPeriod} />
       </>}
-    </div>
+    </ModulePage>
   );
 }
 
@@ -64,8 +64,7 @@ function AbsenSaya({ kosId, ver, admin }) {
   const shiftToday = me.shifts.find((s) => s.work_date === today());
   const inDone = t?.clock_in; const outDone = t?.clock_out;
   return (
-    <section className="panel" style={{ gap: 8 }}>
-      <div className="row between"><span className="label">Absen saya · {me.name}</span>{shiftToday && <span className="chip">{shiftToday.label || 'Shift'} {shiftToday.start_time?.slice(0, 5) || ''}{shiftToday.end_time ? '–' + shiftToday.end_time.slice(0, 5) : ''}</span>}</div>
+    <ModuleSection icon="clock" title={`Absen saya · ${me.name}`} action={shiftToday && <span className="chip">{shiftToday.label || 'Shift'} {shiftToday.start_time?.slice(0, 5) || ''}{shiftToday.end_time ? '–' + shiftToday.end_time.slice(0, 5) : ''}</span>}>
       <div className="row" style={{ gap: 8 }}>
         <button className="cta" style={{ flex: 1 }} disabled={busy || inDone} onClick={() => clock('masuk')}>{inDone ? `Masuk ${jam(t.clock_in)}` : 'Absen masuk'}</button>
         <button className="cta" style={{ flex: 1 }} disabled={busy || (!inDone && !open) || outDone} onClick={() => clock('pulang')}>{outDone ? `Pulang ${jam(t.clock_out)}` : 'Absen pulang'}</button>
@@ -76,7 +75,7 @@ function AbsenSaya({ kosId, ver, admin }) {
       {me.shifts.length > 0 && <span className="small muted">Jadwal: {me.shifts.map((s) => `${hari(s.work_date)} ${s.label || ''} ${s.start_time?.slice(0, 5) || ''}${s.end_time ? '–' + s.end_time.slice(0, 5) : ''}`.trim()).join(' · ')}</span>}
       <span className="small muted">Bulan ini: {me.month.filter((x) => x.status === 'hadir').length} hari hadir{Number(me.advance) > 0 ? ` · kasbon belum dipotong ${rp(me.advance)}` : ''}</span>
       {me.slips.length > 0 && <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>{me.slips.slice(0, 3).map((s) => <Link key={s.run_id} href={`/dokumen/gaji/${s.run_id}?staff=${me.staff_id}`}><button className="sm">Slip {bulanNama(s.period)}</button></Link>)}</div>}
-    </section>
+    </ModuleSection>
   );
 }
 
@@ -118,17 +117,18 @@ function Absensi({ kosId, d, day, setDay, onChanged }) {
   const counts = Object.fromEntries(Object.keys(ST).map((k) => [k, active.filter((s) => att(s.id)?.status === k).length]));
   return (
     <div className="stack">
-      <div className="row" style={{ flexWrap: 'nowrap' }}>
+      <ModuleFilter label="Tanggal">
         <button className="sm" onClick={() => setDay(plus(day, -1))} aria-label="Hari sebelumnya">‹</button>
         <input type="date" value={day} max={plus(today(), 31)} onChange={(e) => setDay(e.target.value || today())} aria-label="Tanggal absensi" />
         <button className="sm" onClick={() => setDay(plus(day, 1))} aria-label="Hari berikutnya">›</button>
-      </div>
-      <div className="grid">
-        <Tile label="Hadir" value={angka(counts.hadir)} sub={`dari ${active.length} karyawan`} />
-        <Tile label="Izin / sakit / cuti" value={angka(counts.izin + counts.sakit + counts.cuti)} />
-        <Tile label="Belum dicatat" value={angka(active.filter((s) => !att(s.id)).length)} tone={active.some((s) => !att(s.id)) ? 'gold' : ''} />
-      </div>
-      <section className="panel"><div className="list">{active.map((s) => {
+      </ModuleFilter>
+      <ModuleMetrics label="Ringkasan absensi" items={[
+        { key: 'h', tone: 'green', icon: 'done', label: 'Hadir', value: angka(counts.hadir), caption: `dari ${active.length} karyawan` },
+        { key: 'i', tone: 'blue', icon: 'calendar', label: 'Izin / sakit / cuti', value: angka(counts.izin + counts.sakit + counts.cuti) },
+        { key: 'a', tone: 'red', icon: 'info', label: 'Alpa', value: angka(counts.alpa) },
+        { key: 'b', tone: 'gold', icon: 'clock', label: 'Belum dicatat', value: angka(active.filter((s) => !att(s.id)).length) },
+      ]} />
+      <ModuleSection icon="/karyawan" title={`Absensi ${hari(day)}`} sub="Ketuk status untuk mengoreksi jam & lembur"><div className="list">{active.map((s) => {
         const a = att(s.id); const x = sh(s.id);
         return (
           <div className="li" key={s.id} style={{ display: 'block' }}>
@@ -139,8 +139,8 @@ function Absensi({ kosId, d, day, setDay, onChanged }) {
             {!a && <div className="row" style={{ gap: 6, marginTop: 6, flexWrap: 'wrap' }}>{['hadir', 'izin', 'sakit', 'alpa', 'libur'].map((k) => <button key={k} className="sm" onClick={() => quick(s, k)}>{ST[k][0]}</button>)}</div>}
           </div>
         );
-      })}</div></section>
-      <span className="small muted">Karyawan yang akunnya ditautkan bisa absen masuk/pulang sendiri dari HP. Jam & lembur bisa dikoreksi di sini.</span>
+      })}</div></ModuleSection>
+      <ModuleNote>Karyawan yang akunnya ditautkan bisa absen masuk/pulang sendiri dari HP. Jam & lembur bisa dikoreksi di sini.</ModuleNote>
       {edit && <AttSheet kosId={kosId} day={day} s={edit.s} a={edit.a} onClose={() => setEdit(null)} onDone={() => { setEdit(null); onChanged(); }} />}
     </div>
   );
@@ -178,13 +178,12 @@ function Jadwal({ kosId, d, onChanged }) {
     <div className="stack">
       <button className="primary" onClick={() => setPick({ staff: active.map((s) => s.id), dates: days.slice(0, 6) })}>Atur jadwal</button>
       {active.map((s) => (
-        <section className="panel" key={s.id} style={{ gap: 4 }}>
-          <b>{s.name}{s.position ? <span className="small muted"> · {s.position}</span> : null}</b>
+        <ModuleSection key={s.id} icon="calendar" title={s.name} sub={s.position || undefined}>
           <div className="list">{days.map((dt) => { const x = sh(s.id, dt); return (
             <button key={dt} className="li click" style={LI} onClick={() => setPick({ staff: [s.id], dates: [dt], start: x?.start_time?.slice(0, 5) || '', end: x?.end_time?.slice(0, 5) || '', label: x?.label || '' })}>
               <span className="small">{hari(dt)}</span><span className="small">{x ? `${x.label || 'Shift'} ${x.start_time?.slice(0, 5) || ''}${x.end_time ? '–' + x.end_time.slice(0, 5) : ''}` : <span className="muted">—</span>}</span>
             </button>); })}</div>
-        </section>
+        </ModuleSection>
       ))}
       {pick && <ShiftSheet kosId={kosId} staff={active} init={pick} onClose={() => setPick(null)} onDone={() => { setPick(null); onChanged(); }} />}
     </div>
@@ -229,12 +228,12 @@ function Karyawan({ kosId, d, onChanged }) {
     <div className="stack">
       <button className="primary" onClick={() => setEdit({})}>+ Tambah karyawan</button>
       {d.staff.length === 0 ? <Empty title="Belum ada karyawan" text="Catat semua karyawan, termasuk yang tidak memakai aplikasi (mis. bagian gudang, kebersihan)." /> :
-        <section className="panel"><div className="list">{d.staff.map((s) => (
+        <ModuleSection icon="/karyawan" title="Data karyawan" sub={`${d.staff.filter((s) => s.active).length} aktif · boleh tanpa akun aplikasi`}><div className="list">{d.staff.map((s) => (
           <button key={s.id} className="li click" style={LI} onClick={() => setEdit(s)}>
             <div className="main"><b>{s.name}{!s.active && <span className="chip void" style={{ marginLeft: 4 }}>Tidak aktif</span>}</b><span className="small muted">{s.position || '—'} · {PAY[s.pay_type]} {rp(s.base_pay)}{s.pay_type === 'harian' ? '/hari' : s.pay_type === 'per_jam' ? '/jam' : '/bulan'}{s.member_user_id ? ` · akun ${names[s.member_user_id] || 'tertaut'}` : ' · tanpa akun'}</span></div>
             <span className="small muted" style={{ whiteSpace: 'nowrap' }}>ubah ›</span>
           </button>
-        ))}</div></section>}
+        ))}</div></ModuleSection>}
       {edit && <StaffForm kosId={kosId} s={edit.id ? edit : null} names={names} taken={new Set(d.staff.filter((x) => x.id !== edit.id && x.member_user_id).map((x) => x.member_user_id))} onClose={() => setEdit(null)} onDone={() => { setEdit(null); onChanged(); }} />}
     </div>
   );
@@ -312,21 +311,22 @@ function Gaji({ kosId, kos, d, onChanged, initialPeriod }) {
   const totalAdv = Object.values(bal).reduce((a, b) => a + b, 0);
   return (
     <div className="stack">
-      <Field label="Bulan"><select value={month} onChange={(e) => setMonth(e.target.value)}>{months.map((m) => <option key={m} value={m}>{bulanNama(m)}</option>)}</select></Field>
+      <ModuleFilter label="Bulan"><select value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Bulan penggajian">{months.map((m) => <option key={m} value={m}>{bulanNama(m)}</option>)}</select></ModuleFilter>
       {runRow === undefined ? <Loading /> : !runRow ? (
         <Empty title={`Gaji ${bulanNama(month)} belum dihitung`} text="Sistem menghitung dari data karyawan dan absensi bulan ini. Bonus, potongan, dan potongan kasbon bisa diubah sebelum dibayar."><button className="primary" disabled={busy} onClick={draft}>Hitung gaji</button></Empty>
       ) : <>
-        <div className="grid">
-          <Tile label="Total dibayar" value={rp(runRow.total_net)} sub={`${lines.length} karyawan`} />
-          <Tile label="Gaji kotor" value={rp(runRow.total_gross)} />
-          <Tile label="Status" value={runRow.status === 'dibayar' ? 'Dibayar' : 'Draf'} tone={runRow.status === 'dibayar' ? 'good' : 'gold'} sub={runRow.paid_date ? `${tgl(runRow.paid_date)} · ${runRow.account}` : 'belum dibayar'} />
-        </div>
-        <section className="panel"><div className="list">{lines.map((l) => (
+        <ModuleMetrics label="Ringkasan gaji" items={[
+          { key: 'net', tone: 'green', icon: 'wallet', label: 'Total dibayar', value: rp(runRow.total_net), caption: `${lines.length} karyawan` },
+          { key: 'gross', tone: 'blue', icon: 'coins', label: 'Gaji kotor', value: rp(runRow.total_gross) },
+          { key: 'st', tone: runRow.status === 'dibayar' ? 'green' : 'gold', icon: runRow.status === 'dibayar' ? 'done' : 'clock', label: 'Status', value: runRow.status === 'dibayar' ? 'Dibayar' : 'Draf', caption: runRow.paid_date ? `${tgl(runRow.paid_date)} · ${runRow.account}` : 'belum dibayar' },
+          { key: 'adv', tone: totalAdv ? 'red' : 'green', icon: 'credit', label: 'Kasbon belum dipotong', value: rp(totalAdv) },
+        ]} />
+        <ModuleSection icon="wallet" title={`Gaji ${bulanNama(month)}`} sub={runRow.status === 'draf' ? 'Ketuk nama untuk mengubah bonus & potongan' : undefined}><div className="list">{lines.map((l) => (
           <button key={l.id} className="li click" style={LI} onClick={() => runRow.status === 'draf' ? setEdit(l) : null}>
             <div className="main"><b>{l.name}</b><span className="small muted">{PAY[l.pay_type]} · hadir {angka(l.days_present)} hari{Number(l.days_absent) > 0 ? ` · alpa ${angka(l.days_absent)}` : ''}{Number(l.overtime_hours) > 0 ? ` · lembur ${angka(l.overtime_hours)} jam` : ''}{Number(l.advance_deduction) > 0 ? ` · kasbon −${rp(l.advance_deduction)}` : ''}{Number(l.bonus) > 0 ? ` · bonus ${rp(l.bonus)}` : ''}{Number(l.deduction) > 0 ? ` · potongan −${rp(l.deduction)}` : ''}</span></div>
             <div style={{ textAlign: 'right', flex: 'none' }}><b style={{ whiteSpace: 'nowrap' }}>{rp(l.net)}</b><div className="row" style={{ gap: 4, justifyContent: 'flex-end' }}><Link href={`/dokumen/gaji/${runRow.id}?staff=${l.staff_id}`} onClick={(e) => e.stopPropagation()}><span className="small">Slip ›</span></Link></div></div>
           </button>
-        ))}</div></section>
+        ))}</div></ModuleSection>
         {runRow.status === 'draf' ? <>
           <span className="small muted">Ketuk nama untuk mengubah bonus, potongan, atau potongan kasbon. Absensi berubah? Tekan Hitung ulang (bonus & potongan tetap).</span>
           <div className="row"><button disabled={busy} onClick={draft}>Hitung ulang</button>
@@ -335,13 +335,12 @@ function Gaji({ kosId, kos, d, onChanged, initialPeriod }) {
         </> : <button className="ghost danger" onClick={voidRun}>Batalkan penggajian (salah hitung)</button>}
       </>}
 
-      <section className="panel" style={{ gap: 6 }}>
-        <div className="row between"><span className="label">Kasbon karyawan</span><button className="sm" onClick={() => setAdv({ staff: d.staff.find((s) => s.active)?.id || '', amount: '', account: 'kas', note: '' })}>+ Kasbon</button></div>
+      <ModuleSection icon="credit" title="Kasbon karyawan" action={<button className="sm" onClick={() => setAdv({ staff: d.staff.find((s) => s.active)?.id || '', amount: '', account: 'kas', note: '' })}>+ Kasbon</button>}>
         <span className="small muted">Belum dipotong: <b>{rp(totalAdv)}</b>. Kasbon dicatat sebagai pengeluaran "Gaji karyawan" saat diberikan dan otomatis dipotong saat gajian (bisa diubah di draf gaji).</span>
         {d.adv.filter((a) => a.status === 'aktif').slice(0, 10).map((a) => (
           <div className="li" key={a.id}><div className="main"><span className="small"><b>{d.staff.find((s) => s.id === a.staff_id)?.name}</b> · {tgl(a.date)}{a.note ? ` · ${a.note}` : ''}</span></div><b className="small" style={{ whiteSpace: 'nowrap' }}>{rp(a.amount)}</b></div>
         ))}
-      </section>
+      </ModuleSection>
       {adv && <Sheet title="Kasbon karyawan" onClose={() => setAdv(null)}>
         <Field label="Karyawan"><select value={adv.staff} onChange={(e) => setAdv({ ...adv, staff: e.target.value })}>{d.staff.filter((s) => s.active).map((s) => <option key={s.id} value={s.id}>{s.name}{bal[s.id] ? ` (belum dipotong ${rp(bal[s.id])})` : ''}</option>)}</select></Field>
         <div className="row"><Field label="Jumlah"><input inputMode="numeric" value={adv.amount} onChange={(e) => setAdv({ ...adv, amount: e.target.value })} /></Field>

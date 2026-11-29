@@ -6,15 +6,14 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import { useKos } from '@/components/KosProvider';
-import PageHelp from '@/components/PageHelp';
-import { PageHeader } from '@/components/Page';
+import { ModulePage, ModuleHero, ModuleTabs, ModuleMetrics, ModuleNote } from '@/components/ModulePage';
 import { Sheet, Loading, Field, toast, run } from '@/components/ui';
 import ProcessMap from '@/components/ProcessMap';
 import FiturUpgrade from '@/components/FiturUpgrade';
 import { errMsg, angka } from '@/lib/format';
 import { ACTIONS, CONDS, OPS, KIND, RECO_KIND, condText, ruleText, tglJam } from '@/lib/workflow';
 
-const TABS = [['proses', 'Peta proses'], ['alur', 'Alur'], ['saran', 'Saran'], ['riwayat', 'Riwayat']];
+const TABS = [['proses', 'Peta proses', '/alur'], ['alur', 'Alur', '/layers'], ['saran', 'Saran', 'info'], ['riwayat', 'Riwayat', '/aktivitas']];
 
 export default function Alur() {
   const { kosId } = useKos();
@@ -41,27 +40,30 @@ export default function Alur() {
   };
   useEffect(() => { load(); }, [kosId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const head = <PageHeader title="Alur kerja" help={<PageHelp page="alur" />}
-    desc={<>Urutan kerja bisnis Anda, langkah yang sudah berjalan, dan aturan untuk karyawan. <b>Aturan tidak berlaku untuk pemilik.</b></>} />;
-  if (err) return <div className="stack">{head}<div className="notice bad">{err}</div></div>;
-  if (!d) return <div className="stack">{head}<Loading /></div>;
+  const head = <ModuleHero title="Alur Kerja" art="alur" help="alur"
+    desc="Urutan kerja bisnis Anda, langkah yang sudah berjalan, dan aturan untuk karyawan. Aturan tidak berlaku untuk pemilik." />;
+  if (err) return <ModulePage>{head}<div className="notice bad">{err}</div></ModulePage>;
+  if (!d) return <ModulePage>{head}<Loading /></ModulePage>;
 
   return (
-    <div className="stack">
+    <ModulePage>
       {head}
-      <div className="seg bec-tabs" role="tablist" aria-label="Bagian Alur kerja">
-        {TABS.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>
-          {l}{k === 'saran' && d.rec.length > 0 ? ` (${d.rec.length})` : ''}</button>)}
-      </div>
+      <ModuleMetrics label="Ringkasan alur kerja" items={[
+        { key: 'reg', tone: 'green', icon: '/layers', label: 'Alur aktif', value: angka(d.reg.length) },
+        { key: 'open', tone: 'blue', icon: 'clock', label: 'Sedang berjalan', value: angka(d.reg.reduce((a, w) => a + (Number(w.open) || 0), 0)), caption: 'dokumen' },
+        { key: 'rules', tone: 'gold', icon: '/persetujuan', label: 'Aturan aktif', value: angka(d.reg.reduce((a, w) => a + (Number(w.rules) || 0), 0)) },
+        { key: 'rec', tone: d.rec.length ? 'red' : 'green', icon: 'info', label: 'Saran alur', value: angka(d.rec.length), caption: d.rec.length ? 'perlu ditinjau' : 'tidak ada' },
+      ]} />
+      <ModuleTabs label="Bagian Alur kerja" value={tab} onChange={setTab} tabs={TABS.map(([k, l, i]) => [k, l, i, k === 'saran' && d.rec.length > 0 ? d.rec.length : null])} />
       {tab === 'proses' && <>
-        <span className="small muted">Status tiap langkah dihitung dari data 90 hari terakhir. <b>Belum diatur</b> = tahapnya belum ada di alur pesanan Anda; <b>Fitur nonaktif</b> = modulnya belum dinyalakan. Ketuk langkah untuk membukanya.</span>
+        <ModuleNote>Status tiap langkah dihitung dari data 90 hari terakhir. <b>Belum diatur</b> = tahapnya belum ada di alur pesanan Anda; <b>Fitur nonaktif</b> = modulnya belum dinyalakan. Ketuk langkah untuk membukanya.</ModuleNote>
         <ProcessMap data={d.pm} />
       </>}
       {tab === 'alur' && <Registry list={d.reg} onOpen={setOpen} />}
       {tab === 'saran' && <Saran kosId={kosId} list={d.rec} onDone={load} onOpen={(w) => { setTab('alur'); setOpen(w); }} />}
       {tab === 'riwayat' && <Riwayat his={d.his} onOpen={(w) => { setTab('alur'); setOpen(w); }} />}
       {open && <Detail kosId={kosId} code={open} onClose={() => setOpen(null)} onChanged={load} />}
-    </div>
+    </ModulePage>
   );
 }
 

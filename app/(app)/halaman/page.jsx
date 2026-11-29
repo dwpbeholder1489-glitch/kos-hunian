@@ -4,11 +4,10 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import { useKos } from '@/components/KosProvider';
-import PageHelp from '@/components/PageHelp';
-import { PageHeader } from '@/components/Page';
+import { ModulePage, ModuleHero, ModuleActions, ModuleMetrics, ModuleSection, ModuleNote } from '@/components/ModulePage';
 import LogoUpload from '@/components/LogoUpload';
 import EntityPhotos from '@/components/media/EntityPhotos';
-import { Field, Loading, Tile, toast } from '@/components/ui';
+import { Field, Loading, toast } from '@/components/ui';
 import { errMsg, angka, waLink } from '@/lib/format';
 import { canArea } from '@/lib/business';
 import { hasFeature } from '@/lib/plan';
@@ -56,34 +55,39 @@ export default function Halaman() {
     load();
   };
 
+  const settings = canArea(kos, 'settings');
   return (
-    <div className="stack">
-      <PageHeader title="Halaman bisnis" help={<PageHelp page="halaman" />} />
-      {canArea(kos, 'settings') && <Link href="/pengaturan/tampilan-link">Atur Tampilan Berbagi Link →</Link>}
-      {canArea(kos, 'settings') && <section className="panel"><span className="label">Logo</span><LogoUpload /><span className="small muted">Tampil di halaman bisnis dan di aplikasi (pojok kiri atas). Gambar persegi paling bagus.</span></section>}
-      {canArea(kos, 'settings') && <section className="panel">
+    <ModulePage>
+      <ModuleHero title="Halaman Bisnis" art="halaman" help="halaman"
+        desc={`Satu tautan untuk pelanggan: profil ${kos.name}, ${retail ? 'katalog barang' : jasa ? 'daftar layanan' : 'kamar yang tersedia'}, dan formulir permintaan.`} />
+      <ModuleActions items={[
+        { key: 'isi', label: 'Isi Halaman', icon: '/halaman', primary: true, onClick: () => document.getElementById('isi-halaman')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) },
+        settings && { key: 'link', label: 'Tampilan Link', icon: 'share', href: '/pengaturan/tampilan-link' },
+        { key: 'media', label: 'Foto & Media', icon: 'photo', href: '/media' },
+        { key: 'crm', label: 'Prospek', icon: '/crm', href: '/crm' },
+      ]} />
+      <ModuleMetrics label="Ringkasan halaman bisnis" items={[
+        { key: 'st', tone: saved?.enabled ? 'green' : 'gold', icon: saved?.enabled ? 'done' : 'lock', label: 'Status halaman', value: saved?.enabled ? 'Online' : 'Belum terbit' },
+        stats && { key: 'd30', tone: 'blue', icon: '/crm', label: 'Permintaan 30 hari', value: angka(stats.d30), caption: `${angka(stats.jadi30)} jadi`, href: '/crm' },
+        stats && { key: 'baru', tone: stats.baru > 0 ? 'red' : 'green', icon: 'bell', label: 'Belum ditanggapi', value: angka(stats.baru), caption: 'tahap Baru', href: '/crm' },
+        stats && { key: 'spam', tone: 'gold', icon: 'lock', label: 'Ditolak otomatis', value: angka(stats.ditolak7 || 0), caption: '7 hari (spam)' },
+      ]} />
+
+      {saved?.enabled ? (
+        <ModuleSection icon="share" title="Sudah terbit" action={<span className="chip good">Online</span>} sub="Bagikan tautan atau QR ini ke pelanggan">
+          <SharePanel key={saved.slug} kosId={kosId} compact />
+          <span className="small muted">Tombol <b>Bagikan</b> (ikon panah di pojok kanan atas) membuka QR & tautan ini dari menu mana pun.</span>
+        </ModuleSection>
+      ) : <ModuleNote tone="att">Belum terbit. Isi data di bawah, lalu tekan <b>Terbitkan</b>. Setiap permintaan pelanggan masuk ke <Link href="/crm">Prospek & tindak lanjut</Link> — bukan penjualan otomatis.</ModuleNote>}
+
+      {settings && <ModuleSection icon="photo" title="Logo & foto" sub="Tampil di halaman bisnis dan di aplikasi">
+        <span className="label">Logo</span><LogoUpload /><span className="small muted">Tampil di halaman bisnis dan di aplikasi (pojok kiri atas). Gambar persegi paling bagus.</span>
         <EntityPhotos kosId={kosId} entity="kos_cover" category="cover" title="Cover (opsional)" max={1} hint="Satu foto lebar (16:9) di bagian atas halaman, mis. tampak depan." />
         <EntityPhotos kosId={kosId} entity="kos_gallery" category="galeri" title="Galeri" max={12} hint={retail ? 'Mis. tampak depan, rak barang, area parkir.' : jasa ? 'Mis. tempat usaha, peralatan, hasil kerja.' : 'Mis. tampak depan, dapur bersama, parkir, kamar mandi.'} />
         <span className="small muted">Semua foto juga ada di <Link href="/media">Foto & media</Link>; foto yang sama bisa dipakai di beberapa tempat tanpa diunggah ulang.</span>
-      </section>}
-      <p className="small muted" style={{ margin: 0 }}>Satu tautan untuk pelanggan: profil {kos.name}, {retail ? 'katalog barang' : jasa ? 'daftar layanan' : 'kamar yang tersedia'}, dan formulir permintaan. Setiap permintaan masuk ke <Link href="/crm">Prospek & tindak lanjut</Link> — bukan penjualan otomatis.</p>
+      </ModuleSection>}
 
-      {saved?.enabled ? (
-        <section className="panel">
-          <div className="row between"><b>Sudah terbit</b><span className="chip good">Online</span></div>
-          <SharePanel key={saved.slug} kosId={kosId} compact />
-          <span className="small muted">Tombol <b>Bagikan</b> (ikon panah di pojok kanan atas) membuka QR & tautan ini dari menu mana pun.</span>
-        </section>
-      ) : <div className="notice">Belum terbit. Isi data di bawah, lalu tekan <b>Terbitkan</b>.</div>}
-
-      {stats && <div className="grid">
-        <Tile label="Permintaan 30 hari" value={angka(stats.d30)} sub={`${stats.jadi30} jadi`} />
-        <Tile label="Belum ditanggapi" value={angka(stats.baru)} tone={stats.baru > 0 ? 'bad' : undefined} sub="tahap Baru" />
-      </div>}
-      {stats?.ditolak7 > 0 && <span className="small muted">{stats.ditolak7} kiriman 7 hari terakhir ditolak otomatis (terlalu cepat/terlalu sering — kemungkinan spam).</span>}
-
-      <section className="panel">
-        <h3>Isi halaman</h3>
+      <ModuleSection icon="/halaman" title="Isi halaman" id="isi-halaman" sub="Yang dilihat pengunjung saat membuka tautan">
         <Field label="Alamat halaman" hint={`${origin}/b/${f.slug || '…'}`}><input value={f.slug} onChange={(e) => set('slug', slugify(e.target.value))} disabled={!owner} autoCapitalize="none" /></Field>
         <Field label="Kalimat singkat (tagline)"><input value={f.tagline || ''} maxLength={120} onChange={(e) => set('tagline', e.target.value)} disabled={!owner} placeholder={retail ? 'mis. Sembako lengkap, harga grosir, bisa antar' : jasa ? 'mis. Laundry kiloan 2 hari, bisa antar-jemput' : 'mis. Kos putri dekat kampus, WiFi & AC'} /></Field>
         <Field label="Tentang"><textarea rows={3} maxLength={1000} value={f.about || ''} onChange={(e) => set('about', e.target.value)} disabled={!owner} /></Field>
@@ -122,9 +126,9 @@ export default function Halaman() {
           <button className="primary" disabled={busy || (!portal && !saved?.enabled)} onClick={() => save(true)}>{saved?.enabled ? 'Simpan & terbitkan' : 'Terbitkan'}</button>
           {saved?.enabled ? <button className="ghost danger" disabled={busy} onClick={() => save(false)}>Sembunyikan halaman</button> : <button className="ghost" disabled={busy} onClick={() => save(false)}>Simpan saja</button>}
         </div> : <span className="small muted">Hanya pemilik yang bisa mengubah dan menerbitkan halaman.</span>}
-      </section>
-      <span className="small muted">Pengunjung tidak perlu memasang aplikasi. Kiriman formulir dilindungi dari spam (dibatasi per perangkat) dan wajib persetujuan pengunjung. Pembayaran online dan pesanan langsung jadi belum tersedia — setiap permintaan Anda tindak lanjuti lewat WhatsApp.</span>
-    </div>
+      </ModuleSection>
+      <ModuleNote>Pengunjung tidak perlu memasang aplikasi. Kiriman formulir dilindungi dari spam (dibatasi per perangkat) dan wajib persetujuan pengunjung. Pembayaran online dan pesanan langsung jadi belum tersedia — setiap permintaan Anda tindak lanjuti lewat WhatsApp.</ModuleNote>
+    </ModulePage>
   );
 }
 

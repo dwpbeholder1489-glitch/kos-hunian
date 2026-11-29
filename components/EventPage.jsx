@@ -30,7 +30,7 @@ export function EventActions({ items }) {
       {list.map((a) => {
         const inner = <><NavIcon name={a.icon} />{a.label}{a.note && <small>{a.note}</small>}</>;
         return a.href ? <Link key={a.key} href={a.href} className={a.primary ? styles.primary : undefined}>{inner}</Link>
-          : <button key={a.key} type="button" className={a.primary ? styles.primary : undefined} onClick={a.onClick}>{inner}</button>;
+          : <button key={a.key} type="button" className={a.primary ? styles.primary : undefined} onClick={a.onClick} disabled={a.disabled}>{inner}</button>;
       })}
     </div>
   );

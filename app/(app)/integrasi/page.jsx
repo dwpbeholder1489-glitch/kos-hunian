@@ -6,15 +6,14 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import { useKos } from '@/components/KosProvider';
-import PageHelp from '@/components/PageHelp';
-import { PageHeader } from '@/components/Page';
+import { ModulePage, ModuleHero, ModuleActions, ModuleMetrics, ModuleSection, ModuleTabs, ModuleNote, ModuleFilter } from '@/components/ModulePage';
 import { Sheet, Loading, Empty, Field, toast, run } from '@/components/ui';
 import { isDraft, canArea } from '@/lib/business';
 import FiturUpgrade from '@/components/FiturUpgrade';
 import { errMsg } from '@/lib/format';
 import { tglJam } from '@/lib/workflow';
 
-const TABS = [['sambungan', 'Sambungan'], ['riwayat', 'Riwayat kiriman']];
+const TABS = [['sambungan', 'Sambungan', '/integrasi'], ['riwayat', 'Riwayat kiriman', '/aktivitas']];
 const OUT = {
   ok: ['Masuk jadi prospek', 'good'], duplikat: ['Kiriman ulang — diabaikan', 'void'], tidak_valid: ['Ditolak — isi kurang tepat', 'bad'],
   dibatasi: ['Ditolak — terlalu banyak kiriman', 'bad'], dijeda: ['Ditolak — sambungan dijeda', 'void'], nonaktif: ['Ditolak — bisnis, fitur, atau paket tidak aktif', 'bad'], galat: ['Gangguan sistem', 'bad'],
@@ -48,10 +47,10 @@ export default function Integrasi() {
   useEffect(() => { load(); }, [kosId, ver]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (tab === 'riwayat') loadLogs(); }, [tab, filter, kosId, ver]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const head = <PageHeader title="Integrasi" help={<PageHelp page="integrasi" />}
-    desc={<>Sambungkan formulir website atau aplikasi lain ke PRASARA. Setiap kiriman masuk sebagai <b>Prospek</b>. Hanya pemilik & pengelola.</>} />;
-  if (err) return <div className="stack">{head}<div className="notice bad">{err}</div></div>;
-  if (!d) return <div className="stack">{head}<Loading /></div>;
+  const head = <ModuleHero title="Integrasi" art="integrasi" help="integrasi"
+    desc="Sambungkan formulir website atau aplikasi lain ke PRASARA. Setiap kiriman masuk sebagai Prospek. Hanya pemilik & pengelola." />;
+  if (err) return <ModulePage>{head}<div className="notice bad">{err}</div></ModulePage>;
+  if (!d) return <ModulePage>{head}<Loading /></ModulePage>;
 
   const planned = d.catalog.filter((c) => c.impl_status === 'planned');
   const pro = d.allowed !== false;   // Integrasi = Paket Pro (keputusan pemilik 21 Nov 2026); diputuskan server
@@ -74,24 +73,32 @@ export default function Integrasi() {
     if (await run(() => supabase.rpc('integ_delete', { p_conn: c.id }), 'Sambungan dihapus', errMsg)) load();
   };
 
+  const d7 = d.connections.reduce((a, c) => ({ ok: a.ok + (c.d7?.ok || 0), bad: a.bad + (c.d7?.gagal || 0) }), { ok: 0, bad: 0 });
   return (
-    <div className="stack">
+    <ModulePage>
       {head}
+      <ModuleActions items={[
+        { key: 'new', label: '+ Sambungan baru', icon: 'plus', primary: true, onClick: () => setForm({}), disabled: !canCreate, note: canCreate ? undefined : !pro ? 'Paket Pro' : undefined },
+        { key: 'log', label: 'Riwayat kiriman', icon: '/aktivitas', onClick: () => setTab('riwayat') },
+        { key: 'crm', label: 'Buka Prospek', icon: '/crm', href: '/crm' },
+      ]} />
+      <ModuleMetrics label="Ringkasan integrasi" items={[
+        { key: 'conn', tone: 'green', icon: '/integrasi', label: 'Sambungan', value: `${d.connections.length} / ${d.limits.maks_sambungan}`, caption: `${d.connections.filter((c) => c.status === 'aktif').length} aktif` },
+        { key: 'ok', tone: 'blue', icon: '/crm', label: 'Prospek masuk 7 hari', value: d7.ok },
+        { key: 'bad', tone: d7.bad ? 'red' : 'gold', icon: 'info', label: 'Ditolak 7 hari', value: d7.bad },
+        { key: 'plan', tone: pro ? 'green' : 'gold', icon: 'lock', label: 'Paket', value: pro ? 'Aktif' : 'Perlu Pro' },
+      ]} />
       {ro && <div className="notice small">Bisnis ini sudah ditutup (arsip hanya-baca) — sambungan tidak bisa diubah.</div>}
       {draft && <div className="notice small">Bisnis ini masih draf. Aktifkan dulu di <Link href="/konfirmasi" style={{ textDecoration: 'underline' }}>Pusat Konfirmasi</Link> sebelum membuat sambungan.</div>}
       {!d.crm_on && !draft && !ro && <div className="notice small">Kiriman dari luar masuk sebagai Prospek, jadi modul <b>Prospek & tindak lanjut (CRM)</b> harus aktif. Nyalakan di <Link href="/konfigurasi" style={{ textDecoration: 'underline' }}>Konfigurasi › Modul</Link>.</div>}
 
       {!pro && <FiturUpgrade kosId={kosId} owner={canArea(kos, 'team')} plan="pro" event="INTEGRATION.REQUESTED" title="Integrasi tersedia di Paket Pro"
         text={d.connections.length ? 'Kiriman ke sambungan yang ada sedang ditolak karena paket bisnis ini bukan Pro. Sambungan tetap bisa dijeda, diubah namanya, atau dihapus; riwayat tetap bisa dilihat.' : 'Sambungkan formulir website, Zapier, Make, n8n, Apps Script, atau bot Anda — setiap kiriman otomatis masuk menu Prospek.'} />}
-      <div className="seg bec-tabs" role="tablist" aria-label="Bagian Integrasi">
-        {TABS.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
-      </div>
+      <ModuleTabs label="Bagian Integrasi" value={tab} onChange={setTab} tabs={TABS} />
 
       {tab === 'sambungan' && <>
-        <div className="row between">
-          <b>Prospek masuk (webhook)</b>
-          <button className="sm primary" disabled={!canCreate} onClick={() => setForm({})}>+ Sambungan baru</button>
-        </div>
+        <ModuleSection icon="/integrasi" title="Prospek masuk (webhook)" sub="Alamat untuk formulir website, Zapier, Make, n8n, atau Apps Script"
+          action={<button className="sm primary" disabled={!canCreate} onClick={() => setForm({})}>+ Baru</button>} />
         {d.connections.length === 0 ? (
           <Empty title="Belum ada sambungan" text="Buat satu sambungan, lalu tempel alamatnya di formulir website atau aplikasi otomasi Anda. Kiriman yang masuk muncul di menu Prospek." />
         ) : d.connections.map((c) => (
@@ -121,11 +128,10 @@ export default function Integrasi() {
             </div>
           </div>
         ))}
-        <span className="small muted">Batas: maks. {d.limits.maks_sambungan} sambungan per bisnis; tiap sambungan maks. {d.limits.per_jam} kiriman per jam dan {d.limits.per_hari} prospek per hari. Prospek baru muncul di menu <Link href="/crm" style={{ textDecoration: 'underline' }}>Prospek</Link> dan pengingat di Beranda — tidak ada email otomatis.</span>
+        <ModuleNote>Batas: maks. {d.limits.maks_sambungan} sambungan per bisnis; tiap sambungan maks. {d.limits.per_jam} kiriman per jam dan {d.limits.per_hari} prospek per hari. Prospek baru muncul di menu <Link href="/crm" style={{ textDecoration: 'underline' }}>Prospek</Link> dan pengingat di Beranda — tidak ada email otomatis.</ModuleNote>
 
         {planned.length > 0 && <>
-          <b style={{ marginTop: 8 }}>Konektor lain</b>
-          <span className="small muted">Belum tersedia. Ditampilkan apa adanya beserta syaratnya — tidak ada yang berpura-pura aktif.</span>
+          <ModuleSection icon="/layers" title="Konektor lain" sub="Belum tersedia. Ditampilkan apa adanya beserta syaratnya — tidak ada yang berpura-pura aktif." />
           {planned.map((c) => (
             <div key={c.code} className="panel stack" style={{ gap: 4 }}>
               <div className="row between" style={{ alignItems: 'flex-start' }}><b>{c.name}</b><span className="chip void">Dalam rencana</span></div>
@@ -137,12 +143,12 @@ export default function Integrasi() {
       </>}
 
       {tab === 'riwayat' && <>
-        <Field label="Sambungan">
-          <select value={filter} onChange={(e) => setFilter(e.target.value)}>
+        <ModuleFilter icon="filter" label="Sambungan">
+          <select value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Sambungan">
             <option value="">Semua sambungan</option>
             {d.connections.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
-        </Field>
+        </ModuleFilter>
         {!logs ? <Loading /> : logs.length === 0 ? (
           <Empty title="Belum ada kiriman" text="Riwayat muncul setelah ada kiriman masuk — berhasil maupun ditolak. Disimpan 60 hari. Isi data pelanggan tidak disalin ke riwayat." />
         ) : logs.map((l, i) => (
@@ -159,7 +165,7 @@ export default function Integrasi() {
 
       {form && <ConnForm conn={form.id ? form : null} kosId={kosId} onClose={() => setForm(null)} onDone={(s) => { setForm(null); if (s) setSecret({ ...s, baru: true }); load(); }} />}
       {secret && <SecretSheet s={secret} onClose={() => { setSecret(null); load(); }} />}
-    </div>
+    </ModulePage>
   );
 }
 
