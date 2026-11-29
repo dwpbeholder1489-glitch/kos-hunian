@@ -98,9 +98,9 @@ function Dashboard({ kos, kosId, ver }) {
   const toolbar = <div className={styles.toolbar + ' noprint'}>
     <button onClick={() => setEditPeriod(true)}><NavIcon name="calendar" /><b>{label}</b><NavIcon name="down" size={17} /></button>
     {d?.key === requestKey && !d.error && canExport && <div className={styles.controls}>
-      <button disabled={ek.habis || exporting} onClick={() => exportReport('xlsx')}><NavIcon name="/pengeluaran" />Unduh Excel</button>
-      <button disabled={ek.habis || exporting} onClick={() => exportReport('pdf')}><NavIcon name="/resep" />Unduh PDF</button>
-      <button disabled={ek.habis || exporting} onClick={() => ek.jalankan('cetak_laporan_toko', () => window.print())}><NavIcon name="print" />Cetak</button>
+      <button disabled={ek.habis || ek.sibuk || exporting} onClick={() => exportReport('xlsx')}><NavIcon name="/pengeluaran" />Unduh Excel</button>
+      <button disabled={ek.habis || ek.sibuk || exporting} onClick={() => exportReport('pdf')}><NavIcon name="/resep" />Unduh PDF</button>
+      <button disabled={ek.habis || ek.sibuk || exporting} onClick={() => ek.jalankan('cetak_laporan_toko', () => window.print())}><NavIcon name="print" />Cetak</button>
     </div>}
   </div>;
   const periodSheet = editPeriod && <PeriodPicker period={period} range={range} onClose={() => setEditPeriod(false)}
@@ -139,12 +139,17 @@ function Dashboard({ kos, kosId, ver }) {
 
   async function exportReport(format) {
     if (ek.habis || exporting) return;
+    const prior = [
+      N(prev.diskon), -N(prev.retur), b.omzet, -b.hpp, b.kotor,
+      -N(prev.biaya), N(prev.selisih_stok), N(prev.pendapatan_lain), b.bersih,
+    ];
+    const metrics = lines.map(([name, value], index) => [name, value, prior[index], value - prior[index]]);
     const sheets = [
-      { name: 'Laba rugi', cols: ['Indikator', 'Nilai', 'Pembanding'], types: ['t', 'r', 'r'], rows: [
-        ...lines.map(([name, value]) => [name, value, ({ 'Penjualan bersih': b.omzet, HPP: -b.hpp, 'Laba kotor': b.kotor, 'Laba bersih': b.bersih })[name]]),
-        ['Selisih laba bersih dan laba kotor', a.bridge, b.bridge], ['Margin kotor', percent(a.margin), percent(b.margin)],
+      { name: 'Laba rugi', cols: ['Indikator', 'Periode ini', 'Pembanding', 'Perubahan'], types: ['t', 'r', 'r', 'r'], rows: [
+        ...metrics,
+        ['Selisih laba bersih dan laba kotor', a.bridge, b.bridge, a.bridge - b.bridge], ['Margin kotor', percent(a.margin), percent(b.margin)],
         ['Belanja barang setelah retur supplier', N(r.belanja), N(prev.belanja)], ['Pengeluaran di luar operasional', N(r.belanja_modal), N(prev.belanja_modal)],
-      ] },
+      ], totalRows: [2, 4, 8] },
       { name: 'Biaya per kategori', cols: ['Kategori', 'Biaya'], types: ['t', 'r'], rows: r.biaya_rinci.map((row) => [row.name, N(row.total)]) },
       { name: 'Produk', cols: ['Produk', 'Unit bersih', 'Penjualan', 'HPP', 'Laba kotor'], types: ['t', 'n', 'r', 'r', 'r'], rows: r.produk.map((row) => [row.name, N(row.qty), N(row.omzet), N(row.hpp), N(row.laba)]) },
       { name: 'Harian', cols: ['Tanggal', 'Transaksi', 'Penjualan bersih', 'Laba kotor'], types: ['d', 'n', 'r', 'r'], rows: r.harian.map((row) => [row.d, N(row.trx), N(row.omzet), N(row.laba)]) },
@@ -153,11 +158,11 @@ function Dashboard({ kos, kosId, ver }) {
     setExporting(true);
     try {
       if (format === 'xlsx') {
-        ek.jalankan('laporan_toko_xlsx', () => download(makeXlsx([{ name: 'Periode', cols: ['Keterangan', 'Nilai'], types: ['t', 't'], rows: [['Bisnis', kos.name], ['Periode', label], ['Pembanding', labelRange(prevRange)]] }, ...sheets]), base + '.xlsx'));
+        await ek.jalankan('laporan_toko_xlsx', () => download(makeXlsx([{ name: 'Periode', cols: ['Keterangan', 'Nilai'], types: ['t', 't'], rows: [['Bisnis', kos.name], ['Periode', label], ['Pembanding', labelRange(prevRange)]] }, ...sheets]), base + '.xlsx'));
       } else {
         const { makePdf } = await import('@/lib/pdfExport');
-        const file = await makePdf({ title: 'Laporan toko', business: kos.name, type: 'retail', subtitle: `${kos.name} · ${label}`, exported_at: today(), sheets, note: 'Laporan operasional toko berdasarkan transaksi yang tercatat.' });
-        ek.jalankan('laporan_toko_pdf', () => download(file, base + '.pdf'));
+        const file = await makePdf({ title: 'Laporan Kinerja Toko', business: kos.name, type: 'retail', subtitle: `${label} · Pembanding ${labelRange(prevRange)} · IDR`, exported_at: new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' }), sheets, note: 'Laporan operasional toko berdasarkan transaksi yang tercatat.' });
+        await ek.jalankan('laporan_toko_pdf', () => download(file, base + '.pdf'));
       }
     } catch (error) { toast(errMsg(error)); }
     finally { setExporting(false); }

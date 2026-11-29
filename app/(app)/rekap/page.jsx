@@ -1,4 +1,5 @@
 'use client';
+import { download } from '@/lib/zip';
 // Rekap Bisnis (Business Recap Center) — tata letak mengikuti gambar acuan pemilik 27 Nov 2026.
 // Fokus: APA yang terjadi, BERAPA hasilnya, dan perubahannya dibanding periode sebelumnya (Analisis Bisnis = penyebab, risiko, proyeksi).
 // Data: biz_recap (jurnal + transaksi; sumber sama dengan Pembukuan, Laporan, Analisis Bisnis), recap_docs (transaksi sumber),
@@ -521,7 +522,6 @@ function Center({ kos, kosId, ver }) {
     return { periodLabel: viewing ? `${rangeLabel(viewing.from, viewing.to)} (arsip v${viewing.version})` : per.label + (per.running ? ' (berjalan)' : ''),
       cmpLabel: cmpName, cmpRange: cmpName && cmp ? rangeLabel(cmp.from, cmp.to) : '', status: status ? `${status.main[1]} · ${status.data[1]}` : '' };
   }
-  function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
   async function doExport(fmt) {
     if (ek.habis) return toast(ek.q?.message || 'Kuota ekspor bulan ini sudah habis.');
     const base = `Rekap-bisnis-${c.from}-${c.to}${viewing ? '-arsip-v' + viewing.version : ''}`;
@@ -530,13 +530,13 @@ function Center({ kos, kosId, ver }) {
       if (fmt === 'xlsx') {
         const { makeXlsx } = await import('@/lib/xlsx');
         const blob = makeXlsx(sheets);
-        ek.jalankan('rekap_xlsx', () => download(blob, base + '.xlsx'));
+        await ek.jalankan('rekap_xlsx', () => download(blob, base + '.xlsx'));
       } else {
         const { makePdf } = await import('@/lib/pdfExport');
         const blob = await makePdf({ title: 'Rekap Bisnis', business: kosName, type: c.jenis, subtitle: `${kosName} · ${ctxExport().periodLabel}${R.branch ? ' · lokasi terpilih' : ''}`,
           exported_at: new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' }), sheets,
           note: `Angka dari jurnal Pembukuan dan transaksi tercatat (${status ? status.main[1].toLowerCase() : ''}). Kas masuk bukan pendapatan; setoran modal & prive mengubah modal, bukan laba.` });
-        ek.jalankan('rekap_pdf', () => download(blob, base + '.pdf'));
+        await ek.jalankan('rekap_pdf', () => download(blob, base + '.pdf'));
       }
     } catch (e) { toast(errMsg(e)); }
   }

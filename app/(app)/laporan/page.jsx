@@ -1,34 +1,48 @@
 'use client';
 import { useSearchParams } from 'next/navigation';
 import PageHelp from '@/components/PageHelp';
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import { useData } from '@/lib/useData';
-import { Loading, Tile } from '@/components/ui';
+import { Loading, Tile, toast } from '@/components/ui';
 import Locked from '@/components/Locked';
 import { useKos } from '@/components/KosProvider';
 import { hasFeature } from '@/lib/plan';
-import { reportMonth, rp, tgl, thisMonth, bulan, addMonthsYm, BLN, METHOD, ENTRY } from '@/lib/format';
+import { reportMonth, rp, tgl, thisMonth, bulan, addMonthsYm, BLN, METHOD, ENTRY, errMsg } from '@/lib/format';
 import { CompareBars, BarList } from '@/components/Charts';
 import { useKuotaEkspor } from '@/lib/ekspor';
 
-// Unduh CSV yang bisa dibuka Excel (pemisah titik koma untuk Excel berbahasa Indonesia)
-function downloadCsv(name, rows) {
-  const cell = (v) => { const s = v == null ? '' : String(v); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-  const csv = '\ufeff' + rows.map((r) => r.map(cell).join(';')).join('\r\n');
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-  a.download = name;
-  document.body.appendChild(a); a.click(); a.remove();
-}
+import { makeXlsx } from '@/lib/xlsx';
+import { download } from '@/lib/zip';
+
+const metrics = [
+  ['Pendapatan sewa', 'sewa'], ['Pendapatan tambahan', 'tambahan'], ['Pendapatan lain', 'lain'],
+  ['Potongan deposit', 'depCut'], ['DP booking hangus', 'bkForfeit'], ['Total pendapatan', 'income'],
+  ['Biaya operasional', 'ops'], ['Laba operasional', 'laba'], ['Belanja modal', 'modal'],
+  ['Non-operasional', 'non'], ['Prive', 'prive'], ['Setoran modal', 'modalIn'], ['Pinjaman diterima', 'loanIn'],
+  ['Bayar pokok pinjaman', 'loanOut'], ['Beban bunga pinjaman', 'bunga'], ['Setor pajak (PPh)', 'pajak'],
+  ['Deposit diterima', 'depIn'], ['Deposit dikembalikan', 'depOut'], ['Pembayaran dari deposit', 'depPaid'],
+  ['DP booking diterima', 'bkIn'], ['DP booking dikembalikan', 'bkRefund'], ['Arus kas bersih', 'kas'],
+  ['Total ditagihkan', 'billed'],
+];
+const totals = metrics.flatMap(([, key], index) => ['income', 'laba', 'kas'].includes(key) ? [index] : []);
 
 // Laporan berbasis kas: pendapatan = pembayaran terverifikasi pada bulan diterima,
 // biaya = pengeluaran pada bulan dicatat.
 export default function Laporan() {
+  return <Suspense fallback={<Loading />}><LaporanPeriode /></Suspense>;
+}
+
+function LaporanPeriode() {
+  const initialMonth = reportMonth(useSearchParams().get('bulan'));
+  return <LaporanProperti key={initialMonth} initialMonth={initialMonth} />;
+}
+
+function LaporanProperti({ initialMonth }) {
   const d = useData();
   const { kos } = useKos();
   const full = hasFeature(kos, 'laporan_lengkap');
-  const initialMonth = reportMonth(useSearchParams().get('bulan'));
   const [ym, setYm] = useState(initialMonth);
+  const [exporting, setExporting] = useState(false);
   const ek = useKuotaEkspor(full ? kos?.id : null);
   if (!d.ready) return d.err ? <div className="notice bad">{d.err}</div> : <Loading />;
 
@@ -70,25 +84,58 @@ export default function Laporan() {
   for (const p of d.payments) if (p.status === 'terverifikasi' && p.paid_at.startsWith(ym)) { const i = d.invById.get(p.invoice_id); const x = i && perRoomMap.get(i.room_id); if (x) x[i.kind === 'tambahan' ? 'tambahan' : 'sewa'] += p.amount; }
   for (const i of d.invoices) if (i.status !== 'batal' && i.outstanding > 0) { const x = perRoomMap.get(i.room_id); if (x) x.sisa += i.outstanding; }
   const perRoom = [...perRoomMap.values()].sort((a, b) => a.code.localeCompare(b.code, 'id', { numeric: true }));
+  const detail = (periods) => ({
+    name: 'Rincian keuangan', cols: ['Dalam rupiah', ...periods.map(([m]) => bulan(m))],
+    types: ['t', ...periods.map(() => 'r')],
+    rows: metrics.map(([label, key]) => [label, ...periods.map(([, values]) => values[key])]),
+    totalRows: totals,
+  });
+  const prev = calc(addMonthsYm(ym, -1));
+  const recap = {
+    name: 'Ringkasan kinerja', cols: ['Metrik', 'Periode ini', 'Bulan lalu', 'Perubahan'],
+    types: ['t', 'r', 'r', 'r'],
+    rows: [['Pendapatan', 'income'], ['Laba operasional', 'laba'], ['Arus kas bersih', 'kas']]
+      .map(([label, key]) => [label, r[key], prev[key], r[key] - prev[key]]),
+    totalRows: [1, 2],
+  };
   const exportReport = () => {
-    const ms = Array.from({ length: 12 }, (_, k) => addMonthsYm(ym, k - 11));
-    downloadCsv(`laporan-${kos.name}-${ym}.csv`, [
-      ['Bulan', 'Pendapatan sewa', 'Pendapatan tambahan', 'Pendapatan lain', 'Potongan deposit', 'Total pendapatan', 'Biaya operasional', 'Laba operasional', 'Belanja modal', 'Non-operasional', 'Diambil pemilik (prive)', 'Setoran modal', 'Pinjaman diterima', 'Bayar pokok pinjaman', 'Beban bunga pinjaman', 'Setor pajak (PPh)', 'Deposit diterima', 'Deposit dikembalikan', 'Dibayar dari deposit', 'DP booking diterima', 'DP booking dikembalikan', 'DP booking hangus', 'Arus kas bersih', 'Total ditagihkan'],
-      ...ms.map((m) => { const x = calc(m); return [bulan(m), x.sewa, x.tambahan, x.lain, x.depCut, x.income, x.ops, x.laba, x.modal, x.non, x.prive, x.modalIn, x.loanIn, x.loanOut, x.bunga, x.pajak, x.depIn, x.depOut, x.depPaid + x.depCut, x.bkIn, x.bkRefund, x.bkForfeit, x.kas, x.billed]; }),
-    ]);
+    const periods = Array.from({ length: 12 }, (_, k) => addMonthsYm(ym, k - 11)).map((m) => [m, calc(m)]);
+    const info = { name: 'Informasi laporan', cols: ['Keterangan', 'Nilai'], types: ['t', 't'],
+      rows: [['Bisnis', kos.name], ['Periode', bulan(periods[0][0]) + ' – ' + bulan(ym)], ['Mata uang', 'IDR'], ['Basis', 'Penerimaan dan pengeluaran tercatat']] };
+    download(makeXlsx([info, recap, detail(periods)]), `laporan-properti-${ym}.xlsx`);
+  };
+  const exportPdf = async () => {
+    setExporting(true);
+    try {
+      const { makePdf } = await import('@/lib/pdfExport');
+      const file = await makePdf({
+        title: 'Laporan Keuangan Properti', business: kos.name,
+        subtitle: `${bulan(ym)} · Pembanding ${bulan(addMonthsYm(ym, -1))} · IDR`,
+        exported_at: new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' }),
+        sheets: [recap, detail(rows), {
+          name: 'Pendapatan per kamar dan sisa tagihan saat ini',
+          cols: ['Kamar', 'Sewa', 'Tambahan', 'Sisa tagihan'], types: ['t', 'r', 'r', 'r'],
+          rows: perRoom.map((room) => [room.code, room.sewa, room.tambahan, room.sisa]),
+        }],
+        note: 'Pendapatan mengikuti penerimaan terverifikasi dan pendapatan lain yang tercatat. Arus kas mengeluarkan pengakuan pendapatan yang tidak menghasilkan kas baru.',
+      });
+      await ek.jalankan('laporan_properti_pdf', () => download(file, `laporan-properti-${ym}.pdf`));
+    } catch (error) { toast(errMsg(error)); }
+    finally { setExporting(false); }
   };
   const exportTx = () => {
     const rows = [['Tanggal', 'Jenis', 'Keterangan', 'Kamar', 'Penghuni', 'Metode', 'Masuk', 'Keluar']];
-    for (const p of d.payments) if (p.status === 'terverifikasi' && p.paid_at.startsWith(ym)) { const i = d.invById.get(p.invoice_id); rows.push([p.paid_at, 'Pembayaran', i?.kind === 'tambahan' ? (i.description || 'Tagihan tambahan') : 'Sewa', i ? d.roomCode(i.room_id) : '', i ? d.occName(i.occupant_id) : '', METHOD[p.method], p.amount, '']); }
+    for (const p of d.payments) if (p.status === 'terverifikasi' && p.paid_at.startsWith(ym)) { const i = d.invById.get(p.invoice_id); rows.push([p.paid_at, 'Pembayaran', i?.kind === 'tambahan' ? (i.description || 'Tagihan tambahan') : 'Sewa', i ? d.roomCode(i.room_id) : '', i ? d.occName(i.occupant_id) : '', METHOD[p.method], p.method === 'deposit' ? '' : p.amount, '']); }
     for (const x of d.expenses) if (x.date.startsWith(ym)) rows.push([x.date, 'Pengeluaran', x.description || d.catById.get(x.category_id)?.name || '', '', '', '', '', x.amount]);
     for (const x of d.deposits || []) if (x.status === 'aktif' && x.date.startsWith(ym)) rows.push([x.date, x.kind === 'terima' ? (x.booking_id ? 'Deposit dari DP booking (bukan uang masuk baru)' : 'Deposit diterima') : x.kind === 'kembali' ? 'Deposit dikembalikan' : 'Deposit dipotong', x.reason || '', d.roomCode(d.leases.find((l) => l.id === x.lease_id)?.room_id), d.occName(x.occupant_id), x.account || '', x.kind === 'terima' && !x.booking_id ? x.amount : '', x.kind === 'kembali' ? x.amount : '']);
     for (const b of d.bookings || []) {
       if (b.dp_amount > 0 && (b.dp_date || '').startsWith(ym)) rows.push([b.dp_date, 'DP booking diterima', b.number, d.roomCode(b.room_id), b.name, b.dp_account, b.dp_amount, '']);
       if (b.status === 'batal' && b.refund_amount > 0 && (b.closed_date || '').startsWith(ym)) rows.push([b.closed_date, 'DP booking dikembalikan', b.number, d.roomCode(b.room_id), b.name, b.refund_account, '', b.refund_amount]);
     }
-    for (const x of d.entries) if (x.date.startsWith(ym)) { const [l, , dir] = ENTRY[x.kind]; rows.push([x.date, l, x.description || '', '', '', '', dir === 'in' ? x.amount : '', dir === 'out' ? x.amount : '']); }
+    for (const x of d.entries) if (x.date.startsWith(ym)) { const [l, , dir] = ENTRY[x.kind] || [x.kind]; rows.push([x.date, l, x.description || '', '', '', '', dir === 'in' ? x.amount : '', dir === 'out' ? x.amount : '']); }
     rows.sort((a, b) => (a[0] === 'Tanggal' ? -1 : b[0] === 'Tanggal' ? 1 : a[0].localeCompare(b[0])));
-    downloadCsv(`transaksi-${kos.name}-${ym}.csv`, rows);
+    download(makeXlsx([{ name: 'Transaksi', cols: rows[0], types: ['d', 't', 't', 't', 't', 't', 'r', 'r'],
+      rows: rows.slice(1) }]), `transaksi-properti-${ym}.xlsx`);
   };
   const margin = r.income > 0 ? Math.round((r.laba / r.income) * 100) : 0;
   const collect = r.billed > 0 ? Math.round((r.income / r.billed) * 100) : 0;
@@ -160,9 +207,9 @@ export default function Laporan() {
           <section className="panel noprint"><h3>Ekspor</h3>
             <p className="small muted" style={{ margin: 0 }}>File CSV bisa dibuka langsung di Excel atau Google Sheets.</p>
             <div className="row">
-              <button disabled={ek.habis} onClick={() => ek.jalankan('laporan_12_bulan', exportReport)}>⬇ Laporan 12 bulan (Excel)</button>
-              <button disabled={ek.habis} onClick={() => ek.jalankan('transaksi_bulan', exportTx)}>⬇ Transaksi {bulan(ym)} (Excel)</button>
-              <button disabled={ek.habis} onClick={() => ek.jalankan('cetak_pdf', () => window.print())}>🖨 Cetak / simpan PDF</button>
+              <button disabled={ek.habis || ek.sibuk || exporting} onClick={() => ek.jalankan('laporan_12_bulan', exportReport)}>⬇ Laporan 12 bulan (Excel)</button>
+              <button disabled={ek.habis || ek.sibuk || exporting} onClick={() => ek.jalankan('transaksi_bulan', exportTx)}>⬇ Transaksi {bulan(ym)} (Excel)</button>
+              <button disabled={ek.habis || ek.sibuk || exporting} onClick={exportPdf}>{exporting ? 'Menyiapkan PDF…' : 'Unduh laporan PDF'}</button>
             </div>
             {ek.habis ? <span className="small" style={{ color: 'var(--bad)' }}>{ek.q?.message}</span> : ek.info && <span className="small muted">{ek.info}</span>}
           </section>

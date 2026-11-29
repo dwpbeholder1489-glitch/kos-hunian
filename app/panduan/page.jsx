@@ -182,14 +182,14 @@ const PARTS = [
       <>Biaya operasional per kategori (semua paket). Grafik 6 bulan (pendapatan vs biaya — ketuk batang untuk angkanya) dan <b>pendapatan per kamar</b> (sewa, tambahan listrik/air, dan sisa belum dibayar tiap kamar) <Std /></>,
     ], 'Laporan berbasis kas: pendapatan dihitung saat uang diterima, bukan saat ditagih.', null, <ScrReport />],
     ['Ekspor Excel dan PDF', 'Laporan › Ekspor', [
-      <><b>Laporan 12 bulan</b>: rekap pendapatan, biaya, dan laba per bulan.</>,
-      <><b>Transaksi bulan ini</b>: semua uang masuk dan keluar.</>,
-      <><b>Cetak / simpan PDF</b>: pilih "Simpan sebagai PDF" di jendela cetak.</>,
+      <><b>Laporan 12 bulan (Excel)</b>: ringkasan kinerja dan rincian pendapatan, biaya, dan arus kas per bulan dalam file .xlsx.</>,
+      <><b>Transaksi bulan ini (Excel)</b>: tanggal, rincian transaksi, dan nilai uang masuk dan keluar.</>,
+      <><b>Unduh laporan PDF</b>: ringkasan bulan yang dipilih, pembanding bulan sebelumnya, tren enam bulan, dan rincian per kamar.</>,
     ], 'Unduh laporan setiap akhir bulan dan simpan sebagai arsip pembukuan.', null, <ScrExport />, true],
     ['Kwitansi untuk penghuni', 'Tagihan › ketuk tagihan › 🧾 Kwitansi', [
       <>Di riwayat pembayaran, tekan <b>🧾 Kwitansi</b>.</>,
       <>Kwitansi berisi nomor, nama, kamar, jumlah, dan terbilang.</>,
-      <>Tekan <b>Kirim via WhatsApp</b> atau <b>Cetak / PDF</b>.</>,
+      <>Ketuk <b>Bagikan PDF</b> untuk mengirim file dari HP. Jika tombol belum tersedia di perangkat, ketuk <b>Unduh PDF</b> dan lampirkan file ke pesan WhatsApp.</>,
     ], null, null, <ScrReceipt />, true],
   ]],
   ['D', 'Akun, langganan, dan portal penghuni', [
@@ -633,7 +633,7 @@ const PARTS = [
       <>Barang kurang? Buka pesanan terkonfirmasi › <b>Pemenuhan pesanan</b>. Per barang, lihat jumlah <b>Siap</b>, <b>Menunggu supplier</b>, dan <b>Perlu dipesan</b>. Dengan akses Penjualan dan Belanja di lokasi pesanan, tekan <b>+ Pesanan supplier</b>, pilih supplier, cek jumlah dan isi harga beli. Ulangi untuk supplier lain bila perlu.</>,
       <>Saat barang datang, buka <b>Belanja</b> dari pesanan supplier terkait dan tekan <b>Cocokkan Pesanan dengan Barang Datang</b>. Isi jumlah yang benar-benar datang. Kembali ke pesanan pelanggan untuk melihat pembaruan. Bila supplier membatalkan sisa, tutup sisa di Belanja agar kekurangannya bisa dipesan ulang.</>,
       <>Saat barang berangkat: <b>Buat surat jalan</b>. Untuk pesanan yang terhubung ke supplier, jumlah awal mengikuti stok siap di lokasi pesanan. Kurangi bila dikirim bertahap. Pilih <b>Piutang (tempo)</b>, <b>Tunai</b>, atau <b>Transfer</b>, isi sopir & kendaraan. Stok berkurang dan <b>faktur</b> terbit otomatis (sama dengan transaksi Kasir: masuk laporan, PPN, dan pembukuan).</>,
-      <>Cetak <b>Surat jalan</b> (tanpa harga, ada kolom cek & tanda tangan) dan <b>Faktur</b> (harga, jatuh tempo, rekening). Barang sampai: <b>Sudah diterima</b> + nama penerima. Gagal kirim: <b>Gagal kirim</b> + alasan → faktur dibatalkan, stok & piutang kembali, sisa bisa dikirim ulang (pemilik/keuangan).</>,
+      <>Buka <b>Surat jalan</b> (barang, jumlah, kolom cek, dan tanda tangan) atau <b>Faktur</b> (harga, jatuh tempo, rekening). Ketuk <b>Bagikan PDF</b> atau unduh lalu lampirkan file di WhatsApp. Barang sampai: <b>Sudah diterima</b> + nama penerima. Gagal kirim: <b>Gagal kirim</b> + alasan → faktur dibatalkan, stok & piutang kembali, sisa bisa dikirim ulang (pemilik/keuangan).</>,
       <>Pelanggan tidak jadi ambil sisanya? <b>Tutup sisa</b> (alasan wajib). Pembayaran piutang dicatat di <b>Kas & kasbon</b> seperti biasa; pembayaran melunasi faktur terlama lebih dulu.</>,
     ], <>Stok bertambah saat penerimaan di Belanja dan berkurang saat surat jalan dibuat. Sisa pesanan supplier tetap perlu ditinjau di Belanja bila pesanan pelanggan dibatalkan atau ditutup.</>, 'warn', <ScrGrosir />],
     ['Batas kredit, tempo & daftar harga pelanggan', 'Pelanggan & supplier › ketuk pelanggan › Syarat pelanggan · Pesanan grosir › Daftar harga', [
@@ -1042,7 +1042,7 @@ const PARTS = [
       <>Pratinjau A4 langsung di bawahnya: sampul, daftar isi, bagian bernomor. Angka draf = angka terkini Pembukuan.</>,
       <>Bagian keuangan menekan <b>Ajukan ke pemilik</b>; pemilik menekan <b>Finalkan</b> (atau <b>Tolak</b> dengan alasan). Pemilik juga boleh langsung memfinalkan draf.</>,
       <>Saat final, semua angka <b>dibekukan</b> dan laporan diarsip: tidak bisa diubah atau dihapus walau transaksi lama dikoreksi. Perlu perubahan? <b>Buat revisi</b> (draf baru, laporan final lama tetap utuh).</>,
-      <><b>Cetak / Simpan PDF</b>: di HP pilih “Simpan sebagai PDF”, ukuran A4. Kirim PDF itu ke investor lewat WA/email.</>,
+      <><b>Unduh PDF</b> untuk menyimpan laporan A4 dengan status draf atau final. Gunakan <b>Bagikan PDF</b> di perangkat yang mendukung, atau lampirkan file di WhatsApp atau email.</>,
     ], <>Laporan investor memakai rumus yang sama dengan layar Analisis Bisnis (laba rugi, neraca, rasio, KPI, skenario, risiko, valuasi) dan menulis jelas bahwa ini <b>bukan laporan keuangan yang diaudit</b>; proyeksi & valuasi berlabel estimasi. Paket Bisnis tetap melihat semua bahannya di Analisis Bisnis.</>, 'warn', null, 'pro'],
   ]],
   ['AL', 'Rekap Bisnis: hasil & aktivitas per periode', [
