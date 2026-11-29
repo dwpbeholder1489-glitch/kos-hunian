@@ -29,6 +29,14 @@ begin
   -- 2) RPC baca/tulis penting harus menolak
   for t in select * from (values
       ('retail_report', format('select public.retail_report(%L, current_date - 30, current_date)', k)),
+      ('fund_overview', format('select public.fund_overview(%L)', k)),
+      ('fund_history', format('select public.fund_history(%L, current_date - 30, current_date)', k)),
+      ('fund_outflows', format('select public.fund_outflows(%L, current_date - 30, current_date)', k)),
+      ('fund_owner_draws', format('select public.fund_owner_draws(%L, current_date - 30, current_date)', k)),
+      ('fund_pot_save', format('select public.fund_pot_save(%L, ''{"name":"x"}'')', k)),
+      ('fund_move', format('select public.fund_move(%L, ''{"kind":"lepas","from_pot":"%s","amount":1}'')', k, gen_random_uuid())),
+      ('fund_owner_draw', format('select public.fund_owner_draw(%L, ''{"amount":1}'')', k)),
+      ('fund_rules_save', format('select public.fund_rules_save(%L, ''manual'', ''[]'', null)', k)),
       ('retail_ledger', format('select public.retail_ledger(%L)', k)),
       ('biz_recap', format('select public.biz_recap(%L, current_date - 30, current_date)', k)),
       ('recap_docs', format('select public.recap_docs(%L, ''penjualan'', current_date - 30, current_date)', k)),
