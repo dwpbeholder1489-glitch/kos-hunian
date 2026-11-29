@@ -20,6 +20,7 @@ import { rp, angka, parseRp, tgl, today, errMsg, waLink } from '@/lib/format';
 import { qtyNum, unitsOf, uid } from '@/lib/retail';
 import { canArea, pathAllowed } from '@/lib/business';
 import FiturUpgrade from '@/components/FiturUpgrade';
+import OnlineChecklist from './OnlineChecklist';
 import OrderProcurement from './OrderProcurement';
 
 const SO_ST = { penawaran: ['Penawaran', 'gold'], dikonfirmasi: ['Pesanan · belum dikirim', 'info'], sebagian: ['Dikirim sebagian', 'info'], selesai: ['Selesai', 'good'], batal: ['Batal', 'void'] };
@@ -38,6 +39,7 @@ function GrosirWorkspace({ kosId, kos, ver }) {
   const { bump } = useKos();
   const query = useSearchParams();
   const requestedOrder = query.get('pesanan');
+  const requestedFocus = query.get('fokus');
   const [tab, setTab] = useState('jalan');
   useEffect(() => { try { const t = new URLSearchParams(window.location.search).get('tab'); if (['harga', 'portal', 'penawaran'].includes(t)) setTab(t); } catch {} }, []);
   const [d, setD] = useState(null);
@@ -52,8 +54,9 @@ function GrosirWorkspace({ kosId, kos, ver }) {
     const linked = id && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id) ? id : null;
     setLinkedOrder(linked);
     setOpen(linked);
-  }, [requestedOrder]);
-  useBaru(() => setForm({}));
+    setDetailMode(['supplier','stok','checklist'].includes(requestedFocus) ? requestedFocus : null);
+  }, [requestedOrder, requestedFocus]);
+  useBaru((value) => setForm({ online: value === 'online' }));
   const load = async () => {
     const [o, l, dv, p, u, c, pl, ro, linked, linkedLines, linkedDeliveries] = await Promise.all([
       supabase.from('so_orders').select('*').eq('kos_id', kosId).order('created_at', { ascending: false }).limit(200),
@@ -119,6 +122,7 @@ function GrosirWorkspace({ kosId, kos, ver }) {
         <button className={styles.primary} onClick={() => setForm({})} disabled={!d.products.length}><span aria-hidden="true">+</span> Penawaran</button>
         <button onClick={() => setShortcut('order')}><NavIcon name="/penjualan" />Buat Pesanan</button>
         <button onClick={() => setShortcut('delivery')}><NavIcon name="/grosir" />Buat Surat Jalan</button>
+        <Link href="/pesanan-online"><NavIcon name="cart" />Pesanan Online</Link>
         <button onClick={() => setShortcut('more')}><NavIcon name="/beranda" />Lainnya</button>
       </div>
 
@@ -209,7 +213,7 @@ function GrosirWorkspace({ kosId, kos, ver }) {
           <button className="primary" onClick={() => setShortcut('delivery')}>Buka surat jalan</button>
         </SheetEmpty>}
       </Sheet>}
-      {form && <OrderForm kosId={kosId} kos={kos} d={d} order={form.order} onClose={() => setForm(null)} onSaved={(id) => { setForm(null); load(); selectOrder(id); }} />}
+      {form && <OrderForm kosId={kosId} kos={kos} d={d} online={form.online} order={form.order} onClose={() => setForm(null)} onSaved={(id) => { setForm(null); load(); selectOrder(id); }} />}
       {open && d.orders.find((o) => o.id === open) && <OrderDetail key={open} initialMode={detailMode} reloadKey={ver} kos={kos} d={d} order={d.orders.find((o) => o.id === open)} onClose={() => setOpen(null)} onEdit={(o) => { setOpen(null); setForm({ order: o }); }} onChanged={bump} />}
     </div>
   );
@@ -248,7 +252,7 @@ function CreditBox({ cr, extra = 0 }) {
   );
 }
 
-function OrderForm({ kosId, kos, d, order, onClose, onSaved }) {
+function OrderForm({ kosId, kos, d, online, order, onClose, onSaved }) {
   const old = order ? d.lines.filter((l) => l.order_id === order.id) : [];
   const [contact, setContact] = useState(order?.contact_id || '');
   const [cr, setCr] = useState(null);
@@ -298,7 +302,7 @@ function OrderForm({ kosId, kos, d, order, onClose, onSaved }) {
     if (bad) return toast(`Isi jumlah dan harga ${prodById.get(bad.product_id)?.name}.`);
     if (confirm && over && owner && reason.trim().length < 3) return toast('Tulis alasan melewati batas kredit.');
     setBusy(true);
-    const { data, error } = await supabase.rpc('so_save', { p_id: id, p_kos: kosId, p: { contact_id: contact, confirm,
+    const { data, error } = await supabase.rpc('so_save', { p_id: id, p_kos: kosId, p: { contact_id: contact, confirm, ...(online ? { online: true } : {}),
       override_reason: confirm && over ? reason : null, ...f, terms_days: f.terms_days === '' ? null : f.terms_days,
       lines: lines.map((l) => ({ id: l.id || null, product_id: l.product_id, unit: l.unit, qty: qtyNum(l.qty), price: parseRp(l.price) })) } });
     setBusy(false);
@@ -309,7 +313,7 @@ function OrderForm({ kosId, kos, d, order, onClose, onSaved }) {
   };
 
   return (
-    <Sheet title={order ? `Ubah ${order.number}` : 'Penawaran / pesanan baru'} onClose={onClose}>
+    <Sheet title={order ? `Ubah ${order.number}` : online ? 'Buat Pesanan Online' : 'Penawaran / pesanan baru'} onClose={onClose}>
       <Field label="Pelanggan"><select value={contact} onChange={(e) => setContact(e.target.value)} disabled={order && order.status !== 'penawaran' && d.deliveries.some((x) => x.order_id === order.id)}>
         <option value="">— pilih pelanggan —</option>{d.customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
       {!d.customers.length && <span className="small muted">Belum ada pelanggan. Tambahkan dulu di <Link href="/kontak?baru=1">Pelanggan & supplier</Link>.</span>}
@@ -452,6 +456,10 @@ function OrderDetail({ initialMode, kos, reloadKey, d, order: o, onClose, onEdit
           : <span className="small" style={{ color: 'var(--good)' }}>Stok tersedia cukup.</span>)}
       </section>
 
+      {(o.source === 'portal' || o.online_manual) && ['dikonfirmasi','sebagian'].includes(o.status) &&
+        <OnlineChecklist key={o.updated_at} order={o} lines={lines} progress={procurement} canEdit={canArea(kos,'sell')}
+          onChanged={onChanged} focus={mode === 'checklist'} />}
+      {mode === 'stok' && <p className="notice small">Reservasi tercatat otomatis setelah konfirmasi. Lihat stok siap, kekurangan, dan pesanan supplier di Pemenuhan pesanan.</p>}
       {o.status !== 'penawaran' && <OrderProcurement order={o} reloadKey={reloadKey} editingPurchase={mode === 'supplier'}
         onEditPurchase={(edit) => setMode(edit ? 'supplier' : null)} onSaved={onChanged} onProgress={setProcurement} />}
 
