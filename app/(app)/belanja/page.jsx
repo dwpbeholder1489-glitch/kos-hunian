@@ -398,7 +398,9 @@ function Detail({ b, supplier, loc, units, canReceive, matchOnOpen, canOpenOrder
       {b.status === 'batal' && <div className="notice bad">Dibatalkan: {b.void_reason}</div>}
       {detailError ? <p role="alert">{detailError}</p> : !lines ? <Loading /> : <div className="list">{lines.map((l) => (
         <div className="li" key={l.id} style={{ flexDirection: 'column', alignItems: 'stretch', gap: 6 }}>
-          <div className="row between" style={{ flexWrap: 'nowrap' }}><b className="small">{l.name}</b><b className="small">{rp(Number(l.line_total) || Number(l.qty) * Number(l.price))}</b></div>
+          <Link href={`/belanja/produk/${l.id}`} className={styles.productDetailLink}>
+            <b>{l.name}</b><span>{rp(Number(l.qty_received) > 0 ? l.line_total : Number(l.qty) * Number(l.order_price ?? l.price))} <span aria-hidden="true">›</span></span>
+          </Link>
           <span className="small muted">dipesan {angka(l.qty)} {l.unit} × {rp(l.order_price ?? l.price)}{Number(l.qty_received) !== Number(l.qty) || open ? ` · diterima ${angka(l.qty_received)}` : ''}{open && left(l) > 0 ? ` · Belum Diterima ${angka(left(l))} ${l.unit}` : ''}{returned(l) > 0 ? ` · diretur ${angka(returned(l))}` : ''}</span>
           {ret && canRet(l) > 0 && <Field label={`Dikembalikan (${l.unit}, maks ${angka(canRet(l))})`}><input inputMode="decimal" value={ret.qty[l.id] || ''} onChange={(e) => setRet({ ...ret, qty: { ...ret.qty, [l.id]: e.target.value } })} placeholder="0" /></Field>}
           {!recv && (l.expiry || l.lot) && <span className="small muted">{l.expiry ? `Exp ${tgl(l.expiry)}` : ''}{l.lot ? ` · batch ${l.lot}` : ''}</span>}

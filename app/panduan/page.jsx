@@ -283,6 +283,7 @@ const PARTS = [
       <>Di bawah setiap barang terlihat stok yang bertambah dan <b>harga modal baru</b> (rata-rata dengan stok lama).</>,
       <>Pilih <b>Tunai</b>, <b>Transfer</b>, atau <b>Utang ke supplier</b> (wajib ada supplier), lalu <b>Simpan belanja</b>.</>,
       <>Barang dari supplier rusak atau salah kirim? Ketuk belanjanya › <b>Retur ke supplier</b>. Isi jumlah yang dikembalikan, pilih <b>Potong utang ke supplier</b> (untuk belanja utang) atau <b>Uang kembali tunai/transfer</b>, tulis alasan, lalu <b>Simpan retur</b>.</>,
+      <>Setelah tersimpan, buka transaksi di <b>Belanja</b> lalu ketuk produk. <b>Detail Pembelian Produk</b> membuka saldo stok saat penerimaan, stok terkini, mutasi, harga &amp; HPP, dan jurnal sesuai izin. HPP historis yang belum tercatat ditampilkan sebagai tanda pisah.</>,
     ], <>Harga beli terakhir terisi otomatis. Belanja yang salah dibatalkan dari daftar Belanja: stok dikurangi lagi dan harga modal dikembalikan. Retur ke supplier mengurangi stok dan menghitung ulang harga modal; utang atau kas ikut berubah dan jurnal pembukuan dibuat otomatis. Retur tidak bisa dibatalkan, dan belanja yang sudah diretur tidak bisa dibatalkan lagi.</>, null, null],
     ['Pesan dulu, terima kemudian', 'Menu Belanja › Pesan dulu', [
       <>Saat memesan ke supplier tetapi barang belum datang: <b>+ Belanja</b> › pilih <b>Pesan dulu (belum datang)</b>, isi barang dan harga, lalu <b>Simpan pesanan</b>. Stok belum bertambah.</>,
