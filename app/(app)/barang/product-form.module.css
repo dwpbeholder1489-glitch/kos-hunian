@@ -188,3 +188,83 @@
 .unitPresets summary { cursor: pointer; font-size: 13px; }
 .unitPresets > div { display: flex; flex-wrap: wrap; gap: 5px; padding-top: 6px; }
 .extraUnit :global(.row) > :global(.f) { flex: 1 1 0; }
+
+.editor {
+  --form-mint: color-mix(in srgb, #72c68b 16%, var(--surface));
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.editor :is(input, textarea, select) { font-size: 16px; }
+.editor :is(input:not([type=checkbox],[type=file]), textarea, select) {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+}
+.editor :global(.row) > * { min-width: 0; }
+.editor :global(.row) > :global(.f) { flex: 1 1 0; }
+.editor :global(.f) { min-width: 0; overflow-wrap: anywhere; }
+.editor button { min-width: 0; white-space: normal; }
+.editSection h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--form-mint);
+  font-size: 1rem;
+}
+.editSection h3 svg { color: var(--gold); flex: none; }
+.editSection > p { margin: 0; }
+.editActions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.editActions:empty { display: none; }
+.editAction {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: center;
+  min-height: 44px;
+  padding: 6px 8px;
+  text-align: left;
+  color: var(--gold);
+  font-size: .83rem;
+  line-height: 1.2;
+}
+.target {
+  display: grid;
+  grid-template-columns: minmax(0, 130px) minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  padding: 9px;
+  background: var(--form-mint);
+  border-radius: 10px;
+}
+.marginSummary { display: grid; gap: 6px; font-size: .83rem; }
+.marginTier {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 9px;
+  background: var(--bg);
+}
+.marginTier[data-status="loss"] { background: #fde7e9; color: #8f1e2b; }
+.marginTier[data-status="low"] { background: #fff2d3; color: #744700; }
+.marginTier[data-status="target"] { background: #dcf4e4; color: #135c34; }
+.marginTier small { display: block; margin-top: 2px; color: inherit; }
+.marginTier button { min-height: 40px; padding: 4px 8px; font-size: .79rem; }
+.editFooter .primary {
+  width: 100%;
+  min-height: 44px;
+  background: linear-gradient(115deg, #087634, #05632d);
+  color: white;
+  border-color: transparent;
+  font-weight: 750;
+}
+@media (max-width: 360px) {
+  .editActions { grid-template-columns: minmax(0,1fr); }
+  .target { grid-template-columns: minmax(0,1fr); }
+}

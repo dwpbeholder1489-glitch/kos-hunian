@@ -829,6 +829,7 @@ const PARTS = [
       <>Pemilik/pengelola yang sedang login melihat kolom <b>Alasan mengizinkan</b> → isi alasan → <b>Izinkan & simpan</b>. Kasir biasa tidak bisa mengizinkan sendiri.</>,
     ], <>Diskon promo otomatis tidak dihitung. Margin = (total jual − modal barang) ÷ total jual, dari harga termasuk PPN. Setiap izin tersimpan bersama alasannya dan siapa yang mengizinkan.</>, 'warn', null],
     ['Harga per outlet & riwayat harga', 'Barang & stok › Ubah barang', [
+      <>Di <b>Harga &amp; Satuan</b>, cek HPP, laba kotor, dan margin setiap kemasan. Pemilik dapat mengubah target simulasi, memakai harga saran, dan mengonfirmasi dengan <b>Simpan Perubahan</b>.</>,
       <>Punya lebih dari satu outlet? Di <b>Ubah</b> barang ketuk <b>Harga per outlet</b>, isi harga eceran/grosir yang berbeda untuk outlet tertentu, Simpan. Kosong = harga umum.</>,
       <>Kasir di outlet itu otomatis memakai harga outletnya (outlet = lokasi kerja kasir). Daftar harga pelanggan tetap lebih diutamakan.</>,
       <>Ketuk <b>Riwayat harga</b> untuk melihat setiap perubahan harga eceran, grosir, daftar harga, dan outlet: harga lama → harga baru, tanggal, dan siapa yang mengubah.</>,

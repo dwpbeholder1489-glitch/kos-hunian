@@ -12,7 +12,7 @@ import formStyles from './product-form.module.css';
 import ProductDraftPhotos from './ProductDraftPhotos';
 import { ScanButton } from '@/components/BarcodeScan';
 import ProductPhotoButton from '@/components/ProductPhotoScan';
-import { moduleOn, multiLoc, canArea } from '@/lib/business';
+import { moduleOn, multiLoc, canArea, roleOf } from '@/lib/business';
 import { Suspense, useEffect, useState, useCallback, useRef } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useKos } from '@/components/KosProvider';
@@ -31,6 +31,7 @@ import { CategoryBar, CategorySheet, VariantForm, PriceBreakSheet, OutletPriceSh
 import { BrandSheet, BarcodeSheet, KitSheet, SerialSheet, SupplierPriceSheet } from '@/components/KatalogLanjut';
 import StockMinusList, { useStockMinus } from '@/components/StockMinus';
 import LocationStockCard from './LocationStockCard';
+import { marginTarget, packageMargin, productPrice } from '@/lib/product-margin';
 
 async function readCatalog(makeQuery, signal) {
   const rows = [];
@@ -335,7 +336,7 @@ function InventoryWorkspace({ kosId, ver, kos }) {
       {opr && <OutletPriceSheet p={opr} units={unitsOf(opr, d.units)} locs={kos.locs?.list} kosId={kosId} onClose={() => setOpr(null)} />}
       {hist && <PriceHistorySheet p={hist} kosId={kosId} onClose={() => setHist(null)} />}
       {priceProduct && <PriceBreakSheet p={priceProduct} units={unitsOf(priceProduct, d.units)} breaks={d.breaks} onClose={closePrices} onSaved={() => { closePrices(); reload(); }} />}
-      {edit && <ProductForm retail={retail} multi={multi} taxEnabled={Boolean(kos?.profile?.tax?.aktif)}
+      {edit && <ProductForm retail={retail} kitCost={edit.is_kit ? kitOf(edit.id)?.cost : null} canSetMargin={roleOf(kos) === 'pemilik'} defaultMargin={kos?.profile?.price_policy?.min_margin} multi={multi} taxEnabled={Boolean(kos?.profile?.tax?.aktif)}
         canPromo={moduleOn(kos, 'r_promo')} onCategoryAdded={reload} onCreateVariant={!bahan ? () => setVariant('new') : null} canCreateBreaks={!bahan && canArea(kos, 'finance')} brands={d.brands} onBarcodes={!bahan ? (x) => { setEdit(null); setBcs(x); } : null} onSupplier={moduleOn(kos, 'r_belanja') ? (x) => { setEdit(null); setSup(x); } : null}
         onSerial={!bahan && kos?.business_type === 'retail' ? (x) => { setEdit(null); setSer(x); } : null} onKit={!bahan && kos?.business_type === 'retail' ? (x) => { setEdit(null); setKit(x); } : null} onBreaks={!bahan && canArea(kos, 'finance') ? (x) => { setEdit(null); setBrk(x); } : null} onOutlet={!bahan && multi && canArea(kos, 'finance') ? (x) => { setEdit(null); setOpr(x); } : null} onHistory={!bahan && canArea(kos, 'finance') ? (x) => { setEdit(null); setHist(x); } : null} cats={d.cats} group={edit !== 'new' && edit.variant_group_id ? groupOf(edit, d.products, d.units, d.groups) : null} onAddVariant={(g) => { setEdit(null); setVariant(g); }} bahan={bahan} batch={moduleOn(kos, 'r_batch')} catalogOnly={Boolean(purchaseEntry)} kosId={kosId} p={edit === 'new' ? null : edit} units={edit === 'new' ? [] : unitsOf(edit, d.units)} onClose={() => purchaseEntry ? returnToPurchase() : setEdit(null)} onSaved={(id, next) => { if (purchaseEntry) return returnToPurchase(id); setEdit(null); if (next === 'prices') setBreakAfterCreate(id); reload(); }} />}
       {adj && <StockSheet canCorrect={canArea(kos, 'team')} bahan={bahan} p={adj} units={unitsOf(adj, d.units)} loc={multi ? { here: here(adj), name: locName(kos.locs.current), rows: perLoc(adj).map((l) => [locName(l.branch_id), l.qty]), names: locName } : null} onClose={() => setAdj(null)} onSaved={() => { setAdj(null); setStockVersion((value) => value + 1); reload(); }} />}
@@ -356,7 +357,7 @@ const blankUnit = () => ({ name: '', content_qty: '', content_unit: '', price_re
 const money = (v) => (Number(v) > 0 ? angka(v) : '');
 const kgText = (v) => (Number(v) > 0 ? String(Number(v)).replace('.', ',') : '');
 
-function ProductForm({ kosId, p, units, catalogOnly, bahan, retail, batch, multi, taxEnabled, canPromo, onCategoryAdded, onCreateVariant, canCreateBreaks, cats = [], brands = [], group, onAddVariant, onBreaks, onOutlet, onHistory, onBarcodes, onSupplier, onSerial, onKit, onClose, onSaved }) {
+function ProductForm({ kosId, p, units, kitCost, canSetMargin, defaultMargin, catalogOnly, bahan, retail, batch, multi, taxEnabled, canPromo, onCategoryAdded, onCreateVariant, canCreateBreaks, cats = [], brands = [], group, onAddVariant, onBreaks, onOutlet, onHistory, onBarcodes, onSupplier, onSerial, onKit, onClose, onSaved }) {
   const [stage, setStage] = useState(0);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [customUnit, setCustomUnit] = useState(false);
@@ -377,6 +378,8 @@ function ProductForm({ kosId, p, units, catalogOnly, bahan, retail, batch, multi
   const [composition, setComposition] = useState(p?.portal_composition || '');
   const [base, setBaseRaw] = useState(p?.base_unit || '');
   const [cost, setCost] = useState(money(p?.cost));
+  const [targetText, setTargetText] = useState(() => String(marginTarget(defaultMargin) ?? 20).replace('.', ','));
+  const target = marginTarget(targetText);
   const [min, setMin] = useState(p && Number(p.min_stock) > 0 ? String(Number(p.min_stock)) : '');
   const [max, setMax] = useState(p && Number(p.max_stock) > 0 ? String(Number(p.max_stock)) : '');
   const [stock, setStock] = useState('');
@@ -397,7 +400,9 @@ function ProductForm({ kosId, p, units, catalogOnly, bahan, retail, batch, multi
   // nama berupa ukuran ("Kemasan 250 gram", "½ kg") → isi terisi otomatis
   const setUnitName = (i, v) => { const m = measure(v); const r = rows[i]; set(i, { name: v, ...(m && (r.auto || !String(r.content_qty).trim()) ? { content_qty: isiText(m.n), content_unit: m.unit.toLowerCase() === b.toLowerCase() ? '' : m.unit, auto: true } : {}) }); };
   const addPreset = (nm, q, u) => setRows([...rows, { ...blankUnit(), name: nm, content_qty: q == null ? '' : isiText(q), content_unit: String(u).toLowerCase() === b.toLowerCase() ? '' : u, auto: true }]);
-  const costN = parseRp(cost);
+  const readPrice = p ? productPrice : parseRp;
+  const costN = readPrice(cost);
+  const marginCost = p?.is_kit ? kitCost : costN;
   const unitWord = /^(pcs|kg|gram|gr|g|liter|ltr|l|ml|ons|bungkus|dus|pak|renteng|botol|sachet|karung|lusin)$/i.test(sku.trim());
 
   // hitung isi tiap baris persis seperti server (baris sebelumnya bisa dipakai sebagai satuan isi)
@@ -477,9 +482,14 @@ function ProductForm({ kosId, p, units, catalogOnly, bahan, retail, batch, multi
       }
       return toast(bad.error);
     }
+    if (p && [costN, ...rows.flatMap((r) => bahan ? [] : [readPrice(r.price_retail), readPrice(r.price_wholesale)])]
+      .some((value) => !Number.isFinite(value) || value < 0)) {
+      return toast('Harga harus berupa angka dengan format seperti 1.000 atau 855,25.');
+    }
+    if (p && lead.trim() && Number(lead) > 120) return toast('Waktu tunggu harus antara 0 dan 120 hari.');
     const us = rows.map((r, i) => (i === 0
-      ? { name: b, price_retail: parseRp(r.price_retail), price_wholesale: parseRp(r.price_wholesale), barcode: (r.barcode || '').trim() || null }
-      : { name: r.name.trim(), content_qty: isiNum(r.content_qty), content_unit: (r.content_unit || b).trim(), price_retail: parseRp(r.price_retail), price_wholesale: parseRp(r.price_wholesale), barcode: (r.barcode || '').trim() || null }))
+      ? { name: b, price_retail: readPrice(r.price_retail), price_wholesale: readPrice(r.price_wholesale), barcode: (r.barcode || '').trim() || null }
+      : { name: r.name.trim(), content_qty: isiNum(r.content_qty), content_unit: (r.content_unit || b).trim(), price_retail: readPrice(r.price_retail), price_wholesale: readPrice(r.price_wholesale), barcode: (r.barcode || '').trim() || null }))
       .filter((u, i) => i === 0 || !calc[i].empty);
     const st = stock.trim() ? qtyNum(stock) : 0;
     if (!p && !(st >= 0)) { openStage(1); return toast('Stok awal tidak valid.'); }
@@ -488,7 +498,7 @@ function ProductForm({ kosId, p, units, catalogOnly, bahan, retail, batch, multi
     saveLock.current = true;
     setBusy(true);
     let pid = p?.id || null;
-    const args = { p_kos: kosId, p_id: p?.id || null, p_name: name, p_base: b, p_cost: costN, p_min: min.trim() ? qtyNum(min) || 0 : 0, p_units: us, p_initial_stock: p || catalogOnly ? 0 : st, p_sku: sku.trim() || null, p_density: densN };
+    const args = { p_kos: kosId, p_id: p?.id || null, p_name: name, p_base: b, p_cost: p && costN === Number(p.cost) ? null : costN, p_min: min.trim() ? qtyNum(min) || 0 : 0, p_units: us, p_initial_stock: p || catalogOnly ? 0 : st, p_sku: sku.trim() || null, p_density: densN };
     const hasPackaging = retail && (aliases.length > 0 || p?.packaging_aliases?.length > 0);
     const hasPortalDetails = retail && (description.trim() || composition.trim() || p?.portal_description || p?.portal_composition);
     const ok = await run(async () => {
@@ -542,11 +552,11 @@ function ProductForm({ kosId, p, units, catalogOnly, bahan, retail, batch, multi
         if (i === 0) return null;
         const c = calc[i];
         const qn = c.qty || 0;
-        const pr = parseRp(r.price_retail);
+        const pr = readPrice(r.price_retail);
         const modal = costN * qn;
         const nm = String(r.name).trim() || 'satuan ini';
         return (
-          <div className={p ? "unitbox" : `unitbox ${formStyles.extraUnit}`} key={i}>
+          <div className={`unitbox ${formStyles.extraUnit}`} key={i}>
             <Field label="Nama satuan / kemasan"><input value={r.name} maxLength={20} onChange={(e) => setUnitName(i, e.target.value)} placeholder="mis. Dus, Kemasan 250 gram" /></Field>
             <div className="row" style={{ flexWrap: 'nowrap' }}>
               <Field label={`Isi 1 ${nm}`}><input inputMode="decimal" value={r.content_qty} onChange={(e) => set(i, { content_qty: e.target.value, auto: false })} placeholder="mis. 24" /></Field>
@@ -556,11 +566,13 @@ function ProductForm({ kosId, p, units, catalogOnly, bahan, retail, batch, multi
               </select></Field>
             </div>
             {c.error ? <p className="small" style={{ margin: 0, color: 'var(--bad)' }}>{c.error}</p>
-              : qn > 0 ? <p className="small" style={{ margin: 0 }}>Hasil: <b>1 {nm} = {angka(qn)} {b}</b>{!bahan && costN > 0 ? <span className="muted"> · modal {rp(modal)}</span> : null}{!bahan && costN > 0 && pr > 0 ? <span style={{ color: pr >= modal ? 'var(--good)' : 'var(--bad)' }}> · {pr >= modal ? 'untung' : 'RUGI'} {rp(Math.abs(pr - modal))}</span> : null}</p> : null}
+              : qn > 0 ? <p className="small" style={{ margin: 0 }}>Hasil: <b>1 {nm} = {angka(qn)} {b}</b>{!p && !bahan && costN > 0 ? <span className="muted"> · modal {rp(modal)}</span> : null}{!p && !bahan && costN > 0 && pr > 0 ? <span style={{ color: pr >= modal ? 'var(--good)' : 'var(--bad)' }}> · {pr >= modal ? 'untung' : 'RUGI'} {rp(Math.abs(pr - modal))}</span> : null}</p> : null}
             {!bahan && <div className="row">
-              <Field label="Harga eceran"><input inputMode="numeric" value={r.price_retail} onChange={(e) => set(i, { price_retail: e.target.value })} /></Field>
-              <Field label="Harga grosir"><input inputMode="numeric" value={r.price_wholesale} onChange={(e) => set(i, { price_wholesale: e.target.value })} placeholder="boleh kosong" /></Field>
+              <Field label="Harga eceran"><input inputMode={p ? "decimal" : "numeric"} value={r.price_retail} onChange={(e) => set(i, { price_retail: e.target.value })} /></Field>
+              <Field label="Harga grosir"><input inputMode={p ? "decimal" : "numeric"} value={r.price_wholesale} onChange={(e) => set(i, { price_wholesale: e.target.value })} placeholder="boleh kosong" /></Field>
             </div>}
+            {p && !bahan && qn > 0 && <MarginSummary label={nm} cost={marginCost == null ? null : marginCost * qn} retail={pr}
+              wholesale={readPrice(r.price_wholesale)} target={target} onApply={(tier, value) => set(i, { [tier]: String(value) })} />}
             {!bahan && <div className="row" style={{ alignItems: 'flex-end' }}>
               <Field label={`Barcode ${nm} (opsional)`}><input inputMode="numeric" value={r.barcode || ''} maxLength={40} onChange={(e) => set(i, { barcode: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} placeholder="scan / ketik angka" /></Field>
               <ScanButton productUnit={nm} onCode={(code) => set(i, { barcode: code })} />
@@ -581,11 +593,12 @@ function ProductForm({ kosId, p, units, catalogOnly, bahan, retail, batch, multi
       </div>}
 
   </>;
+  const leadField = <Field label="Waktu tunggu dari supplier (hari, opsional)" hint="Untuk saran belanja. Kosong = 3 hari."><input inputMode="numeric" value={lead} onChange={(e) => setLead(e.target.value.replace(/\D/g, ''))} placeholder="3" /></Field>;
   const expiryFields = <>
       {batch && <div className="unitbox" style={{ gap: 6 }}>
         <label className="row small" style={{ flexWrap: 'nowrap', fontWeight: 700 }}><input type="checkbox" style={{ width: 22, minHeight: 22, flex: 'none' }} checked={track} onChange={(e) => setTrack(e.target.checked)} />Catat tanggal kedaluwarsa (susu, roti, obat, makanan…)</label>
         {track && <span className="small muted">Tanggal diisi saat belanja/terima barang. Stok keluar otomatis dari yang paling cepat kedaluwarsa; daftarnya di Barang › Kedaluwarsa.{p && !p.track_expiry && Number(p.stock) > 0 ? ' Stok yang ada sekarang dicatat sebagai "tanggal belum diisi" — isi tanggalnya di tab Kedaluwarsa.' : ''}</span>}
-        <Field label="Waktu tunggu dari supplier (hari, opsional)" hint="untuk saran belanja; kosong = 3 hari"><input inputMode="numeric" value={lead} onChange={(e) => setLead(e.target.value.replace(/\D/g, ''))} placeholder="3" /></Field>
+        {leadField}
       </div>}
   </>;
 
@@ -715,60 +728,118 @@ function ProductForm({ kosId, p, units, catalogOnly, bahan, retail, batch, multi
     </section>;
   }
 
-  return (
-    <Sheet title="Ubah barang" onClose={onClose}>
-      {group && <div className="notice small">Varian dari <b>{group.name}</b> ({group.count} varian). Mengganti nama di sini hanya untuk varian ini.
-        <button className="sm" style={{ marginTop: 6 }} onClick={() => onAddVariant(group)}>+ Tambah varian lain</button></div>}
-      <Field label={bahan ? 'Nama bahan' : 'Nama barang'}><input value={name} onChange={(e) => setName(e.target.value)} placeholder={bahan ? 'mis. Deterjen cair' : 'mis. Gula pasir'} /></Field>
-      {retail && <Field label="Nama lain di kemasan (opsional)" hint="Satu nama per baris. Gunakan untuk tulisan di kemasan lama atau baru milik barang ini.">
-        <textarea rows={2} maxLength={1010} value={packaging} onChange={(event) => setPackaging(event.target.value)} />
-      </Field>}
-      {retail && <details>
-        <summary>Informasi untuk portal bisnis</summary>
-        <Field label="Deskripsi produk (opsional)"><textarea rows={3} maxLength={2000} value={description} onChange={(e) => setDescription(e.target.value)} /></Field>
-        <Field label="Komposisi produk (opsional)"><textarea rows={2} maxLength={1000} value={composition} onChange={(e) => setComposition(e.target.value)} /></Field>
-      </details>}
-      {!bahan && brands.length > 0 && <Field label="Merek"><select value={brandId} onChange={(e) => setBrandId(e.target.value)}><option value="">— tanpa merek —</option>{brands.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>}
-      {!bahan && cats.length > 0 && <Field label="Kategori"><select value={catId} onChange={(e) => setCatId(e.target.value)}><option value="">— tanpa kategori —</option>{cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>}
-      {p && !bahan && <EntityPhotos kosId={kosId} entity="product" entityId={p.id} category="produk" title="Foto barang" max={6} hint="Opsional. Foto utama tampil di katalog halaman bisnis." />}
-
-      <div className="unitbox" style={{ gap: 8 }}>
-        <Field label="Satuan utama" hint="dasar stok & harga modal — satuan terkecil yang Anda hitung"><input value={base} maxLength={20} disabled={baseLocked} placeholder="pilih di bawah atau ketik" onChange={(e) => setBase(e.target.value)} /></Field>
-        {!baseLocked && <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>{BASE_PRESETS.map((x) => <button key={x} className={'sm' + (b.toLowerCase() === x ? ' primary' : '')} onClick={() => setBase(x)}>{x}</button>)}</div>}
-        {baseLocked && <span className="small muted">Satuan utama tidak bisa diganti karena sudah ada stok — stok, modal, dan riwayat tercatat dalam {p.base_unit}. Tambahkan satuan lain sebagai satuan jual di bawah.</span>}
-        <div className="row">
-          {p?.is_kit ? <span className="small muted">Barang paket: modal & stok dihitung dari barang isinya (Isi paket).</span> : <Field label={p?.consign_contact_id ? `Harga titip per ${b || 'satuan'}` : `Harga modal per ${b || 'satuan'}`} hint={p?.consign_contact_id ? 'Barang titipan: diubah lewat Konsinyasi › Terima titipan' : 'harga beli rata-rata'}><input inputMode="numeric" value={cost} disabled={!!p?.consign_contact_id} onChange={(e) => setCost(e.target.value)} placeholder="mis. 12000" /></Field>}
+  const closeEdit = () => { if (!saveLock.current) onClose(); };
+  const editFooter = <div className={formStyles.editFooter}>
+    <button type="button" className={formStyles.primary} onClick={() => save()} disabled={busy}>
+      <NavIcon name="done" />{busy ? 'Menyimpan…' : 'Simpan Perubahan'}
+    </button>
+  </div>;
+  return <Sheet title="Ubah Barang" subtitle={p.name} icon="/barang" wide onClose={closeEdit} footer={editFooter}>
+    <div className={formStyles.editor}>
+      <EditSection title="Data Produk" icon="/barang">
+        <div className={formStyles.fields}>
+          <div className={formStyles.full}><Field label={bahan ? 'Nama bahan' : 'Nama barang'}><input value={name} onChange={(e) => setName(e.target.value)} placeholder={bahan ? 'mis. Deterjen cair' : 'mis. Gula pasir'} /></Field></div>
+          <Field label="Kode barang (opsional)"><input value={sku} maxLength={40} autoCapitalize="characters" onChange={(e) => setSku(e.target.value)} /></Field>
+          {!bahan && cats.length > 0 && <Field label="Kategori"><select value={catId} onChange={(e) => setCatId(e.target.value)}><option value="">Tanpa kategori</option>{cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>}
+          {!bahan && brands.length > 0 && <Field label="Merek"><select value={brandId} onChange={(e) => setBrandId(e.target.value)}><option value="">Tanpa merek</option>{brands.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>}
+          {!bahan && <div className={`${formStyles.full} ${formStyles.inlineField}`}>
+            <Field label={`Barcode ${b || 'satuan'} (opsional)`}><input inputMode="numeric" value={rows[0].barcode || ''} maxLength={40} onChange={(e) => set(0, { barcode: e.target.value })} placeholder="scan / ketik angka" /></Field>
+            <ScanButton productUnit={b || 'utama'} onCode={(code) => set(0, { barcode: code })} />
+          </div>}
         </div>
-        {!bahan && <div className="row">
-          <Field label={`Harga eceran per ${b || 'satuan'}`}><input inputMode="numeric" value={rows[0].price_retail} onChange={(e) => set(0, { price_retail: e.target.value })} /></Field>
-          <Field label="Harga grosir"><input inputMode="numeric" value={rows[0].price_wholesale} onChange={(e) => set(0, { price_wholesale: e.target.value })} placeholder="boleh kosong" /></Field>
-        </div>}
-        {!bahan && p && onBreaks && <button className="sm ghost" style={{ alignSelf: 'flex-start' }} onClick={() => onBreaks(p)}>Harga beli banyak (mis. beli 10 lebih murah) ›</button>}
-        {!bahan && p && onOutlet && <button className="sm ghost" style={{ alignSelf: 'flex-start' }} onClick={() => onOutlet(p)}>Harga per outlet ›</button>}
-        {!bahan && p && onHistory && <button className="sm ghost" style={{ alignSelf: 'flex-start' }} onClick={() => onHistory(p)}>Riwayat harga ›</button>}
-        {p && onSupplier && !p.is_kit && <button className="sm ghost" style={{ alignSelf: 'flex-start' }} onClick={() => onSupplier(p)}>Harga dari supplier & minimal pesan ›</button>}
-        {p && onBarcodes && <button className="sm ghost" style={{ alignSelf: 'flex-start' }} onClick={() => onBarcodes(p)}>Barcode tambahan ›</button>}
-        {p && onSerial && !p.is_kit && <button className="sm ghost" style={{ alignSelf: 'flex-start' }} onClick={() => onSerial(p)}>{p.track_serial ? 'Nomor seri & garansi ›' : 'Catat nomor seri / IMEI & garansi ›'}</button>}
-        {p && onKit && (p.is_kit || Number(p.stock) === 0) && !p.consign_contact_id && <button className="sm ghost" style={{ alignSelf: 'flex-start' }} onClick={() => onKit(p)}>{p.is_kit ? 'Isi paket ›' : 'Jadikan barang paket (isi dari barang lain) ›'}</button>}
-        {!bahan && <div className="row" style={{ alignItems: 'flex-end' }}>
-          <Field label={`Barcode ${b || 'satuan'} (opsional)`}><input inputMode="numeric" value={rows[0].barcode || ''} maxLength={40} onChange={(e) => set(0, { barcode: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} placeholder="scan / ketik angka" /></Field>
-          <ScanButton productUnit={b || 'utama'} onCode={(c) => set(0, { barcode: c })} />
-        </div>}
-      </div>
+        {unitWord && <p className="small muted">Jika "{sku.trim()}" adalah satuan, isikan di Satuan utama.</p>}
+        {!bahan && <EntityPhotos kosId={kosId} entity="product" entityId={p.id} category="produk" title="Foto barang" max={6} hint="Opsional. Foto utama tampil di katalog halaman bisnis." />}
+      </EditSection>
 
-      {conversionFields}
+      <EditSection title="Harga & Satuan" icon="/promo">
+        <div className={formStyles.fields}>
+          <Field label="Satuan utama" hint={baseLocked ? 'Terkunci karena ada stok.' : 'Dasar stok dan harga modal.'}><input value={base} maxLength={20} disabled={baseLocked} placeholder="pilih di bawah atau ketik" onChange={(e) => setBase(e.target.value)} /></Field>
+          {p.is_kit ? <p className="small muted">Modal dan stok paket dihitung dari barang isinya.</p> : <Field label={p.consign_contact_id ? `Harga titip per ${b || 'satuan'}` : `Harga modal per ${b || 'satuan'}`} hint={p.consign_contact_id ? 'Diubah dari Konsinyasi.' : 'Harga beli rata-rata.'}><input inputMode="decimal" value={cost} disabled={Boolean(p.consign_contact_id)} onChange={(e) => setCost(e.target.value)} placeholder="mis. 12000" /></Field>}
+          {!bahan && <Field label={`Harga eceran per ${b || 'satuan'}`}><input inputMode="decimal" value={rows[0].price_retail} onChange={(e) => set(0, { price_retail: e.target.value })} /></Field>}
+          {!bahan && <Field label="Harga grosir"><input inputMode="decimal" value={rows[0].price_wholesale} onChange={(e) => set(0, { price_wholesale: e.target.value })} placeholder="Opsional" /></Field>}
+        </div>
+        {!baseLocked && <div className={formStyles.advancedActions}>{BASE_PRESETS.map((unit) => <button type="button" key={unit} className={'sm' + (b.toLowerCase() === unit ? ' primary' : '')} onClick={() => setBase(unit)}>{unit}</button>)}</div>}
+        {!bahan && <div className={formStyles.target}>
+          {canSetMargin ? <Field label="Target margin (%)"><input inputMode="decimal" value={targetText} onChange={(e) => setTargetText(e.target.value)} aria-invalid={target == null} /></Field> : <b>Target margin {angka(target)}%</b>}
+          <small>{target == null ? 'Gunakan angka 0 hingga kurang dari 100.' : 'Target hanya untuk simulasi ini. Harga saran memakai HPP ÷ (1 − target margin), dibulatkan ke atas.'}</small>
+        </div>}
+        {!bahan && <MarginSummary label={b || 'satuan utama'} cost={marginCost}
+          retail={readPrice(rows[0].price_retail)} wholesale={readPrice(rows[0].price_wholesale)}
+          target={target} onApply={(tier, value) => set(0, { [tier]: String(value) })} />}
+        <div className={formStyles.editActions}>
+          {!bahan && onBreaks && <EditAction icon="/promo" onClick={() => onBreaks(p)}>Harga bertingkat</EditAction>}
+          {!bahan && onOutlet && <EditAction icon="/barang" onClick={() => onOutlet(p)}>Harga per outlet</EditAction>}
+          {!bahan && onHistory && <EditAction icon="clock" onClick={() => onHistory(p)}>Riwayat harga</EditAction>}
+        </div>
+        {conversionFields}
+      </EditSection>
 
-      <Field label="Kode barang (opsional)" hint="kode sendiri, mis. GL-1"><input value={sku} maxLength={40} autoCapitalize="characters" onChange={(e) => setSku(e.target.value)} /></Field>
-      {unitWord && <p className="small" style={{ margin: 0, color: 'var(--warn, var(--bad))' }}>Kode barang berisi "{sku.trim()}" — kalau maksudnya satuan, isi di <b>Satuan utama</b>. Kode barang hanya penanda sendiri dan boleh kosong.</p>}
-      <Field label={`Peringatan stok minimum (${b || 'satuan'})`}><input inputMode="decimal" value={min} onChange={(e) => setMin(e.target.value)} placeholder="kosongkan jika tidak perlu" /></Field>
-      <Field label={`Stok maksimum (${b || 'satuan'}, opsional)`} hint="saran belanja tidak menyarankan melebihi ini; tanda di Kesehatan stok bila lewat"><input inputMode="decimal" value={max} onChange={(e) => setMax(e.target.value)} placeholder="kosongkan jika tidak perlu" /></Field>
-      {expiryFields}
-      <button className="cta" onClick={() => save()} disabled={busy}>{busy ? 'Menyimpan…' : 'Simpan perubahan'}</button>
-      {p?.id && <IsianTambahan entity="product" id={p.id} extra={p.extra} area="stock" />}
-      {p && <p className="small muted" style={{ margin: 0 }}>Stok diubah lewat tombol Stok, supaya setiap selisih tercatat.</p>}
-      {p && <button className="ghost" onClick={archive}>{p.active ? 'Arsipkan barang (tidak dijual lagi)' : 'Aktifkan lagi'}</button>}
-    </Sheet>
-  );
+      <EditSection title="Stok & Supplier" icon="/mutasi">
+        <div className={formStyles.fields}>
+          <Field label={`Stok minimum (${b || 'satuan'})`}><input inputMode="decimal" value={min} onChange={(e) => setMin(e.target.value)} placeholder="Opsional" /></Field>
+          <Field label={`Stok maksimum (${b || 'satuan'})`}><input inputMode="decimal" value={max} onChange={(e) => setMax(e.target.value)} placeholder="Opsional" /></Field>
+        </div>
+        {batch ? expiryFields : leadField}
+        {onSupplier && !p.is_kit && <EditAction icon="/penghuni" onClick={() => onSupplier(p)}>Harga supplier &amp; minimal pesan</EditAction>}
+        <p className="small muted">Perubahan jumlah fisik dicatat melalui tombol Stok.</p>
+      </EditSection>
+
+      <details className={`${formStyles.card} ${formStyles.advanced} ${formStyles.editSection}`}>
+        <summary><NavIcon name="/pengaturan" size={21} /><span><b>Pengaturan Lanjutan</b><small>Barcode, garansi, varian, dan informasi katalog.</small></span><NavIcon name="down" size={17} /></summary>
+        <div className={formStyles.advancedBody}>
+          <div className={formStyles.editActions}>
+            {onBarcodes && <EditAction icon="barcode" onClick={() => onBarcodes(p)}>Barcode tambahan</EditAction>}
+            {onSerial && !p.is_kit && <EditAction icon="/barang" onClick={() => onSerial(p)}>{p.track_serial ? 'Nomor seri & garansi' : 'Nomor seri / IMEI & garansi'}</EditAction>}
+            {onKit && (p.is_kit || Number(p.stock) === 0) && !p.consign_contact_id && <EditAction icon="/barang" onClick={() => onKit(p)}>{p.is_kit ? 'Isi paket' : 'Jadikan barang paket'}</EditAction>}
+            {group && <EditAction icon="plus" onClick={() => onAddVariant(group)}>Tambah varian dari {group.name}</EditAction>}
+          </div>
+          {retail && <details className={formStyles.subDetails}><summary>Informasi katalog</summary><div>
+            <Field label="Nama lain di kemasan" hint="Satu nama per baris."><textarea rows={2} maxLength={1010} value={packaging} onChange={(e) => setPackaging(e.target.value)} /></Field>
+            <Field label="Deskripsi produk"><textarea rows={3} maxLength={2000} value={description} onChange={(e) => setDescription(e.target.value)} /></Field>
+            <Field label="Komposisi produk"><textarea rows={2} maxLength={1000} value={composition} onChange={(e) => setComposition(e.target.value)} /></Field>
+          </div></details>}
+          <IsianTambahan entity="product" id={p.id} extra={p.extra} area="stock" />
+          <button type="button" className="ghost" disabled={busy} onClick={archive}>{p.active ? 'Arsipkan barang' : 'Aktifkan lagi'}</button>
+        </div>
+      </details>
+    </div>
+  </Sheet>;
+}
+
+function EditSection({ title, icon, children }) {
+  return <section className={`${formStyles.card} ${formStyles.editSection}`}>
+    <h3><NavIcon name={icon} size={19} />{title}</h3>
+    {children}
+  </section>;
+}
+
+function EditAction({ icon, children, onClick }) {
+  return <button type="button" className={formStyles.editAction} onClick={onClick}>
+    <NavIcon name={icon} size={18} /><span>{children}</span><span aria-hidden="true">›</span>
+  </button>;
+}
+
+const MARGIN_STATUS = { loss: 'Di bawah modal', low: 'Margin rendah', target: 'Target tercapai', unknown: 'Margin belum tersedia' };
+const displayPrice = (number) => number == null || !Number.isFinite(number) ? '—' : `Rp ${angka(Math.round(number * 100) / 100)}`;
+
+function MarginSummary({ label, cost, retail, wholesale, target, onApply }) {
+  const tiers = [['price_retail', 'Eceran', retail]];
+  if (wholesale > 0) tiers.push(['price_wholesale', 'Grosir', wholesale]);
+  return <div className={formStyles.marginSummary}>
+    <b>HPP per {label} · {cost > 0 ? displayPrice(cost) : '—'}</b>
+    {tiers.map(([tier, name, price]) => {
+      const info = packageMargin(cost, price, target);
+      return <div key={tier} className={formStyles.marginTier} data-status={info.status}>
+        <span><b>{name} · {MARGIN_STATUS[info.status]}</b>
+          <small>Laba kotor {displayPrice(info.gross)} · Margin {info.margin == null ? '—' : angka(Math.round(info.margin * 100) / 100) + '%'}</small>
+        </span>
+        {info.suggested != null && <button type="button" onClick={() => onApply(tier, info.suggested)}
+          aria-label={`Pakai harga saran ${name.toLowerCase()} untuk ${label}: ${displayPrice(info.suggested)}`}>
+          Pakai {displayPrice(info.suggested)}
+        </button>}
+      </div>;
+    })}
+  </div>;
 }
 
 const stokDay = (at) => new Date(at).toLocaleDateString('sv-SE', { timeZone: 'Asia/Jakarta' });
