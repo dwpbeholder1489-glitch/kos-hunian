@@ -450,7 +450,8 @@ create or replace function public.fund_config_history(p_kos uuid)
 returns jsonb language plpgsql stable security definer set search_path = public as $$
 begin
   perform fund_guard(p_kos, false);
-  return coalesce((select jsonb_agg(jsonb_build_object('at', h.created_at, 'action', h.action, 'summary', h.summary, 'before', h.before, 'after', h.after, 'by', h.actor)
+  return coalesce((select jsonb_agg(jsonb_build_object('at', h.created_at, 'action', h.action, 'summary', h.target, 'reason', h.reason, 'before', h.before, 'after', h.after,
+                    'by', (select coalesce(u.raw_user_meta_data->>'name', u.email) from auth.users u where u.id::text = h.actor::text))
                     order by h.created_at desc)
                    from (select * from config_history where kos_id = p_kos and action in ('buat_pos_dana', 'ubah_pos_dana', 'arsip_pos_dana', 'ubah_aturan_dana')
                          order by created_at desc limit 100) h), '[]');

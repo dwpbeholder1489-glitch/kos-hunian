@@ -344,9 +344,9 @@ export function Proyeksi({ d }) {
         <LineChart color="#2563EB" points={[{ key: 'now', label: 'Kini', value: n(d.kas) }, ...pr.rows.map((r) => ({ key: r.month, label: monLabel(r.month + '-01'), value: r.cash }))]} />
         {pr.minCash < n(d.min_cash) && <p className={styles.warn}>Kas proyeksi turun di bawah batas minimum kas ({rp(d.min_cash)}).</p>}
         {pr.minCash < 0 && <p className={styles.warn}>Kas proyeksi minus. Tinjau biaya atau prive.</p>}
-        <div className={styles.tableWrap}><table className={styles.table}><thead><tr><th>Bulan</th><th className={styles.r}>Pendapatan</th><th className={styles.r}>Biaya</th><th className={styles.r}>Laba</th><th className={styles.r}>Kas akhir</th></tr></thead>
-          <tbody>{pr.rows.map((r) => <tr key={r.month}><td>{bulan(r.month)}</td><td className={styles.r}>{rp(r.pend)}</td><td className={styles.r}>{rp(r.cost)}</td>
-            <td className={styles.r}>{rp(r.laba)}</td><td className={styles.r}>{rp(r.cash)}</td></tr>)}</tbody></table></div>
+        <div className={styles.tableWrap}><table className={styles.table + ' ' + styles.proj}><thead><tr><th>Bulan</th><th className={styles.r}>Pendapatan</th><th className={styles.r}>Biaya</th><th className={styles.r}>Laba</th><th className={styles.r}>Kas akhir</th></tr></thead>
+          <tbody>{pr.rows.map((r) => <tr key={r.month}><td>{bulan(r.month)}</td><td className={styles.r} data-l="Pendapatan">{rp(r.pend)}</td><td className={styles.r} data-l="Biaya">{rp(r.cost)}</td>
+            <td className={styles.r} data-l="Laba">{rp(r.laba)}</td><td className={styles.r} data-l="Kas akhir">{rp(r.cash)}</td></tr>)}</tbody></table></div>
       </section>
       <section className={styles.card}>
         <h2>Pos & Target</h2>

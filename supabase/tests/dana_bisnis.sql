@@ -128,6 +128,8 @@ select (:'aman'::jsonb->>'kas_bebas')::numeric = (:'aman'::jsonb->>'kas')::numer
        (:'aman'::jsonb->>'terproteksi')::numeric = 1175000 f_darurat_terproteksi;
 select fund_rules_save(:'K', 'manual', (select lines from fund_config where kos_id = :'K'), 500000) is not null f_min_kas;
 select ((fund_overview(:'K')->'aman'->>'kas_bebas')::numeric = (:'aman'::jsonb->>'kas_bebas')::numeric - 500000) f_min_kas_mengurangi;
+select jsonb_array_length(fund_config_history(:'K')) >= 2 f_riwayat_aturan_ada,
+       (select bool_and(coalesce(x->>'summary', '') <> '') from jsonb_array_elements(fund_config_history(:'K')) x) f_riwayat_aturan_ringkas;
 
 \echo == G. Pengambilan pemilik
 select (fund_overview(:'K')->'aman'->>'aman')::numeric as aman_now \gset

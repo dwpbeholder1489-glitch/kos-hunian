@@ -60,7 +60,7 @@ export function LineChart({ points, onPoint, height = 170, color = '#15803D' }) 
         {points.map((p, i) => <g key={p.key} style={{ cursor: onPoint ? 'pointer' : undefined }} onClick={onPoint ? () => onPoint(p) : undefined}>
           <circle cx={x(i)} cy={y(p.value)} r="9" fill="transparent" />
           <circle cx={x(i)} cy={y(p.value)} r={i === points.length - 1 ? 5 : 3.6} fill={color} stroke="var(--surface)" strokeWidth="1.5"><title>{p.label}: {rp(p.value)}</title></circle>
-          {(i % every === 0 || i === points.length - 1) && <text x={x(i)} y={height - 8} textAnchor="middle" fontSize="10" fill="var(--muted)">{p.label}</text>}
+          {(i % every === 0 || i === points.length - 1) &&  <text x={x(i)} y={height - 8} textAnchor={points.length > 1 && i === points.length - 1 ? 'end' : i === 0 && points.length > 1 ? 'start' : 'middle'} fontSize="10" fill="var(--muted)">{p.label}</text>}
         </g>)}
       </svg>
     </div>

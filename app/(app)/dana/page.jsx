@@ -168,7 +168,7 @@ function Ringkasan({ kosId, d, ym, go, setDetail, td, lastYm }) {
         <h2>Kas Bebas & Rekomendasi</h2>
         <ul className={styles.calc}>{lines.map((l) => <li key={l.key}><button onClick={() => setDetail({ type: l.key === 'kas' ? 'kas' : l.key === 'kewajiban' ? 'kewajiban' : 'bebas' })}>
           <span>{l.sign < 0 ? '—' : <NavIcon name="wallet" size={15} />}</span><em>{l.label}</em><b className={l.sign < 0 && l.value > 0 ? styles.red : undefined}>{l.sign < 0 ? '− ' : ''}{rp(l.value)}</b></button></li>)}</ul>
-        <button className={styles.free} onClick={() => setDetail({ type: 'bebas' })}><span>Kas Bebas yang aman dialokasikan</span><strong>{rp(a.kas_bebas)}</strong></button>
+        <button className={styles.free + (Number(a.kas_bebas) < 0 ? ' ' + styles.freeNeg : '')} onClick={() => setDetail({ type: 'bebas' })}><span>Kas Bebas yang aman dialokasikan</span><strong>{rp(a.kas_bebas)}</strong></button>
       </section>
 
       <section className={styles.card}>
@@ -184,9 +184,9 @@ function Ringkasan({ kosId, d, ym, go, setDetail, td, lastYm }) {
           <thead><tr><th>Tanggal</th><th>Deskripsi</th><th>Sumber Dana</th><th className={styles.r}>Nominal</th><th>Dampak</th></tr></thead>
           <tbody>{uses.map((x) => <tr key={x.id} onClick={() => setDetail({ type: 'move', move: x })}>
             <td>{tgl(x.date)}</td><td>{x.descr || x.note || MOVE[x.kind]?.label}</td>
-            <td>{x.kind === 'alokasi' ? 'Alokasi Laba' : potName(d.pots || [], x.from_pot)}{x.kind === 'transfer' ? ' → ' + potName(d.pots || [], x.to_pot) : ''}</td>
+            <td>{x.kind === 'alokasi' ? 'Alokasi Laba → ' + potName(d.pots || [], x.to_pot) : x.kind === 'isi' ? 'Kas → ' + potName(d.pots || [], x.to_pot) : potName(d.pots || [], x.from_pot)}{x.kind === 'transfer' ? ' → ' + potName(d.pots || [], x.to_pot) : ''}</td>
             <td className={styles.r}>{rp(x.amount)}</td>
-            <td>{x.kind === 'pakai' ? (x.src_ok ? <span className={styles.impact}>{x.impact}</span> : <span className="chip void">Sumber dihapus</span>) : <span className={styles.impact}>↔ Antarpos dana</span>}</td></tr>)}</tbody>
+            <td>{x.kind === 'pakai' ? (x.src_ok ? <span className={styles.impact}>{x.impact}</span> : <span className="chip void">Sumber dihapus</span>) : <span className={styles.impact}>{x.kind === 'transfer' ? '↔ Antarpos dana' : 'Label pos · tanpa jurnal'}</span>}</td></tr>)}</tbody>
         </table></div> : <EmptyHint text="Belum ada penggunaan dana yang ditandai." action={d.fitur ? ['Tandai transaksi', () => go('riwayat')] : null} />}
       </section>
 
