@@ -3,8 +3,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import { useKos } from '@/components/KosProvider';
-import PageHelp from '@/components/PageHelp';
-import { PageHeader } from '@/components/Page';
+import { ModulePage, ModuleHero, ModuleTabs, ModuleMetrics, ModuleSection, ModuleNote } from '@/components/ModulePage';
 import { Field, Loading, toast, run } from '@/components/ui';
 import { rp, tgl, errMsg, angka, waLink } from '@/lib/format';
 import { canArea } from '@/lib/business';
@@ -27,6 +26,7 @@ export default function Otomatisasi() {
   const [notes, setNotes] = useState([]);
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(null);
+  const [tab, setTab] = useState('resep');
   const load = async () => {
     const [a, n] = await Promise.all([
       supabase.rpc('automation_list', { p_kos: kosId }),
@@ -54,13 +54,22 @@ export default function Otomatisasi() {
   };
   const markRead = async () => { if (await run(() => supabase.rpc('automation_notice_read', { p_kos: kosId }), 'Ditandai sudah dibaca', errMsg)) load(); };
 
+  const onCount = rows.filter((x) => x.rule?.enabled).length;
+  const paused = rows.filter((x) => x.rule?.paused_reason).length;
   return (
-    <div className="stack">
-      <PageHeader title="Otomatisasi" help={<PageHelp page="otomatisasi" />} desc={<>Pekerjaan rutin yang dijalankan sistem setiap pagi pukul 07.00. Otomatisasi hanya membaca data dan membuat pemberitahuan; tindakan yang mengubah data masuk ke <Link href="/persetujuan">Persetujuan</Link> dulu.</>} />
+    <ModulePage>
+      <ModuleHero title="Otomatisasi" art="otomatisasi" help="otomatisasi"
+        desc="Pekerjaan rutin yang dijalankan sistem setiap pagi pukul 07.00. Tindakan yang mengubah data masuk ke Persetujuan dulu." />
+      <ModuleMetrics label="Ringkasan otomatisasi" items={[
+        { key: 'on', tone: 'green', icon: '/otomatisasi', label: 'Menyala', value: `${onCount} / ${rows.length}`, caption: 'resep' },
+        { key: 'new', tone: 'blue', icon: 'bell', label: 'Pemberitahuan baru', value: unread, caption: `dari ${notes.length} terakhir` },
+        { key: 'pause', tone: paused ? 'red' : 'gold', icon: 'info', label: 'Dijeda karena gagal', value: paused },
+        { key: 'appr', tone: 'gold', icon: '/persetujuan', label: 'Lewat Persetujuan', value: rows.filter((x) => x.recipe.needs_approval).length, caption: 'resep' },
+      ]} />
+      <ModuleTabs label="Bagian otomatisasi" value={tab} onChange={setTab} tabs={[['resep', 'Resep', '/otomatisasi', rows.length], ['kabar', 'Pemberitahuan', 'bell', unread || null]]} />
 
-      <section className="panel">
-        <div className="row between"><h3>Pemberitahuan{unread ? ` (${unread} baru)` : ''}</h3>{unread > 0 && <button className="sm ghost" onClick={markRead}>Tandai dibaca</button>}</div>
-        {notes.length === 0 ? <span className="small muted">Belum ada. Nyalakan otomatisasi di bawah.</span> : <div className="list">{notes.map((n) => (
+      {tab === 'kabar' && <ModuleSection icon="bell" title={`Pemberitahuan${unread ? ` (${unread} baru)` : ''}`} action={unread > 0 && <button className="sm ghost" onClick={markRead}>Tandai dibaca</button>}>
+        {notes.length === 0 ? <span className="small muted">Belum ada. Nyalakan otomatisasi di tab Resep.</span> : <div className="list">{notes.map((n) => (
           <details key={n.id} className="li" style={{ display: 'block' }}>
             <summary style={{ cursor: 'pointer' }}><b className="small">{!n.read_at && '● '}{n.title}</b> <span className="small muted">· {when(n.created_at)}{n.emailed_at ? ' · email terkirim' : ''}</span></summary>
             {n.body && <p className="small" style={{ margin: '6px 0' }}>{n.body}</p>}
@@ -71,8 +80,9 @@ export default function Otomatisasi() {
             {n.href && <Link href={n.href} className="small">Buka menunya →</Link>}
           </details>
         ))}</div>}
-      </section>
+      </ModuleSection>}
 
+      {tab === 'resep' && <>
       {!fitur && <FiturUpgrade kosId={kosId} event="WORKFLOW.REQUESTED" title="Menyalakan otomatisasi tersedia mulai Paket Bisnis" text="Resep di bawah bisa dilihat, tetapi belum bisa dinyalakan di paket ini. Otomatisasi yang sudah menyala bisa dimatikan kapan saja." />}
 
       {!lanjut && rows.some((x) => x.recipe.tier === 'lanjutan') && <FiturUpgrade kosId={kosId} plan="pro" event="WORKFLOW.ADVANCED.REQUESTED" title="Otomatisasi lanjutan tersedia di Paket Pro" text="Resep bertanda Pro (penjualan turun, biaya mendekati anggaran, sewa segera berakhir, ringkasan mingguan) dan pilihan hari jalan aktif di Paket Pro." />}
@@ -85,8 +95,7 @@ export default function Otomatisasi() {
         const hari = Array.isArray(params.hari_jalan) ? params.hari_jalan : [];
         const flipHari = (n) => { const h = hari.includes(n) ? hari.filter((y) => y !== n) : [...hari, n].sort(); toggle(x, on, { ...params, hari_jalan: h.length === 7 ? [] : h }); };
         return (
-          <section className="panel" key={x.recipe.code}>
-            <div className="row between"><h3>{x.recipe.name}{pro && <span className="chip" style={{ marginLeft: 6 }}>Pro</span>}</h3>{on ? <span className="chip good">Menyala</span> : <span className="chip">Mati</span>}</div>
+          <ModuleSection key={x.recipe.code} icon="/otomatisasi" title={<>{x.recipe.name}{pro && <span className="chip" style={{ marginLeft: 6 }}>Pro</span>}</>} action={on ? <span className="chip good">Menyala</span> : <span className="chip">Mati</span>}>
             <div className="list">
               <div className="li"><span className="small muted">Pemicu</span><span className="small">{x.recipe.trigger_text}</span></div>
               <div className="li"><span className="small muted">Syarat</span><span className="small" style={{ textAlign: 'right' }}>{x.recipe.condition_text}</span></div>
@@ -115,10 +124,11 @@ export default function Otomatisasi() {
                 </div>
               ))}</div>
             </details>}
-          </section>
+          </ModuleSection>
         );
       })}
-      <span className="small muted">Pengaman: setiap otomatisasi paling banyak sekali sehari lewat jadwal (jalankan manual paling cepat tiap 5 menit), tidak memicu otomatisasi lain, tidak membuat pesanan ganda, dan dijeda otomatis setelah 3 kali gagal. Pengiriman WhatsApp otomatis belum tersedia — pesan WA disiapkan untuk dikirim dengan satu ketukan.</span>
-    </div>
+      </>}
+      <ModuleNote>Pengaman: setiap otomatisasi paling banyak sekali sehari lewat jadwal (jalankan manual paling cepat tiap 5 menit), tidak memicu otomatisasi lain, tidak membuat pesanan ganda, dan dijeda otomatis setelah 3 kali gagal. Pengiriman WhatsApp otomatis belum tersedia — pesan WA disiapkan untuk dikirim dengan satu ketukan.</ModuleNote>
+    </ModulePage>
   );
 }

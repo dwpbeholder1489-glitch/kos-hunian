@@ -359,7 +359,7 @@ const PARTS = [
     ['Otomatisasi', 'Menu ☰ › Otomatisasi (pemilik)', [
       <>Pilih resep, baca <b>pemicu → syarat → tindakan</b>-nya, lalu tekan <b>Nyalakan</b>. Semua resep berjalan setiap pagi pukul 07.00.</>,
       <>Toko: <b>stok menipis → draf pesanan</b> ke supplier terakhir (menunggu persetujuan Anda), <b>kasbon jatuh tempo</b>, <b>utang supplier jatuh tempo</b>, <b>shift lupa ditutup</b>. Kos: <b>pembayaran menunggu diperiksa</b>, <b>tagihan telat</b>. Semua: <b>ringkasan awal bulan</b>.</>,
-      <>Hasilnya muncul di <b>Pemberitahuan</b> (dan email untuk resep tertentu). Tekan <b>Jalankan sekarang</b> untuk mencoba.</>,
+      <>Hasilnya muncul di tab <b>Pemberitahuan</b> (dan email untuk resep tertentu). Tekan <b>Jalankan sekarang</b> untuk mencoba.</>,
       <>Buka <b>Riwayat jalan</b> untuk melihat kapan berjalan, hasilnya, atau kesalahannya.</>,
       <>Menyalakan resep tersedia mulai <b>Paket Bisnis</b> (bisnis yang dibuat sebelum 14 Nov 2026 tetap bisa). Mematikan selalu bisa. Bila paket turun, resep yang menyala tidak dijalankan lagi sampai paket naik.</>,
       <>Jasa: <b>pesanan lewat janji selesai</b>. Resep bertanda <b>Pro</b> (Paket Pro): <b>penjualan turun</b> (7 hari terakhir dibanding 7 hari sebelumnya, paling banyak sekali seminggu), <b>biaya mendekati anggaran</b> (dari menu Anggaran), <b>sewa segera berakhir</b> (kos), dan <b>ringkasan mingguan</b> setiap Senin. Di Paket Pro Anda juga bisa memilih <b>hari jalan</b> (Sen–Min) tiap resep; kosong = setiap hari.</>,

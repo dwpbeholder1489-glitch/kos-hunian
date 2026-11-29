@@ -5,10 +5,9 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import { useKos } from '@/components/KosProvider';
-import PageHelp from '@/components/PageHelp';
-import { PageHeader } from '@/components/Page';
+import { ModulePage, ModuleHero, ModuleActions, ModuleMetrics, ModuleSection, ModuleTabs, ModuleNote } from '@/components/ModulePage';
 import { Sheet, Field, Loading, Empty, toast } from '@/components/ui';
-import { errMsg } from '@/lib/format';
+import { errMsg, angka } from '@/lib/format';
 import { mediaUrl, CATEGORIES, deleteMedia } from '@/lib/media';
 import MediaUploader from '@/components/media/MediaUploader';
 import Lightbox from '@/components/media/Lightbox';
@@ -37,18 +36,27 @@ export default function Media() {
   const lim = d.limit_mb ? d.limit_mb * 1048576 : null;
   const pct = lim ? Math.min(100, Math.round((d.used / lim) * 100)) : 0;
   const unused = (d.items || []).filter((m) => !m.uses.length).length;
+  const used = (d.items || []).length - unused;
   return (
-    <div className="stack">
-      <PageHeader title="Pustaka media" help={<PageHelp page="media" />} actions={<><button className="primary" onClick={() => setUp(cats[0])}>+ Foto</button></>} />
-      <section className="panel" style={{ gap: 6 }}>
-        <div className="row between"><span className="small">Penyimpanan foto & lampiran</span><span className="small"><b>{mb(d.used)}</b>{lim ? ` dari ${mb(lim)}` : ''}</span></div>
-        {lim && <div className="bar"><span style={{ width: `${pct}%`, background: pct > 90 ? 'var(--bad)' : undefined }} /></div>}
-        <span className="small muted">Foto di sini tampil di halaman bisnis, katalog, kamar, dan layanan. Dokumentasi internal (nota, bukti, kondisi barang) tetap di 📎 Lampiran tiap data — tidak publik.</span>
-      </section>
-      <div className="seg" style={{ overflowX: 'auto', flexWrap: 'nowrap' }}>
-        <button className={cat === 'semua' ? 'on' : ''} onClick={() => setCat('semua')} style={{ whiteSpace: 'nowrap' }}>Semua ({d.items.length})</button>
-        {cats.map((c) => <button key={c} className={cat === c ? 'on' : ''} onClick={() => setCat(c)} style={{ whiteSpace: 'nowrap' }}>{CATEGORIES[c]} ({d.items.filter((m) => m.category === c).length})</button>)}
-      </div>
+    <ModulePage>
+      <ModuleHero title="Foto & Media" art="media" help="media" guideLabel="Panduan Pustaka Media"
+        desc="Semua foto publik bisnis di satu tempat — dipakai di halaman bisnis, katalog, kamar, dan layanan." />
+      <ModuleActions items={[
+        { key: 'up', label: '+ Foto', icon: 'upload', primary: true, onClick: () => setUp(cats[0]) },
+        ...cats.slice(1, 3).map((c) => ({ key: c, label: `Foto ${CATEGORIES[c].toLowerCase()}`, icon: 'photo', onClick: () => setUp(c) })),
+        { key: 'hal', label: 'Halaman Bisnis', icon: '/halaman', href: '/halaman' },
+      ]} />
+      <ModuleMetrics label="Ringkasan media" items={[
+        { key: 'n', tone: 'green', icon: 'photo', label: 'Total foto', value: angka(d.items.length) },
+        { key: 'used', tone: 'blue', icon: 'done', label: 'Sedang dipakai', value: angka(used) },
+        { key: 'unused', tone: unused ? 'gold' : 'green', icon: 'info', label: 'Belum dipakai', value: angka(unused) },
+        { key: 'q', tone: pct > 90 ? 'red' : 'green', icon: 'upload', label: 'Penyimpanan', value: mb(d.used), caption: lim ? `dari ${mb(lim)} (${pct}%)` : 'foto & lampiran' },
+      ]} />
+      {lim && <ModuleSection icon="upload" title="Penyimpanan foto & lampiran" action={<b className="small">{pct}%</b>}>
+        <div className="bar"><span style={{ width: `${pct}%`, background: pct > 90 ? 'var(--bad)' : undefined }} /></div>
+        <span className="small muted">Dokumentasi internal (nota, bukti, kondisi barang) tetap di 📎 Lampiran tiap data — tidak publik, tetapi ikut kuota ini.</span>
+      </ModuleSection>}
+      <ModuleTabs label="Kategori foto" value={cat} onChange={setCat} tabs={[['semua', 'Semua', 'photo', d.items.length], ...cats.map((c) => [c, CATEGORIES[c], null, d.items.filter((m) => m.category === c).length])]} />
       {d.items.length > 6 && <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari keterangan, nama file, atau tempat dipakai" aria-label="Cari foto" />}
       {d.items.length === 0 ? (
         <Empty title="Belum ada foto" text={kos.business_type === 'properti' ? 'Mulai dari foto kamar dan fasilitas — calon penghuni lebih yakin bila bisa melihat kamarnya.' : kos.business_type === 'retail' ? 'Mulai dari foto barang terlaris dan tampak depan toko.' : 'Mulai dari foto layanan/menu dan hasil kerja.'}>
@@ -62,11 +70,11 @@ export default function Media() {
           </button>
         ))}</div>
       )}
-      {unused > 0 && <span className="small muted">{unused} foto belum dipakai di mana pun. Tempelkan lewat menu terkait (mis. {kos.business_type === 'properti' ? 'Kamar › ketuk kamar › + Foto' : kos.business_type === 'retail' ? 'Barang › ubah barang › + Foto' : 'Layanan › ketuk layanan › + Foto'}) atau hapus agar kuota lega.</span>}
-      <span className="small muted">Tempat foto: {kos.business_type === 'properti' ? 'Kamar (foto tiap kamar)' : kos.business_type === 'retail' ? 'Barang (foto produk)' : 'Layanan/Menu (foto layanan)'} · <Link href="/halaman">Halaman bisnis</Link> (cover & galeri).</span>
+      {unused > 0 && <ModuleNote tone="att">{unused} foto belum dipakai di mana pun. Tempelkan lewat menu terkait (mis. {kos.business_type === 'properti' ? 'Kamar › ketuk kamar › + Foto' : kos.business_type === 'retail' ? 'Barang › ubah barang › + Foto' : 'Layanan › ketuk layanan › + Foto'}) atau hapus agar kuota lega.</ModuleNote>}
+      <ModuleNote icon="photo">Tempat foto: {kos.business_type === 'properti' ? 'Kamar (foto tiap kamar)' : kos.business_type === 'retail' ? 'Barang (foto produk)' : 'Layanan/Menu (foto layanan)'} · <Link href="/halaman">Halaman bisnis</Link> (cover & galeri).</ModuleNote>
       {up && <MediaUploader kosId={kosId} category={up} onClose={() => setUp(null)} onDone={() => { setUp(null); load(); }} title={`Tambah foto · ${CATEGORIES[up]}`} />}
       {cur && !up && <Detail m={(d.items || []).find((x) => x.id === cur.id) || cur} kosId={kosId} canManage={d.can_manage} onClose={() => setCur(null)} onChanged={load} />}
-    </div>
+    </ModulePage>
   );
 }
 

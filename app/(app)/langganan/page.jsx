@@ -1,6 +1,5 @@
 'use client';
-import PageHelp from '@/components/PageHelp';
-import { PageHeader } from '@/components/Page';
+import { ModulePage, ModuleHero, ModuleMetrics, ModuleSection, ModuleNote } from '@/components/ModulePage';
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useKos } from '@/components/KosProvider';
@@ -78,15 +77,14 @@ export default function Langganan() {
   const [alasan, setAlasan] = useState(null);   // { reason, note, busy }
 
   if (p.owner) return (
-    <div className="stack">
-      <PageHeader title="Langganan" help={<PageHelp page="langganan" />} />
-      <section className="panel">
-        <span className="label">Paket saat ini</span>
+    <ModulePage>
+      <ModuleHero title="Langganan" art="langganan" help="langganan" desc="Paket aktif, perpanjangan, dan riwayat tagihan PRASARA untuk bisnis ini." />
+      <ModuleSection icon="/langganan" title="Paket saat ini">
         <b style={{ fontSize: 20 }}>Pro · Pemilik aplikasi 👑</b>
         <p className="small muted" style={{ margin: 0 }}>Bisnis ini milik akun admin PRASARA, jadi semua fitur aktif selamanya tanpa langganan.</p>
-      </section>
-      <p className="small muted" style={{ margin: 0 }}>Konfirmasi pembayaran dari pelanggan bisa diperiksa di menu Admin.</p>
-    </div>
+      </ModuleSection>
+      <ModuleNote>Konfirmasi pembayaran dari pelanggan bisa diperiksa di menu Admin.</ModuleNote>
+    </ModulePage>
   );
   if (!plans || !reqs) return <Loading />;
 
@@ -131,15 +129,17 @@ export default function Langganan() {
   };
 
   return (
-    <div className="stack">
-      <PageHeader title="Langganan" help={<PageHelp page="langganan" />} />
+    <ModulePage>
+      <ModuleHero title="Langganan" art="langganan" help="langganan" desc="Paket aktif, perpanjangan, dan riwayat tagihan PRASARA untuk bisnis ini." />
+      <ModuleMetrics label="Ringkasan langganan" items={[
+        { key: 'plan', tone: p.grace ? 'red' : 'green', icon: '/langganan', label: 'Paket saat ini', value: p.trial ? `Coba ${p.name}` : p.name, caption: p.trial ? 'masa coba' : p.free ? 'gratis' : p.cancel ? 'tidak diperpanjang' : undefined },
+        { key: 'until', tone: p.grace ? 'red' : 'blue', icon: 'calendar', label: p.grace ? 'Masa tenggang s.d.' : 'Aktif s.d.', value: p.until ? tgl(p.until) : '—' },
+        { key: 'wait', tone: pending ? 'gold' : 'green', icon: 'clock', label: 'Tagihan menunggu', value: pending ? rp(pending.amount) : 'Tidak ada', caption: pending?.number || undefined },
+        { key: 'paid', tone: 'gold', icon: '/tagihan', label: 'Tagihan dibayar', value: reqs.filter((r) => r.status === 'disetujui').length, caption: `dari ${reqs.length} tagihan` },
+      ]} />
 
-      <section className="panel">
-        <span className="label">Paket saat ini</span>
-        <div className="row between">
-          <b style={{ fontSize: 20 }}>{p.trial ? `Masa coba (${p.name})` : p.name}</b>
-          {p.until && <span className={'chip ' + (p.grace ? 'bad' : 'info')}>{p.trial ? 'Coba' : p.grace ? 'Masa tenggang' : 'Aktif'} s.d. {tgl(p.until)}</span>}
-        </div>
+      <ModuleSection icon="/langganan" title="Paket saat ini" action={p.until && <span className={'chip ' + (p.grace ? 'bad' : 'info')}>{p.trial ? 'Coba' : p.grace ? 'Masa tenggang' : 'Aktif'} s.d. {tgl(p.until)}</span>}>
+        <b style={{ fontSize: 20 }}>{p.trial ? `Masa coba (${p.name})` : p.name}</b>
         {p.grace && <div className="notice bad">Masa paket sudah habis. Fitur masih terbuka selama masa tenggang sampai {tgl(p.until)} — perpanjang agar tidak menjadi paket Gratis.</div>}
         {p.next && <div className="notice">Turun ke paket <b>{p.next.name}</b> setelah paket sekarang berakhir, berlaku s.d. {tgl(p.next.until)}.</div>}
         <p className="small muted" style={{ margin: 0 }}>
@@ -150,7 +150,7 @@ export default function Langganan() {
         {active && !p.grace && (p.cancel
           ? <button className="sm" onClick={() => cancel(false)}>Lanjutkan langganan</button>
           : <button className="sm ghost" onClick={() => cancel(true)}>Berhenti memperpanjang</button>)}
-      </section>
+      </ModuleSection>
 
       {pending && !sent && (
         <div className="notice info">
@@ -168,16 +168,14 @@ export default function Langganan() {
       )}
 
       {sent ? (
-        <section className="panel">
-          <h3>✅ Konfirmasi tercatat</h3>
+        <ModuleSection icon="done" title="Konfirmasi tercatat">
           <p className="small muted" style={{ margin: 0 }}>Langkah terakhir: kirim bukti pembayaran lewat WhatsApp agar bisa segera diperiksa.</p>
           <a href={sent} target="_blank" rel="noreferrer"><button className="cta" style={{ width: '100%' }}>Kirim bukti via WhatsApp</button></a>
           <button className="ghost" onClick={() => setSent(null)}>Tutup</button>
-        </section>
+        </ModuleSection>
       ) : !pending && sel && (
         <>
-          <section className="panel">
-            <h3>1. Pilih paket</h3>
+          <ModuleSection icon="/langganan" title="1. Pilih paket">
             <div className="grid">
               {plans.map((x) => (
                 <button key={x.key} className="tile" style={{ textAlign: 'left', cursor: 'pointer', borderColor: plan === x.key ? 'var(--gold)' : undefined, borderWidth: plan === x.key ? 2 : 1 }} onClick={() => setPlan(x.key)} aria-pressed={plan === x.key}>
@@ -195,18 +193,16 @@ export default function Langganan() {
             </ul>
             {change === 'upgrade' && <div className="notice">Naik paket berlaku sejak disetujui. Sisa hari paket {p.name} dihitung ulang sesuai perbandingan harga dan ditambahkan.</div>}
             {change === 'downgrade' && <div className="notice">Turun paket berlaku setelah paket {p.name} berakhir ({tgl(p.until)}).</div>}
-          </section>
+          </ModuleSection>
 
-          <section className="panel">
-            <h3>2. Pilih durasi</h3>
+          <ModuleSection icon="calendar" title="2. Pilih durasi">
             <div className="seg">{DUR.map((m) => <button key={m} className={months === m ? 'on' : ''} onClick={() => setMonths(m)}>{m === 12 && termOf(sel, 12) ? '1 tahun' : `${m} bulan`}</button>)}</div>
             {term && Number(term.list_price) > Number(term.price) && <div className="notice">Paket {sel.name} {months === 12 ? 'Tahunan' : `${months} bulan`}: <s>{rp(term.list_price)}</s> menjadi <b>{rp(term.price)}</b> — hemat {rp(Number(term.list_price) - Number(term.price))} ({savePct(term.price, term.list_price)}%). Dibayar sekali untuk {months} bulan.</div>}
             {!term && termOf(sel, 12) && months !== 12 && <span className="small muted">Pilih <b>1 tahun</b> untuk harga tahunan {rp(termOf(sel, 12).price)}.</span>}
             <div className="row between"><span className="label">Total bayar{months > 1 ? ` (sekali untuk ${months} bulan)` : ''}</span><b style={{ fontSize: 22 }}>{rp(total)}</b></div>
-          </section>
+          </ModuleSection>
 
-          <section className="panel">
-            <h3>3. Bayar</h3>
+          <ModuleSection icon="wallet" title="3. Bayar">
             <div className="seg">
               <button className={method === 'qris' ? 'on' : ''} onClick={() => setMethod('qris')}>QRIS</button>
               <button className={method === 'transfer' ? 'on' : ''} onClick={() => setMethod('transfer')}>Transfer bank</button>
@@ -231,10 +227,9 @@ export default function Langganan() {
                 <div className="copyrow"><span>{rp(total)}</span><button className="sm" onClick={() => copy(String(total), 'Nominal')}>Salin</button></div>
               </>
             )}
-          </section>
+          </ModuleSection>
 
-          <section className="panel">
-            <h3>4. Konfirmasi</h3>
+          <ModuleSection icon="done" title="4. Konfirmasi">
             <div className="tile" style={{ marginBottom: 8 }}>
               <span className="label">Ringkasan pesanan</span>
               <span className="v">Paket {sel.name} · {months === 12 && term ? '1 tahun' : `${months} bulan`}</span>
@@ -254,19 +249,19 @@ export default function Langganan() {
                 <p className="small muted" style={{ margin: 0 }}>Paket aktif setelah pembayaran diperiksa, biasanya dalam 1×24 jam pada hari kerja.</p>
               </>
             )}
-          </section>
+          </ModuleSection>
         </>
       )}
 
       {reqs.length > 0 && (
-        <section className="panel"><h3>Riwayat tagihan</h3>
+        <ModuleSection icon="/tagihan" title="Riwayat tagihan">
           <div className="list">{reqs.map((r) => (
             <button key={r.id} className="li click" onClick={() => setInv(r)} style={{ background: 'none', border: 0, borderTop: '1px solid var(--line)', borderRadius: 0, width: '100%', textAlign: 'left', font: 'inherit', color: 'inherit' }}>
               <div className="main"><b>{pname(r.plan)} · {r.months} bulan</b><span className="small muted">{r.number || '—'} · {tgl(r.created_at.slice(0, 10))}</span></div>
               <div style={{ textAlign: 'right' }}><div className="num">{rp(r.amount)}</div><span className={'chip ' + st(r.status)[1]}>{st(r.status)[0]}</span></div>
             </button>
           ))}</div>
-        </section>
+        </ModuleSection>
       )}
 
       {inv && (
@@ -305,6 +300,6 @@ export default function Langganan() {
           <button className="ghost" style={{ width: '100%' }} onClick={() => setAlasan(null)}>Lewati</button>
         </Sheet>
       )}
-    </div>
+    </ModulePage>
   );
 }
