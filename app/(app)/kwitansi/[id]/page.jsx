@@ -1,15 +1,15 @@
 'use client';
 import { PrintReceiptButton } from '@/components/PrinterManager';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import DocumentFile from '@/components/DocumentFile';
 import { LogoMark } from '@/components/Logo';
 import { useParams } from 'next/navigation';
 import { useKos } from '@/components/KosProvider';
 import { useData } from '@/lib/useData';
-import { Loading, Empty, toast } from '@/components/ui';
+import { Loading, Empty } from '@/components/ui';
 import Locked from '@/components/Locked';
 import { hasFeature } from '@/lib/plan';
-import { rp, tgl, invTitle, METHOD, waLink, errMsg } from '@/lib/format';
+import { rp, tgl, invTitle, METHOD, waLink } from '@/lib/format';
 
 import { kwitansiText, receiptNumber, terbilang } from '@/lib/kwitansi';
 
@@ -27,6 +27,21 @@ export default function Kwitansi() {
   const occ = d.occById.get(inv.occupant_id);
   const no = receiptNumber(p);
   const words = terbilang(p.amount);
+  const receipt = {
+    document: true, title: 'Kuitansi Pembayaran', business: kos.name, subtitle: `No. ${no} · ${tgl(p.paid_at)}`,
+    issuer: [kos.address].filter(Boolean),
+    sheets: [
+      { name: 'Rincian pembayaran', cols: ['Keterangan', 'Rincian'], types: ['t', 't'], rows: [
+        ['Telah terima dari', occ?.name || '—'], ['Kamar', d.roomCode(inv.room_id)], ['Untuk pembayaran', invTitle(inv)],
+        ['Tanggal bayar', tgl(p.paid_at)], ['Metode', METHOD[p.method] || p.method], ...(p.ref ? [['Referensi', p.ref]] : []),
+      ] },
+      { name: 'Nilai pembayaran', cols: ['Keterangan', 'Jumlah'], types: ['t', 'r'], rows: [
+        ['Total tagihan', inv.amount], ['Sisa tagihan', inv.outstanding], ['Jumlah diterima', p.amount],
+      ], totalRows: [2] },
+    ],
+    notes: [`Terbilang: ${words} rupiah`],
+    signatures: [['Pengelola', kos.name]],
+  };
   const msg = `Halo ${occ?.name || ''}, terima kasih. Pembayaran Anda sudah kami terima:\n\nNo. ${no}\n${invTitle(inv)} · Kamar ${d.roomCode(inv.room_id)}\nJumlah: ${rp(p.amount)}\nTanggal: ${tgl(p.paid_at)}\nSisa tagihan ini: ${rp(inv.outstanding)}\n\n— ${kos.name}`;
 
   return (
@@ -34,9 +49,9 @@ export default function Kwitansi() {
       <div className="row between noprint">
         <Link href="/tagihan"><button className="ghost">← Tagihan</button></Link>
         <div className="row">
-          {occ?.phone && <a href={waLink(occ.phone, msg)} target="_blank" rel="noreferrer"><button>Kirim via WhatsApp</button></a>}
+          {occ?.phone && <a href={waLink(occ.phone, msg)} target="_blank" rel="noreferrer"><button>Kirim ringkasan via WhatsApp</button></a>}
           <PrintReceiptButton kosId={kos.id} renderText={() => kwitansiText(kos, p, inv, occ?.name || '—', d.roomCode(inv.room_id))}>Cetak via printer default</PrintReceiptButton>
-          <ReceiptFile key={p.id} kos={kos} p={p} inv={inv} occ={occ} room={d.roomCode(inv.room_id)} />
+          <DocumentFile document={receipt} filename={`Kuitansi-${no}.pdf`} />
           <button onClick={() => window.print()}>Cetak kuitansi</button>
         </div>
       </div>
@@ -74,39 +89,4 @@ export default function Kwitansi() {
       </section>
     </div>
   );
-}
-
-function ReceiptFile({ kos,p,inv,occ,room }) {
-  const [ready,setReady] = useState(null);
-  const [error,setError] = useState(null);
-  useEffect(() => {
-    let active = true;
-    import('@/lib/pdfExport').then(({ makePdf }) => makePdf({
-      title: 'Kuitansi Pembayaran', business: kos.name, type: 'properti', subtitle: receiptNumber(p),
-      exported_at: new Date().toLocaleString('id-ID',{ timeZone:'Asia/Jakarta' }),
-      note: 'Bukti penerimaan pembayaran yang terverifikasi di PRASARA.',
-      sheets: [{ name:'Rincian pembayaran', cols:['Keterangan','Isi'], types:['s','s'], rows:[
-        ['Penghuni',occ?.name || '—'],['Kamar',room],['Tagihan',invTitle(inv)],['Tanggal bayar',tgl(p.paid_at)],
-        ['Metode',METHOD[p.method]],['Referensi',p.ref],['Jumlah diterima',rp(p.amount)],['Sisa tagihan',rp(inv.outstanding)],
-      ] }],
-    })).then((blob) => {
-      if (active) setReady(new File([blob], `Kuitansi-${receiptNumber(p)}.pdf`, { type:'application/pdf' }));
-    }).catch((err) => { if (active) setError(errMsg(err)); });
-    return () => { active = false; };
-  }, [kos,p,inv,occ,room]);
-  const shareable = ready && typeof navigator !== 'undefined' && navigator.canShare?.({ files:[ready] });
-  function download() {
-    const href = URL.createObjectURL(ready);
-    const a = document.createElement('a');
-    a.href = href; a.download = ready.name;
-    document.body.append(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(href),30000);
-  }
-  return <>
-    <button disabled={!ready} onClick={download}>Unduh kuitansi PDF</button>
-    {shareable && <button onClick={() => navigator.share({ title:receiptNumber(p), files:[ready] }).catch((err) => {
-      if (err.name !== 'AbortError') toast(errMsg(err));
-    })}>Bagikan PDF</button>}
-    {error && <small role="alert">{error}</small>}
-  </>;
 }

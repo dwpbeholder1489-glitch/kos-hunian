@@ -1,6 +1,6 @@
 'use client';
 import { useSearchParams } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useKos } from '@/components/KosProvider';
 import PageHelp from '@/components/PageHelp';
@@ -15,29 +15,45 @@ import { useKuotaEkspor } from '@/lib/ekspor';
 
 // Laporan jasa: pendapatan diakui saat pesanan diserahkan; uang masuk, piutang, dan uang muka ditampilkan terpisah
 export default function LaporanJasa() {
-  const { kos, kosId, ver } = useKos();
+  return <Suspense fallback={<Loading />}><LaporanPeriode /></Suspense>;
+}
+
+function LaporanPeriode() {
   const initialMonth = reportMonth(useSearchParams().get('bulan'));
+  return <LaporanJasaBulan key={initialMonth} initialMonth={initialMonth} />;
+}
+
+function LaporanJasaBulan({ initialMonth }) {
+  const { kos, kosId, ver } = useKos();
   const [ym, setYm] = useState(initialMonth);
-  const [r, setR] = useState(null);
-  const [err, setErr] = useState(null);
+  const [result, setResult] = useState(null);
+  const { r, err } = result?.kosId === kosId && result?.ym === ym ? result : {};
   const ek = useKuotaEkspor(hasFeature(kos, 'ekspor') ? kosId : null);
-  useEffect(() => { setR(null); supabase.rpc('svc_report', { p_kos: kosId, p_from: ym + '-01', p_to: monthEnd(ym) }).then(({ data, error }) => (error ? setErr(errMsg(error)) : setR(data))); }, [kosId, ver, ym]);
+  useEffect(() => {
+    let active = true;
+    supabase.rpc('svc_report', { p_kos: kosId, p_from: ym + '-01', p_to: monthEnd(ym) }).then(({ data, error }) => {
+      if (active) setResult({ kosId, ym, r: data, err: error && errMsg(error) });
+    });
+    return () => { active = false; };
+  }, [kosId, ver, ym]);
   if (err) return <div className="notice bad">{/svc_report/.test(err) ? 'Database sedang diperbarui. Coba lagi beberapa menit lagi.' : err}</div>;
   const N = (v) => Number(v) || 0;
   const laba = r ? N(r.pendapatan) - N(r.bahan) - N(r.biaya) : 0;
   const exportX = () => download(makeXlsx([
-    { name: 'Ringkasan', cols: ['Keterangan', 'Nilai'], types: ['t', 'r'], rows: [['Pendapatan (pesanan diserahkan)', N(r.pendapatan)], ['Pemakaian bahan', N(r.bahan)], ['Biaya operasional', N(r.biaya)], ['Laba (perkiraan)', laba], ['Uang masuk', N(r.uang_masuk)], ['Belum lunas (piutang)', N(r.piutang)], ['Uang muka pesanan belum selesai', N(r.uang_muka)], ['Diskon', N(r.diskon)], ['Ongkos antar-jemput', N(r.ongkir)], ['Ganti rugi', N(r.ganti_rugi)]] },
+    { name: 'Informasi laporan', cols: ['Keterangan', 'Nilai'], types: ['t', 't'],
+      rows: [['Bisnis', kos.name], ['Periode', bulan(ym)], ['Mata uang', 'IDR'], ['Basis pendapatan', 'Pesanan diserahkan']] },
+    { name: 'Ringkasan', cols: ['Keterangan', 'Nilai'], types: ['t', 'r'], rows: [['Pendapatan (pesanan diserahkan)', N(r.pendapatan)], ['Pemakaian bahan', N(r.bahan)], ['Biaya operasional', N(r.biaya)], ['Laba (perkiraan)', laba], ['Uang masuk', N(r.uang_masuk)], ['Belum lunas (piutang)', N(r.piutang)], ['Uang muka pesanan belum selesai', N(r.uang_muka)], ['Diskon', N(r.diskon)], ['Ongkos antar-jemput', N(r.ongkir)], ['Ganti rugi', N(r.ganti_rugi)]], totalRows: [3] },
     { name: 'Per layanan', cols: ['Layanan', 'Jumlah', 'Satuan', 'Pesanan', 'Pendapatan'], types: ['t', 'n', 't', 'n', 'r'], rows: r.layanan.map((x) => [x.name, N(x.qty), x.unit, N(x.pesanan), N(x.pendapatan)]) },
     { name: 'Harian', cols: ['Tanggal', 'Pesanan diserahkan', 'Pendapatan'], types: ['d', 'n', 'r'], rows: r.harian.map((x) => [x.d, N(x.n), N(x.pendapatan)]) },
     { name: 'Pelanggan teratas', cols: ['Pelanggan', 'Pesanan', 'Pendapatan'], types: ['t', 'n', 'r'], rows: r.pelanggan.map((x) => [x.name, N(x.n), N(x.pendapatan)]) },
-  ]), `Laporan ${kos.name} ${ym}.xlsx`);
+  ]), `laporan-jasa-${ym}.xlsx`);
   return (
     <div className="stack">
       <PageHeader title="Laporan" help={<PageHelp page="laporan-jasa" />} />
       <div className="row">
         <button className="sm ghost" onClick={() => setYm(addMonthsYm(ym, -1))}>‹</button><b>{bulan(ym)}</b>
         <button className="sm ghost" disabled={ym >= thisMonth()} onClick={() => setYm(addMonthsYm(ym, 1))}>›</button>
-        {r && hasFeature(kos, 'ekspor') && <button className="sm" disabled={ek.habis} onClick={() => ek.jalankan('laporan_jasa', exportX)}>Unduh Excel</button>}
+        {r && hasFeature(kos, 'ekspor') && <button className="sm" disabled={ek.habis || ek.sibuk} onClick={() => ek.jalankan('laporan_jasa', exportX)}>Unduh Excel</button>}
       </div>
       {hasFeature(kos, 'ekspor') && (ek.habis ? <span className="small" style={{ color: 'var(--bad)' }}>{ek.q?.message}</span> : ek.info && <span className="small muted">{ek.info}</span>)}
       {!r ? <Loading /> : <>

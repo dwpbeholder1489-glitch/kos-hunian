@@ -6,6 +6,7 @@ import { useKos } from '@/components/KosProvider';
 import { useKuotaEkspor } from '@/lib/ekspor';
 import { errMsg, invTitle, METHOD, rp, tgl, today } from '@/lib/format';
 import { uid } from '@/lib/retail';
+import DocumentFile from '@/components/DocumentFile';
 import styles from './tagihan.module.css';
 
 export function BatchPayment({ invoices, d, onClose, onSingle }) {
@@ -70,32 +71,25 @@ export function BatchPayment({ invoices, d, onClose, onSingle }) {
 
 export function InvoicePdf({ kos, inv, d }) {
   const quota = useKuotaEkspor(kos.id);
-  const [busy, setBusy] = useState(false);
-  async function download() {
-    setBusy(true);
-    try {
-      const { makePdf } = await import('@/lib/pdfExport');
-      const file = await makePdf({
-        title: 'Invoice Tagihan', business: kos.name, type: 'properti', subtitle: invTitle(inv),
-        exported_at: new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' }),
-        note: 'Dokumen tagihan PRASARA. Bukti penerimaan pembayaran tersedia sebagai kuitansi terpisah.',
-        sheets: [{ name: 'Rincian tagihan', cols: ['Keterangan', 'Isi'], types: ['s', 's'], rows: [
-          ['Referensi', inv.id], ['Penghuni', d.occName(inv.occupant_id)], ['Kamar', d.roomCode(inv.room_id)],
-          ['Periode', inv.kind === 'sewa' ? tgl(inv.period_start) + ' – ' + tgl(inv.period_end) : 'Tagihan tambahan'], ['Jatuh tempo', tgl(inv.due_date)],
-          ['Nominal awal', rp(inv.amount)], ['Pembayaran diterima', rp(inv.paid)], ['Sisa pembayaran', rp(inv.outstanding)],
-          ['Status', inv.status === 'batal' ? 'Batal' : inv.pay_state === 'lunas' ? 'Lunas' : inv.overdue ? 'Menunggak' : 'Belum lunas'],
-        ] }],
-      });
-      quota.jalankan('invoice_pdf', () => {
-        const href = URL.createObjectURL(file);
-        const link = document.createElement('a');
-        link.href = href; link.download = `Tagihan-${inv.id}.pdf`;
-        document.body.append(link); link.click(); link.remove();
-        setTimeout(() => URL.revokeObjectURL(href), 30000);
-      });
-    } catch (error) { toast(errMsg(error)); }
-    finally { setBusy(false); }
-  }
-  return <div className={styles.actionsInline}><button disabled={busy || quota.habis} onClick={download}>{busy ? 'Membuat PDF…' : 'Unduh invoice PDF'}</button>
-    {quota.habis ? <small>{quota.q?.message || 'Ekspor PDF tidak tersedia untuk paket ini.'}</small> : quota.info && <small>{quota.info}</small>}</div>;
+  const invoice = {
+    document: true, title: 'Faktur Tagihan', business: kos.name, subtitle: invTitle(inv),
+    issuer: [kos.address].filter(Boolean),
+    status: inv.status === 'batal' ? 'FAKTUR DIBATALKAN' : inv.pay_state === 'lunas' ? 'LUNAS' : inv.overdue ? 'MENUNGGAK' : 'BELUM LUNAS',
+    sheets: [
+      { name: 'Informasi tagihan', cols: ['Keterangan', 'Rincian'], types: ['t', 't'], rows: [
+        ['Referensi', inv.id], ['Penghuni', d.occName(inv.occupant_id)], ['Kamar', d.roomCode(inv.room_id)],
+        ['Periode', inv.kind === 'sewa' ? tgl(inv.period_start) + ' – ' + tgl(inv.period_end) : 'Tagihan tambahan'],
+        ['Jatuh tempo', tgl(inv.due_date)],
+      ] },
+      { name: 'Rincian tagihan', cols: ['Keterangan', 'Jumlah'], types: ['t', 'r'], rows: [
+        ['Nominal awal', inv.amount], ['Pembayaran diterima', inv.paid], ['Sisa pembayaran', inv.outstanding],
+      ], totalRows: [2] },
+    ],
+    note: 'Bukti penerimaan pembayaran tersedia sebagai kuitansi.',
+  };
+  return <div className={styles.actionsInline}>
+    <DocumentFile document={invoice} filename={`Tagihan-${inv.id}.pdf`} disabled={quota.habis || quota.sibuk}
+      beforeDownload={(save) => quota.jalankan('invoice_pdf', save)} />
+    {quota.habis ? <small>{quota.q?.message || 'Kuota ekspor PDF tidak tersedia.'}</small> : quota.info && <small>{quota.info}</small>}
+  </div>;
 }

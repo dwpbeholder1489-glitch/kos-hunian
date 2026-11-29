@@ -348,7 +348,7 @@ function PdfButton({ kos, title, subtitle, sheets, name, label, kind }) {
       const file = await makePdf({ title, business: kos.name, type: 'properti', subtitle,
         exported_at: new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' }),
         note: 'Dokumen ini menggunakan data inventaris yang tercatat di PRASARA.', sheets });
-      quota.jalankan(kind, () => {
+      await quota.jalankan(kind, () => {
         const href = URL.createObjectURL(file);
         const link = document.createElement('a');
         link.href = href;

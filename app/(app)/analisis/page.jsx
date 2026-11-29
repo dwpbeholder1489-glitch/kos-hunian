@@ -1,4 +1,5 @@
 'use client';
+import { download } from '@/lib/zip';
 // Analisis Bisnis (Business Intelligence Center) — tata letak mengikuti gambar acuan pemilik 27 Nov 2026.
 // Data: biz_intel (jurnal + transaksi; rentang/pembanding/cabang/kategori; batas paket di server), retail_kpi & stock_health (toko).
 // Skor kesehatan, insight, dan proyeksi = aturan tertulis di lib/bizIntel.js (tanpa AI generatif, tanpa angka contoh).
@@ -320,7 +321,6 @@ function Center({ kos, kosId, ver }) {
     if (d.per_lokasi) s.push({ name: 'Per lokasi', cols: ['Lokasi', T.omzet, 'Laba bersih', T.trx, 'Pembanding'], types: ['t', 'r', 'r', 'n', 'r'], rows: d.per_lokasi.map((l) => [l.lokasi, N(l.cur.pendapatan), N(l.cur.laba), l.cur.transaksi, l.cmp ? N(l.cmp.pendapatan) : null]) });
     return s;
   }
-  function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
   async function doExport(fmt) {
     if (ek.habis) return toast(ek.q?.message || 'Kuota ekspor bulan ini sudah habis.');
     const base = `Analisis-bisnis-${range.from}-${range.to}`;
@@ -328,13 +328,13 @@ function Center({ kos, kosId, ver }) {
       if (fmt === 'xlsx') {
         const { makeXlsx } = await import('@/lib/xlsx');
         const blob = makeXlsx(sheetsFor());
-        ek.jalankan('analisis_xlsx', () => download(blob, base + '.xlsx'));
+        await ek.jalankan('analisis_xlsx', () => download(blob, base + '.xlsx'));
       } else {
         const { makePdf } = await import('@/lib/pdfExport');
         const blob = await makePdf({ title: 'Analisis Bisnis', business: kos.name, type: d.jenis, subtitle: `${kos.name} · ${fmtRange(d.from, d.to)}${d.branch_name ? ' · ' + d.branch_name : ''}`,
           exported_at: new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' }), sheets: sheetsFor(),
           note: 'Angka aktual dari jurnal Pembukuan dan transaksi tercatat. Skor kesehatan & insight dihitung dengan aturan tertulis; proyeksi bukan angka aktual.' });
-        ek.jalankan('analisis_pdf', () => download(blob, base + '.pdf'));
+        await ek.jalankan('analisis_pdf', () => download(blob, base + '.pdf'));
       }
     } catch (e) { toast(errMsg(e)); }
   }

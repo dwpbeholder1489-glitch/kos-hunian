@@ -260,10 +260,10 @@ export function ScrExport() {
   return (
     <Phone bare>
       <h3>Ekspor</h3>
-      <p className="small muted" style={{ margin: 0 }}>File CSV bisa dibuka langsung di Excel atau Google Sheets.</p>
+      <p className="small muted" style={{ margin: 0 }}>File .xlsx bisa dibuka di Excel atau Google Sheets.</p>
       <span className="mini-btn">⬇ Laporan 12 bulan (Excel)</span>
       <span className="mini-btn">⬇ Transaksi {MONTH_SHORT} (Excel)</span>
-      <span className="mini-btn">🖨 Cetak / simpan PDF</span>
+      <span className="mini-btn">Unduh laporan PDF</span>
     </Phone>
   );
 }
