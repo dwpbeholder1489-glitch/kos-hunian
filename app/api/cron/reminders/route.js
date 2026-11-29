@@ -24,6 +24,9 @@ export async function GET(req) {
   // Dijalankan SESUDAH posting jurnal agar arsip memakai jurnal terbaru.
   let rekap = { ok: true, skipped: 'belum dikonfigurasi' };
   try { const sb = adminDb(); if (sb) { const r = await sb.rpc('recap_auto_tick', { p_limit: 300 }); rekap = r.error ? { ok: false, error: r.error.message } : { ok: !(r.data?.gagal > 0), ...r.data }; } } catch (e) { rekap = { ok: false, error: e.message }; }
+  // Manajemen Dana: alokasi laba bulan lalu untuk bisnis bermode otomatis (sesudah posting jurnal; tanpa jurnal/kas baru)
+  let dana = { ok: true, skipped: 'belum dikonfigurasi' };
+  try { const sb = adminDb(); if (sb) { const r = await sb.rpc('fund_auto_tick', { p_limit: 300 }); dana = r.error ? { ok: false, error: r.error.message } : { ok: !(r.data?.gagal > 0), ...r.data }; } } catch (e) { dana = { ok: false, error: e.message }; }
   // Portal bisnis (Pro): sembunyikan halaman bisnis yang tidak berhak lagi (turun paket); isi halaman tidak dihapus
   let portal = { ok: true, skipped: 'belum dikonfigurasi' };
   try { const sb = adminDb(); if (sb) { const r = await sb.rpc('portal_unpublish_lapsed'); portal = r.error ? { ok: false, error: r.error.message } : { ok: true, disembunyikan: r.data }; } } catch (e) { portal = { ok: false, error: e.message }; }
@@ -94,7 +97,7 @@ export async function GET(req) {
       media = { ok: true, dibersihkan: paths.length };
     }
   } catch (e) { media = { ok: false, error: e.message }; }
-  const res = { ok: reminders.ok && onboarding.ok && summaries.ok && toko.ok && otomatisasi.ok && pembukuan.ok && rekap.ok && portal.ok && pengalaman.ok && integrasi.ok && pemakaian.ok && notifikasi.ok && lampiran.ok && lampiranPenawaran.ok && lampiranChat.ok && media.ok, reminders, onboarding, summaries, toko, otomatisasi, pembukuan, rekap, portal, pengalaman, integrasi, pemakaian, notifikasi, lampiran, lampiranPenawaran, lampiranChat, media };
+  const res = { ok: reminders.ok && onboarding.ok && summaries.ok && toko.ok && otomatisasi.ok && pembukuan.ok && rekap.ok && dana.ok && portal.ok && pengalaman.ok && integrasi.ok && pemakaian.ok && notifikasi.ok && lampiran.ok && lampiranPenawaran.ok && lampiranChat.ok && media.ok, reminders, onboarding, summaries, toko, otomatisasi, pembukuan, rekap, dana, portal, pengalaman, integrasi, pemakaian, notifikasi, lampiran, lampiranPenawaran, lampiranChat, media };
   console.log('[cron daily]', JSON.stringify(res));
   try { await adminDb()?.from('cron_runs').insert({ ok: res.ok, result: res }); } catch {} // untuk halaman Status sistem
   return Response.json(res, { status: res.ok ? 200 : 500 });
