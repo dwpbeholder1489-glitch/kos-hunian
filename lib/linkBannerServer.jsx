@@ -24,7 +24,7 @@ function getFonts() {
 }
 
 export const genericBanner = { name:'PRASARA', businessType:'retail', photos:[], mode:'auto' };
-const LAYOUT_VERSION = 'cover-layout-1';
+const LAYOUT_VERSION = 'context-layout-2';
 const hash = (value) => createHash('sha256').update(value);
 const ticketKey = () => hash('prasara-link-banner:' + process.env.SUPABASE_SECRET_KEY).digest();
 
@@ -59,14 +59,14 @@ export async function getLinkBanner(source, key, context, item = null) {
   ]);
   if (error) return null;
   if (!data) return null;
-  if (source !== 'b') {
+  if (source !== 'b' && !data.customized) {
     const { title, description, tagline, custom, ...brand } = data;
     return {...brand,mode:brand.mode === 'photo' ? 'photo' : 'auto'};
   }
   if (!isProduct) return data;
   if (!product?.data) return product?.error ? data : null;
   const info = product.data;
-  return { ...data, mode: 'auto', photos: data.photos.filter((photo) => photo.kind === 'item'), productPhoto: info.photo,
+  return { ...data, mode: data.customized ? data.mode : 'auto', photos: data.customized ? data.photos : data.photos.filter((photo) => photo.kind === 'item'), productPhoto: info.photo,
     itemTitle: info.name, itemDescription: info.price == null ? 'Tanyakan harga kepada toko' : `${rp(info.price)} / ${info.unit}` };
 }
 
@@ -132,6 +132,16 @@ export async function readCustomBanner(file) {
   } catch { throw new Error('Gambar gagal dibaca. Coba unggah ulang.'); }
 }
 
+export async function cropCustomBanner(asset, crop) {
+  if (!asset || !crop || crop.zoom === 1) return asset;
+  const w = Math.round(width / crop.zoom);
+  const h = Math.round(height / crop.zoom);
+  const png = await sharp(Buffer.from(asset, 'base64'), { limitInputPixels: width * height })
+    .extract({ left: Math.round((width - w) * crop.x), top: Math.round((height - h) * crop.y), width: w, height: h })
+    .resize(width, height).png().toBuffer();
+  return png.toString('base64');
+}
+
 const credit = <div style={{ display: 'flex', gap: 7, alignItems: 'center', fontSize: 19 }}>
   <span>Powered by</span><strong style={{ fontWeight: 700 }}>PRASARA</strong>
 </div>;
@@ -183,7 +193,7 @@ function coverLines(text, size, maxLines) {
 }
 
 async function renderCoverBanner(data, content, options) {
-  const path = data.photos?.find(photo => photo.isCover)?.path;
+  const path = (data.photos?.find(photo => photo.isCover) || data.photos?.find(photo => photo.kind === 'business'))?.path;
   const [logo,photo] = await Promise.all([
     storageImage(data,'logo',data.logo,76,76),
     storageImage(data,'media',path,width,height),
@@ -225,7 +235,7 @@ export async function renderLinkBanner(data, context, headers) {
   if (data.mode === 'custom' && !data.custom) data = {...data,mode:'auto'};
   const content = bannerContent(data, context);
   const options = { width, height, headers, fonts: await getFonts() };
-  if (isCoverBanner(context)) return renderCoverBanner(data,content,options);
+  if (isCoverBanner(context) && (data.mode !== 'custom') && (!data.customized || data.mode === 'photo')) return renderCoverBanner(data,content,options);
   if (data.mode === 'custom' && data.custom) {
     try {
       const buf = await sharp(Buffer.from(data.custom, 'base64'), { limitInputPixels: width * height }).png().toBuffer();

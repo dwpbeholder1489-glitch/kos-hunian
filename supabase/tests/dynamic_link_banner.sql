@@ -75,6 +75,41 @@ begin
   assert link_banner_public('b', 'banner-uji-a', 'beranda', null)->>'name' = 'Nama baru A', 'Identitas dibaca ulang';
   perform link_banner_save(a, settings || '{"enabled":false}');
   assert link_banner_public('b', 'banner-uji-a', 'beranda', null)->>'enabled' = 'false';
+  declare
+    receipt_token text := repeat('f', 64);
+    png text := encode(decode('89504e470d0a1a0a0000000d49484452000004b00000027600000000000000000000','hex'),'base64');
+    receipt jsonb;
+    item record;
+    link_token text;
+  begin
+    insert into transaction_links(digest,kind,transaction_id,kos_id,expires_at)
+      values(sha256(convert_to(receipt_token,'UTF8')),'sale',gen_random_uuid(),a,now()+interval '1 day');
+    perform link_banner_save_context(a,'struk',settings || '{"title":"Struk A","description":"Bukti pembelian toko","mode":"custom"}',png,false,false);
+    receipt := link_banner_document('t',receipt_token);
+    assert receipt->>'context'='struk' and receipt->>'title'='Struk A' and receipt->>'mode'='custom' and receipt->>'custom'=png;
+    assert not (receipt ? 'tagline') and position(receipt_token in receipt::text)=0;
+    assert link_banner_public('b','banner-uji-a','beranda',null)->>'title'='Tautan A';
+    perform link_banner_save_context(a,'faktur',settings || '{"title":"Faktur A"}',null,false,false);
+    assert link_banner_public('c',token_a,'faktur',null)->>'title'='Faktur A';
+    assert link_banner_document('t',receipt_token)->>'custom'=png;
+    perform link_banner_save_context(a,'struk',settings,null,false,true);
+    assert link_banner_document('t',receipt_token)->>'custom' is null;
+    perform link_banner_save_context(a,'beranda',settings || '{"title":"Semua tautan"}',null,true,false);
+    assert link_banner_document('t',receipt_token)->>'title'='Semua tautan';
+    assert link_banner_public('c',token_a,'faktur',null)->>'title'='Semua tautan';
+    assert not exists(select 1 from link_banner_contexts where kos_id=a);
+    update transaction_links set revoked_at=now() where digest=sha256(convert_to(receipt_token,'UTF8'));
+    assert link_banner_document('t',receipt_token) is null;
+    for item in select * from (values ('service','nota'),('payment','kuitansi'),('wholesale','faktur'),
+      ('shipment','surat-jalan'),('quote','penawaran'),('booking','booking'),('invoice','tagihan'),
+      ('lease','kontrak'),('credit','nota-kredit')) as x(kind, context) loop
+      link_token := encode(sha256(convert_to(item.kind,'UTF8')),'hex');
+      insert into transaction_links(digest,kind,transaction_id,kos_id,expires_at)
+        values(sha256(convert_to(link_token,'UTF8')),item.kind,gen_random_uuid(),a,now()+interval '1 day');
+      assert link_banner_document('t',link_token)->>'context'=item.context;
+    end loop;
+    assert not has_function_privilege('anon','link_banner_save_context(uuid,text,jsonb,text,boolean,boolean)','execute');
+  end;
   update public_pages set enabled = false where kos_id = a;
   assert link_banner_public('b', 'banner-uji-a', 'beranda', null) is null;
   update contacts set portal_token = null where id = contact_a;
