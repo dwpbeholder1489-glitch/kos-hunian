@@ -13,6 +13,7 @@ import { PageTourPrompt } from '@/components/InteractiveGuide';
 import PageHelp from '@/components/PageHelp';
 import NavIcon from '@/components/NavIcon';
 import styles from './kasir.module.css';
+import detailStyles from './cart-detail.module.css';
 import LokasiBar from '@/components/LokasiBar';
 import ListThumb, { useThumbs } from '@/components/media/ListThumb';
 import { Sheet, Field, Loading, Empty, run, toast } from '@/components/ui';
@@ -451,6 +452,12 @@ function Checkout({ kos, kosId, d, tier, cart, setCart, lead, contact, setContac
   const [discOpen, setDiscOpen] = useState(!!discount);
   const [cartOpen, setCartOpen] = useState(false);
   const openPayment = () => { setCartOpen(false); setPayOpen(true); };
+  const [cartQuery, setCartQuery] = useState('');
+  const [unitChange, setUnitChange] = useState(null);
+  const [costCheck, setCostCheck] = useState({});
+  const [promoRefresh, setPromoRefresh] = useState(0);
+  const [showPromo, setShowPromo] = useState(false);
+  const [promoError, setPromoError] = useState(false);
   const [lineOpen, setLineOpen] = useState(null); // baris yang sedang dibuka menu ⋯ (ubah harga, nomor seri, hapus)
   const discRef = useRef(null);
   const [method, setMethod] = useState('tunai');
@@ -482,14 +489,29 @@ function Checkout({ kos, kosId, d, tier, cart, setCart, lead, contact, setContac
     if (offline || !cart.length || cart.some((c) => !(c.qty > 0))) { setPromo({ total: 0, items: [] }); setPromoBusy(false); return undefined; }
     const controller = new AbortController();
     setPromoBusy(true);
+    setPromoError(false);
     const t = setTimeout(async () => {
       const { data, error } = await supabase.rpc('promo_preview', { p_kos: kosId, p_tier: tier, p_lines: cart.map(lineOut), ...(contact ? { p_contact: contact } : {}) }).abortSignal(controller.signal);
       if (controller.signal.aborted) return;
+      setPromoError(Boolean(error));
       setPromo(error || !data ? { total: 0, items: [] } : { total: Number(data.total) || 0, items: data.items || [] });
       setPromoBusy(false);
     }, 350);
     return () => { clearTimeout(t); controller.abort(); };
-  }, [cartKey, offline]);
+  }, [cartKey, offline, promoRefresh]);
+
+  const canReadCost = canArea(kos, 'finance');
+  const costKey = JSON.stringify(cart.map(({key,product_id,unit,price})=>({key,product_id,unit,price})));
+  useEffect(() => {
+    setCostCheck({});
+    if (offline || !canReadCost || costKey === '[]') return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      const {data,error}=await supabase.rpc('cashier_cart_cost_check',{p_kos:kosId,p_lines:JSON.parse(costKey)}).abortSignal(controller.signal);
+      if (!controller.signal.aborted && !error) setCostCheck(data || {});
+    },250);
+    return () => {clearTimeout(timer);controller.abort();};
+  },[costKey,kosId,offline,canReadCost]);
 
   const sub = cart.reduce((s, c) => s + Math.round(c.qty * c.price), 0);
   const disc = parseRp(discount);
@@ -666,44 +688,119 @@ function Checkout({ kos, kosId, d, tier, cart, setCart, lead, contact, setContac
   };
 
   const thumbOf = (id) => thumbs?.[id];
-  const delLine = (key) => { setCart(cart.filter((x) => x.key !== key)); setLineOpen(null); };
-  const tierLabel = tier === 'grosir' ? 'harga grosir' : 'harga eceran';
-  // Panel keranjang (laptop: kanan, lengket · HP: di bawah katalog)
+  const delLine = (key) => {
+    setCart(cart.filter((x) => x.key !== key));
+    setLineOpen(null);
+    setUnitChange(null);
+  };
+  const itemCount = cart.reduce((sum,line)=>sum+Number(line.qty),0);
+  const productCount = new Set(cart.map((line)=>line.product_id)).size;
+  const cartRows = cart.filter((line)=>`${line.name} ${line.unit}`.toLowerCase().includes(cartQuery.trim().toLowerCase()));
+  function previewUnit(c, unitName) {
+    const unit = d.units.find((u)=>u.product_id===c.product_id && u.name===unitName);
+    if (!unit || unit.name===c.unit || !(Number(unit.qty)>0) || !(c.qty>0)) return null;
+    const key = c.product_id+'|'+unit.name;
+    const existing = cart.find((line)=>line.key===key);
+    const qty = Math.round((Number(c.qty)+Number(existing?.qty || 0))*1000)/1000;
+    const price = breakPrice(d.breaks,c.product_id,unit.name,tier,qty,basePrice(d,unit,tier,contact));
+    const serials = [...splitSerials(c.serials),...splitSerials(existing?.serials)];
+    const newBase = toBase(qty,unit.qty);
+    const reservedBase = Math.round((baseUsed(c.product_id)-toBase(c.qty,c.unit_qty)-toBase(existing?.qty,existing?.unit_qty)+newBase)*1000)/1000;
+    const over = reservedBase>stockOf(c.product_id)+0.0005;
+    const problem = !(price>0) ? 'Harga satuan tujuan belum tersedia.'
+      : serials.length>newBase ? 'Nomor seri melebihi jumlah hasil konversi.'
+      : new Set(serials).size!==serials.length ? 'Nomor seri ganda. Periksa kedua baris dahulu.'
+      : over && d.policy==='tolak' ? 'Stok tersedia tidak mencukupi.' : '';
+    return {unit,existing,qty,price,key,serials,newBase,over,problem};
+  }
+  function applyUnit(c, preview) {
+    if (!preview || preview.problem || busy) return;
+    const {unit,key,existing,qty,price,serials}=preview;
+    const row={...c,key,unit:unit.name,unit_qty:Number(unit.qty),qty,price,auto:true,
+      ...((c.serials!==undefined || existing?.serials!==undefined) ? {serials:serials.join(', ')} : {})};
+    setCart(reprice(cart.flatMap((line)=>line.key===c.key ? [row] : line.key===key ? [] : [line]),d,tier,contact || null));
+    setUnitChange(null);
+    setLineOpen(key);
+    setCartQuery('');
+  }
+  const footer = <div className={`${detailStyles.footer} ${mobile?'':detailStyles.desktop}`}>
+    <span>Total Belanja <b>{promoBusy?'Menghitung promo…':rp(total)}</b></span>
+    <button type="button" disabled={busy} onClick={onHold}><NavIcon name="/catatan" size={16}/> Simpan Keranjang</button>
+    <button type="button" className="primary" disabled={busy || promoBusy} data-guide-target="pos-pay" onClick={openPayment}><NavIcon name="cart" size={16}/> Checkout</button>
+  </div>;
   const cartPanel = (
-    <aside className="pos-cart panel" data-guide-target="pos-cart" aria-label="Keranjang">
-      <div className="pos-ch">
-        <h3><PosIcon n="cart" /> Keranjang ({cart.length})</h3>
-        <button type="button" className="sm ghost pos-clear" onClick={() => { if (window.confirm('Kosongkan keranjang?')) setCart([]); }}><PosIcon n="trash" /> Kosongkan</button>
+    <aside className={mobile?'stack':'pos-cart panel'} data-guide-target="pos-cart" aria-label="Keranjang">
+      <div className={detailStyles.summary} data-desktop={!mobile}>
+        <div><strong>Keranjang ({angka(itemCount)})</strong><small>{productCount} produk berbeda</small></div>
+        <div><span>Subtotal</span><b>{rp(sub)}</b></div>
+        <div><span>Diskon</span><b>{rp(sub-total)}</b></div>
+        <div><span>Total</span><strong>{rp(total)}</strong></div>
       </div>
+      <div className={detailStyles.tools}>
+        <input type="search" aria-label="Cari produk di keranjang" placeholder="Cari produk di keranjang…" value={cartQuery} onChange={(e)=>setCartQuery(e.target.value)} />
+        <button type="button" disabled={offline || promoBusy} onClick={()=>{setShowPromo(true);setPromoRefresh(n=>n+1);}}><PosIcon n="disc" /> Terapkan Promo</button>
+        <button type="button" className={detailStyles.warning} onClick={()=>{if(window.confirm('Kosongkan keranjang?')) setCart([]);}}><PosIcon n="trash" /> Kosongkan</button>
+      </div>
+      {offline && <span className="small muted">Promo tersedia saat online.</span>}
+      {showPromo && !offline && <span role="status" className="small muted">{promoBusy?'Memeriksa promo…':promoError?'Promo belum bisa diperiksa. Coba lagi.':promo.items.length?'Promo yang berlaku tercantum pada diskon.':'Tidak ada promo yang berlaku.'}</span>}
       {cust && <span className="small">Pelanggan: <b>{cust.name}</b>{cust.price_list ? ` · harga ${cust.price_list}` : ''}</span>}
-      <div className="pos-items">{cart.map((c) => {
+      <div className={detailStyles.items}>{!cartRows.length && <span className="small muted">Tidak ada produk yang cocok.</span>}{cartRows.map((c) => {
         const over = baseUsed(c.product_id) > stockOf(c.product_id);
         const opened = lineOpen === c.key;
+        const choosing = unitChange?.key === c.key;
+        const options = d.units.filter((unit)=>unit.product_id===c.product_id);
+        const preview = choosing ? previewUnit(c,unitChange.name) : null;
+        const unitBase = d.products.find(product=>product.id===c.product_id)?.base_unit || options.find(unit=>Number(unit.qty)===1)?.name || c.unit;
+        const cost = costCheck[c.key];
         return (
-          <div className="pos-item" key={c.key}>
-            <div className="pos-irow">
+          <div className={detailStyles.item} key={c.key}>
+            <div className={detailStyles.head}>
               <span className="pos-ith">{thumbOf(c.product_id) ? <ListThumb path={thumbOf(c.product_id)} size={44} radius={8} /> : <span className="pos-ini sm" aria-hidden="true">{c.name.trim().slice(0, 1).toUpperCase()}</span>}</span>
-              <div className="pos-iname"><b>{c.name}</b><span>{angka(c.qty)} {c.unit} × {rp(c.price)}{!c.auto && ' · manual'}</span></div>
-              <b className="pos-isum">{rp(c.qty * c.price)}</b>
+              <div className={detailStyles.name}><b>{c.name}</b><small>{angka(c.qty)} {c.unit} × {rp(c.price)}{!c.auto && ' · manual'}</small></div>
+              <b className={detailStyles.value}>{rp(c.qty * c.price)}</b>
             </div>
-            <div className="pos-irow pos-ictl">
+            <div className={detailStyles.controls}>
               <div className="qtybox">
                 <button aria-label={`Kurangi ${c.name}`} onClick={() => (c.qty <= 1 ? delLine(c.key) : setLine(c.key, { qty: Math.round((c.qty - 1) * 1000) / 1000 }))}>−</button>
                 <QtyInput label={`Jumlah ${c.name}`} value={c.qty} onChange={(n) => setLine(c.key, { qty: n })} />
                 <button aria-label={`Tambah ${c.name}`} onClick={() => setLine(c.key, { qty: Math.round((c.qty + 1) * 1000) / 1000 })}>+</button>
               </div>
+              {options.length>1 && <button type="button" className="sm" aria-expanded={choosing} onClick={()=>setUnitChange(choosing?null:{key:c.key,name:c.unit})}>Ubah Satuan</button>}
               <button type="button" className="sm ghost pos-more" aria-expanded={opened} aria-label={`Pilihan lain ${c.name}`} onClick={() => setLineOpen(opened ? null : c.key)}>⋯</button>
             </div>
-            {opened && <div className="pos-iopt">
+            {choosing && <section className={detailStyles.change} aria-label={`Ubah satuan ${c.name}`}>
+              <Field label="Satuan tujuan"><select value={unitChange.name} onChange={e=>setUnitChange({key:c.key,name:e.target.value})}>
+                {options.map(unit=><option key={unit.name} value={unit.name}>{unit.name} ({angka(unit.qty)} {unitBase})</option>)}
+              </select></Field>
+              {preview && <div className="stack" aria-live="polite">
+                <dl className={detailStyles.preview}>
+                  <div><dt>Sebelum</dt><dd>{angka(c.qty)} {c.unit} = {angka(toBase(c.qty,c.unit_qty))} {unitBase}</dd></div>
+                  <div><dt>Sesudah</dt><dd>{angka(c.qty)} {preview.unit.name} = {angka(toBase(c.qty,preview.unit.qty))} {unitBase}</dd></div>
+                  {preview.existing && <div><dt>Jumlah setelah digabung</dt><dd>{angka(preview.qty)} {preview.unit.name}</dd></div>}
+                  <div><dt>Harga otomatis</dt><dd>{rp(preview.price)} / {preview.unit.name}</dd></div>
+                  <div><dt>Subtotal baris</dt><dd>{rp(preview.price*preview.qty)}</dd></div>
+                </dl>
+                <span className="small muted">Promo dan total dihitung ulang setelah konfirmasi.{(!c.auto || preview.existing?.auto===false) && ' Harga manual pada baris terkait kembali ke harga otomatis.'}</span>
+                {preview.problem ? <span className={detailStyles.warning}>{preview.problem}</span> : preview.over && <span className="small" style={{color:'var(--warn)'}}>Jumlah melebihi stok tersedia. Aturan toko mengizinkan penjualan.</span>}
+              </div>}
+              <button type="button" disabled={!preview || !!preview.problem || busy} onClick={()=>applyUnit(c,preview)}>Konfirmasi Satuan</button>
+            </section>}
+            {cost?.below && <span className={detailStyles.warning} role="status">Harga jual di bawah HPP.</span>}
+            {opened && <div className={detailStyles.detail}>
               <Field label={`Harga per ${c.unit}`}><input inputMode="numeric" aria-label={`Harga ${c.name}`} value={angka(c.price)} onChange={(e) => setLine(c.key, { price: parseRp(e.target.value), auto: false })} /></Field>
-              {!c.auto && <button type="button" className="sm" onClick={() => setLine(c.key, { auto: true })}>Kembalikan harga otomatis</button>}
+              {!c.auto && <button type="button" className="sm" onClick={() => setLine(c.key, { auto: true })}>Kembalikan harga normal</button>}
+              <dl className={detailStyles.preview}>
+                <div><dt>Harga normal per {c.unit}</dt><dd>{rp(base(c))}</dd></div>
+                {cost?.cost != null && <div><dt>HPP per {c.unit}</dt><dd>{rp(cost.cost)}</dd></div>}
+                <div><dt>Subtotal baris</dt><dd>{rp(c.qty*c.price)}</dd></div>
+              </dl>
               <span className="small muted">Harga yang diubah manual tidak ikut promo & harga khusus.</span>
               <button type="button" className="sm ghost" style={{ color: 'var(--bad)' }} onClick={() => delLine(c.key)}>Hapus dari keranjang</button>
             </div>}
             {c.auto && listPrice(d, contact || null, c.product_id, c.unit) != null && <span className="small" style={{ color: 'var(--good)' }}>Harga khusus pelanggan{cust?.price_list ? ` (${cust.price_list})` : ''}</span>}
             {c.auto && c.price < (base(c) || 0) && <span className="small" style={{ color: 'var(--good)' }}>Harga beli banyak: {rp(c.price)} per {c.unit} (biasa {rp(base(c))})</span>}
             {c.serials !== undefined && <div className="row" style={{ flexWrap: 'nowrap', alignItems: 'flex-end', gap: 6 }}>
-              <Field label={`Nomor seri / IMEI (${splitSerials(c.serials).length}/${angka(toBase(c.qty, c.unit_qty))}, boleh menyusul)`}><input value={c.serials} onChange={(e) => setLine(c.key, { serials: e.target.value })} placeholder="scan atau ketik, pisahkan koma" /></Field>
+              <Field label={`Nomor seri / IMEI (${splitSerials(c.serials).length}/${angka(toBase(c.qty, c.unit_qty))}, boleh menyusul)`}><input style={{ minWidth:0, fontSize:16 }} value={c.serials} onChange={(e) => setLine(c.key, { serials: e.target.value })} placeholder="scan atau ketik, pisahkan koma" /></Field>
               <ScanButton onCode={(code) => { setLine(c.key, { serials: (c.serials.trim() ? c.serials.trim() + ', ' : '') + code }); return true; }} />
             </div>}
             {c.serials !== undefined && serialProblem(c) && <span className="small" style={{ color: 'var(--bad)' }}>{serialProblem(c)}</span>}
@@ -712,23 +809,18 @@ function Checkout({ kos, kosId, d, tier, cart, setCart, lead, contact, setContac
         );
       })}</div>
       <div className="pos-sum">
-        <div className="row between"><span>Subtotal ({cart.length} item)</span><b>{rp(sub)}</b></div>
         {promo.items.map((x) => <div className="row between small" key={x.id} style={{ color: 'var(--good)', flexWrap: 'nowrap', gap: 8 }}><span style={{ minWidth: 0 }}>Promo · {x.name}</span><b style={{ whiteSpace: 'nowrap' }}>−{rp(x.amount)}</b></div>)}
         {promo.items.length > 0 && cart.some((c) => !c.auto) && <span className="small muted">Barang yang harganya diubah manual tidak ikut promo.</span>}
         <div className="row between" style={{ flexWrap: 'nowrap' }}>
           <span className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>{pro > 0 ? 'Diskon tambahan' : 'Diskon'}
             <button type="button" className="pos-pct" aria-label="Isi diskon" aria-pressed={discOpen} onClick={() => { setDiscOpen(!discOpen); setTimeout(() => discRef.current?.focus(), 30); }}>%</button></span>
-          {discOpen ? <input ref={discRef} inputMode="numeric" aria-label="Diskon (rupiah)" style={{ maxWidth: 140, textAlign: 'right' }} value={discount} onChange={(e) => setDiscount(e.target.value)} placeholder="0" /> : <span>{disc > 0 ? '−' + rp(disc) : rp(0)}</span>}
+          {discOpen ? <input ref={discRef} inputMode="numeric" aria-label="Diskon (rupiah)" style={{ width: 'min(140px, 45%)', minWidth: 0, fontSize: 16, textAlign: 'right' }} value={discount} onChange={(e) => setDiscount(e.target.value)} placeholder="0" /> : <span>{disc > 0 ? '−' + rp(disc) : rp(0)}</span>}
         </div>
         {overDisc && <span className="small" style={{ color: 'var(--warn)' }}>Diskon {angka(discPct)}% melewati batas {angka(pol.max_disc)}% dari pemilik. {offline ? 'Saat offline tetap bisa disimpan dengan alasan; pemilik akan memeriksanya.' : canAllow ? 'Anda bisa mengizinkannya dengan alasan saat menyimpan.' : 'Perlu izin pemilik/pengelola, atau kurangi diskon.'}</span>}
         {rate > 0 && <div className="row between"><span>PPN {rate}% (termasuk harga)</span><span>{rp(ppn)}</span></div>}
         {note.trim() && <span className="small muted">Catatan: {note}</span>}
       </div>
-      <div className="pos-total"><span>Total Bayar</span><b>{rp(total)}</b></div>
-      <div className="pos-btns">
-        <button type="button" className="pos-sec" onClick={onHold}><PosIcon n="pause" /><span><b>Tahan</b><small>simpan dulu</small></span></button>
-        <button type="button" className="pos-pay" data-guide-target="pos-pay" onClick={openPayment} disabled={busy}><PosIcon n="card" /><span><b>Bayar</b><small>{tierLabel}</small></span></button>
-      </div>
+      {!mobile && footer}
     </aside>
   );
 
@@ -809,7 +901,7 @@ function Checkout({ kos, kosId, d, tier, cart, setCart, lead, contact, setContac
     </Sheet>
   );
   return <>
-    {!mobile ? cartPanel : cartOpen && <Sheet title="Detail Keranjang" icon="cart" onClose={() => setCartOpen(false)}>{cartPanel}</Sheet>}
+    {!mobile ? cartPanel : cartOpen && <Sheet title="Detail Keranjang" subtitle="Kelola produk, jumlah, satuan, dan harga sebelum checkout." icon="cart" wide footer={footer} onClose={() => setCartOpen(false)}>{cartPanel}</Sheet>}
     {mobile && !keyboard && <div className={`cartbar ${styles.cartBar}`} aria-label="Ringkasan keranjang">
       <button type="button" className={styles.expand} data-guide-target="pos-cart" aria-expanded={cartOpen} onClick={() => setCartOpen(true)}>
         <NavIcon name="cart" size={20} /><span><small>Keranjang ({angka(cart.reduce((sum,line) => sum + Number(line.qty),0))})</small><b>{promoBusy ? "Menghitung promo…" : rp(total)}</b></span>
