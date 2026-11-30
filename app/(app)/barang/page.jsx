@@ -695,7 +695,7 @@ function ProductForm({ kosId, p, units, kitCost, canSetMargin, defaultMargin, ca
           <Field label="Harga Beli"><input inputMode="numeric" value={cost} onChange={(event) => setCost(event.target.value)} placeholder="Rp 0" /></Field>
           {!bahan && <Field label="Harga Jual"><input inputMode="numeric" value={rows[0].price_retail} onChange={(event) => set(0, { price_retail: event.target.value })} placeholder="Rp 0" /></Field>}
           {!catalogOnly && <Field label="Stok Awal"><input inputMode="decimal" value={stock} onChange={(event) => setStock(event.target.value)} placeholder="0" /></Field>}
-          <Field label="Stok Minimum"><input inputMode="decimal" value={min} onChange={(event) => setMin(event.target.value)} placeholder="0" /></Field>
+          <Field label="Stok Minimum (opsional)" hint="Kosong = belum diatur. Saran Belanja tetap menghitung dari penjualan."><input inputMode="decimal" value={min} onChange={(event) => setMin(event.target.value)} placeholder="Belum diatur" /></Field>
         </div>
         {b && <small>Harga dan stok dicatat per {b}.</small>}
         <div className={formStyles.tracking}><NavIcon name="/barang" size={28} />
@@ -787,7 +787,7 @@ function ProductForm({ kosId, p, units, kitCost, canSetMargin, defaultMargin, ca
 
       <EditSection title="Stok & Supplier" icon="/mutasi">
         <div className={formStyles.fields}>
-          <Field label={`Stok minimum (${b || 'satuan'})`}><input inputMode="decimal" value={min} onChange={(e) => setMin(e.target.value)} placeholder="Opsional" /></Field>
+          <Field label={`Stok minimum (${b || 'satuan'})`} hint="Opsional. Kosong = belum diatur; Saran Belanja tetap menghitung dari penjualan."><input inputMode="decimal" value={min} onChange={(e) => setMin(e.target.value)} placeholder="Belum diatur" /></Field>
           <Field label={`Stok maksimum (${b || 'satuan'})`}><input inputMode="decimal" value={max} onChange={(e) => setMax(e.target.value)} placeholder="Opsional" /></Field>
         </div>
         {batch ? expiryFields : leadField}
