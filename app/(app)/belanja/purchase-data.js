@@ -21,10 +21,11 @@ export async function loadPurchaseCatalog(kosId, { picker = false } = {}) {
   return { purchases: b.data, products: p.data.filter((x) => !x.is_kit), units: u.data, suppliers: c.data, lines: pl.data, supItems: si.data || [], categories: cats.data || [], barcodes: barcodes.data || [] };
 }
 
-export function purchasePath({ month, draft, order } = {}) {
+export function purchasePath({ month, draft, saved, order } = {}) {
   const params = new URLSearchParams();
   if (month) params.set('bulan', month);
   if (draft) params.set('draf', draft);
+  if (saved) params.set('idDraf', saved);
   if (order) params.set('pesan', '1');
   const query = params.toString();
   return '/belanja/baru' + (query ? '?' + query : '');
@@ -41,4 +42,14 @@ export function readPurchasePrefill(kosId, draft) {
 }
 export function clearPurchasePrefill(kosId, draft) {
   try { if (draft) sessionStorage.removeItem(keyFor(kosId, draft)); } catch { /* session storage is optional */ }
+}
+
+export function draftNumber(number) {
+  return number ? 'PB-DRF-' + String(number).padStart(4, '0') : '';
+}
+
+export async function savePurchaseDraft(kosId, id, revision, snapshot) {
+  const { data, error } = await supabase.rpc('purchase_draft_save', { p_kos:kosId, p_id:id, p_revision:revision, p_snapshot:snapshot });
+  if (error) throw error;
+  return data;
 }

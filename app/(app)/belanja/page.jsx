@@ -17,13 +17,15 @@ import { Sheet, Field, Loading, Empty, run, toast } from '@/components/ui';
 import { rp, angka, tgl, today, errMsg, bulan, monthEnd } from '@/lib/format';
 import { qtyNum, uid } from '@/lib/retail';
 import { Permintaan, Faktur, FakturSheet, KinerjaSupplier } from '@/components/Pengadaan';
+import PurchaseExport from './PurchaseExport';
+import PurchaseDrafts from './PurchaseDrafts';
 import PurchasePriceHistory from './PurchasePriceHistory';
 import { ReceiptHistory, ReceiptMatching } from './ReceiptMatching';
 
 import { BUY, loadPurchaseCatalog, purchasePath, storePurchasePrefill } from './purchase-data';
 const REFUND = { potong_utang: 'Potong utang ke supplier', tunai: 'Uang kembali tunai', transfer: 'Uang kembali transfer' };
 const TABS = [['belanja', 'Belanja'], ['permintaan', 'Permintaan'], ['faktur', 'Faktur supplier'], ['supplier', 'Kinerja supplier'], ['harga', 'Riwayat Harga']];
-const ST = { dipesan: ['Dipesan', 'gold'], sebagian: ['Diterima sebagian', 'info'], batal: ['Batal', 'void'] };
+const ST = { selesai:['Selesai','good'], dipesan: ['Dipesan', 'gold'], sebagian: ['Diterima sebagian', 'info'], batal: ['Batal', 'void'] };
 
 async function readAll(makeQuery, signal) {
   const rows = [];
@@ -50,7 +52,8 @@ function BelanjaWorkspace({ kosId, kos, ver }) {
   const [month, setMonth] = useState(() => { try { const b = new URLSearchParams(window.location.search).get('bulan'); return /^\d{4}-\d{2}$/.test(b || '') && b <= today().slice(0, 7) ? b : today().slice(0, 7); } catch { return today().slice(0, 7); } });
   const [dashboard, setDashboard] = useState(null);
   const [summaryError, setSummaryError] = useState(null);
-  const [status, setStatus] = useState('all');
+  const [status, setStatus] = useState(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('status')==='draf' ? 'draf':'all');
+  const [search,setSearch]=useState('');
   const [supplierFilter, setSupplierFilter] = useState('');
   const [history, setHistory] = useState(false);
   const [menu, setMenu] = useState(null);
@@ -124,7 +127,8 @@ function BelanjaWorkspace({ kosId, kos, ver }) {
   for (const item of returns) returnsByPurchase.set(item.purchase_id, (returnsByPurchase.get(item.purchase_id) || 0) + Number(item.total));
   const retOf = (id) => returnsByPurchase.get(id) || 0;
   const selectedPurchases = purchases.filter((item) => (
-    (status === 'all' || item.status === status) && (!supplierFilter || item.contact_id === supplierFilter)
+    (status === 'all' || item.status === status) && (!supplierFilter || item.contact_id === supplierFilter) &&
+    [item.number,sup.get(item.contact_id)].join(' ').toLowerCase().includes(search.trim().toLowerCase())
   ));
   const canReport = pathAllowed(kos, '/laporan-toko');
   const canContact = pathAllowed(kos, '/kontak');
@@ -185,7 +189,14 @@ function BelanjaWorkspace({ kosId, kos, ver }) {
             <PurchaseMetric icon="/grosir" label="Pesanan Belum Datang" value={angka(waiting.length)} note={waiting.length ? `Sisa ${rp(waiting.reduce((total, item) => total + Number(item.order_total ?? item.total) - Number(item.total), 0))}` : 'Tidak ada'} />
             <PurchaseMetric icon="/barang" label="Jumlah Supplier" value={dashboard.supplierCount == null ? '—' : angka(dashboard.supplierCount)} note={dashboard.supplierCount == null ? 'Data belum tersedia' : 'Supplier aktif tercatat'} />
           </div>
-          <div className={styles.content} data-history={history}>
+          <div className={styles.statusToolbar} role="group" aria-label="Status pembelian">
+            <input type="search" placeholder="Cari pembelian…" aria-label="Cari pembelian" value={search} onChange={e=>setSearch(e.target.value)} />
+            {[['all','Semua'],['draf','Draf'],['dipesan','Dipesan'],['sebagian','Diterima Sebagian'],['selesai','Selesai']].map(([key,label])=>
+              (key!=='draf'||canReceive)&&<button type="button" key={key} aria-pressed={status===key} className={status===key?'primary':undefined} onClick={()=>setStatus(key)}>{label}</button>)}
+          </div>
+          {canReceive && ['all','draf'].includes(status) && <PurchaseDrafts kos={kos} kosId={kosId} month={month} suppliers={d.suppliers}
+            supplierFilter={supplierFilter} search={search} version={ver}/>}
+          {status!=='draf' && <div className={styles.content} data-history={history}>
             <section className={styles.panel}>
               <div className={styles.panelHead}><h2>{history ? 'Riwayat Belanja' : 'Transaksi Terbaru'}</h2>
                 {selectedPurchases.length > 0 && <button onClick={() => setHistory(!history)}>{history ? 'Ringkas' : 'Lihat Semua'}<NavIcon name={history ? 'prev' : 'next'} size={15} /></button>}
@@ -224,12 +235,12 @@ function BelanjaWorkspace({ kosId, kos, ver }) {
                 {canContact && <Link href="/kontak?tab=supplier"><NavIcon name="/penghuni" />Supplier</Link>}
               </div>
             </section>
-          </div>
+          </div>}
         </>}
       </>}
       {menu === 'filter' && <Sheet title="Filter Belanja" onClose={() => setMenu(null)}>
         <Field label="Status"><select value={status} onChange={(event) => setStatus(event.target.value)}>
-          <option value="all">Semua status</option><option value="selesai">Diterima</option>
+          <option value="all">Semua status</option>{canReceive && <option value="draf">Draf</option>}
           {Object.entries(ST).map(([key, [label]]) => <option key={key} value={key}>{label}</option>)}
         </select></Field>
         <Field label="Supplier"><select value={supplierFilter} onChange={(event) => setSupplierFilter(event.target.value)}>
@@ -267,7 +278,7 @@ function BelanjaWorkspace({ kosId, kos, ver }) {
       {menu === 'scan' && <SupplierReceiptScan onClose={() => setMenu(null)} onInvoices={() => { setMenu(null); setTab('faktur'); }} />}
       {saran && <SaranBelanja kosId={kosId} d={d} onClose={() => setSaran(false)} onPick={fromSuggestion} />}
 
-      {open && <Detail key={open.id} units={d.units} canReceive={canReceive} matchOnOpen={matchOnOpen === open.id} b={open} supplier={sup.get(open.contact_id)} loc={multiLoc(kos) ? locName(open.branch_id) : null}
+      {open && <Detail key={open.id} units={d.units} canReceive={canReceive} matchOnOpen={matchOnOpen === open.id} b={open} supplier={sup.get(open.contact_id)} supplierPhone={d.suppliers.find(s=>s.id===open.contact_id)?.phone} loc={multiLoc(kos) ? locName(open.branch_id) : null}
         canOpenOrder={canArea(kos, 'sell') || canArea(kos, 'finance')} onClose={() => { setMatchOnOpen(null); setOpen(null); }} onChanged={() => { setMatchOnOpen(null); setOpen(null); setRevision((value) => value + 1); }} onFaktur={() => { setFk(open.id); setMatchOnOpen(null); setOpen(null); }} />}
       {fk && <FakturSheet purchaseId={fk} onClose={() => { setFk(null); setRevision((value) => value + 1); }} />}
     </div>
@@ -315,7 +326,9 @@ function SupplierReceiptScan({ onClose, onInvoices }) {
   </Sheet>;
 }
 
-function Detail({ b, supplier, loc, units, canReceive, matchOnOpen, canOpenOrder, onClose, onChanged, onFaktur }) {
+function Detail({ b, supplier, supplierPhone, loc, units, canReceive, matchOnOpen, canOpenOrder, onClose, onChanged, onFaktur }) {
+  const {kos}=useKos();
+  const [exporting,setExporting]=useState(false);
   const [editingExpected, setEditingExpected] = useState(false);
   const [expected, setExpected] = useState(b.expected_date || '');
   const [lines, setLines] = useState(null);
@@ -378,8 +391,16 @@ function Detail({ b, supplier, loc, units, canReceive, matchOnOpen, canOpenOrder
     setBusy(false);
     if (ok) onChanged();
   };
+  const exportLines = (lines || []).map(l=>({name:l.name,unit:l.unit,
+    qty:b.status==='selesai' ? l.qty_received : l.qty,
+    price:b.status==='selesai' ? Number(l.line_total) : Math.round(Number(l.qty)*Number(l.price)*100)/100}));
   return (
     <Sheet title={b.number} onClose={() => { if (!busy) onClose(); }}>
+      {lines?.length>0 && b.status!=='batal' && <button type="button" className="sm" onClick={()=>setExporting(true)}>Ekspor Catatan Belanja</button>}
+      {exporting && <PurchaseExport kos={kos} supplier={{name:supplier,phone:supplierPhone}} onClose={()=>setExporting(false)} draft={{
+        reference:b.number,status:ST[b.status]?.[0] || 'Selesai',
+        snapshot:{resume:{date:b.purchase_date,note:b.note},exportLines,estimate:exportLines.reduce((sum,l)=>sum+l.price,0)}
+      }}/>}
       <span className="small muted">{tgl(b.purchase_date)} · {supplier || 'Tanpa supplier'} · {BUY[b.pay_method]}{b.due_date ? ` · jatuh tempo ${tgl(b.due_date)}` : ''}{b.expected_date && open ? ` · perkiraan datang ${tgl(b.expected_date)}` : ''}</span>
       {ST[b.status] && <span className={'chip ' + ST[b.status][1]} style={{ alignSelf: 'flex-start' }}>{ST[b.status][0]}</span>}
       {b.note && <span className="small">Catatan: {b.note}</span>}

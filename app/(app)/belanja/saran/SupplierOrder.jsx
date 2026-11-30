@@ -1,6 +1,8 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { purchasePath, savePurchaseDraft } from '../purchase-data';
 import { useRef, useState } from 'react';
 import { Field, Sheet, toast } from '@/components/ui';
 import { angka, errMsg, rp } from '@/lib/format';
@@ -10,6 +12,7 @@ import { supabase } from '@/lib/supabase';
 import styles from './workbench.module.css';
 
 export default function SupplierOrder({ kosId, data, selected, onClose, onSaved }) {
+  const router = useRouter();
   const groups = new Map();
   for (const line of selected) {
     const key = line.item.supplier_id || '';
@@ -69,6 +72,26 @@ export default function SupplierOrder({ kosId, data, selected, onClose, onSaved 
     }
   }
 
+  async function saveDraft() {
+    if (working.current || !lines.length) return;
+    if (lines.length > 100) { toast('Maksimal 100 produk per draf.'); return; }
+    working.current=true;setBusy(true);
+    try {
+      const id=uid();
+      await savePurchaseDraft(kosId,id,0,{
+        resume:{ title:'Saran Belanja', date:data.today, supplier, newSup:'', mode:'pesan', method, expected, due, note:'', stage:1,
+          lines:lines.filter(l=>l.unit?.name).map(l=>({key:uid(),product_id:l.item.id,name:l.item.name,qty:String(l.qty),unit:l.unit.name,
+            price:readPrice(displayedPrice(l)) == null?'':String(Math.round(readPrice(displayedPrice(l))))})) },
+        exportLines:lines.filter(l=>l.unit?.name).map(l=>({name:l.item.name,qty:l.qty,unit:l.unit.name,
+          price:l.qty*Math.round(readPrice(displayedPrice(l)) || 0)})),
+        estimate:lines.reduce((sum,l)=>sum+(l.unit?.name?l.qty*Math.round(readPrice(displayedPrice(l)) || 0):0),0),
+      });
+      onClose();
+      router.push(purchasePath({saved:id}));
+    } catch(error){toast(errMsg(error));}
+    finally{working.current=false;setBusy(false);}
+  }
+
   return <Sheet title="Buat pesanan pemasok" subtitle={data.location || 'Lokasi kerja'} icon="/grosir" onClose={() => { if (!working.current) onClose(); }}>
     <form className={`stack ${styles.orderForm}`} onSubmit={confirm}>
       <p className="small muted">Periksa harga dan cara bayar. Pesanan tersimpan di Pembelian dengan status Dipesan dan menunggu penerimaan barang.</p>
@@ -92,6 +115,7 @@ export default function SupplierOrder({ kosId, data, selected, onClose, onSaved 
           onChange={(event) => setPrices((previous) => ({ ...previous, [line.item.id]: event.target.value }))} /></Field>
       </div>)}</div>
       <div className="row between"><b>Total pesanan</b><b>{rp(total)}</b></div>
+      <button type="button" disabled={busy || !lines.some(l=>l.unit?.name)} onClick={saveDraft}>Simpan ke Draf Pembelian</button>
       <button type="submit" className="primary" disabled={busy || !lines.length || !data.suppliers.length}>{busy ? 'Menyimpan…' : 'Konfirmasi dan buat pesanan'}</button>
     </form>
   </Sheet>;

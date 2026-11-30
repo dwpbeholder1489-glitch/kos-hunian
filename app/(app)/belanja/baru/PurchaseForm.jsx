@@ -8,8 +8,10 @@ import { supabase } from '@/lib/supabase';
 import { rp, angka, parseRp, tgl, today, errMsg } from '@/lib/format';
 import { qtyNum, unitsOf, uid } from '@/lib/retail';
 import { toBase } from '@/lib/units';
+import PurchaseExport from '../PurchaseExport';
 import ProductPicker from './ProductPicker';
-import { BUY } from '../purchase-data';
+import { usePurchaseDraft } from './usePurchaseDraft';
+import { draftNumber, BUY } from '../purchase-data';
 import formStyles from '../../barang/product-form.module.css';
 import styles from './purchase-form.module.css';
 
@@ -22,24 +24,25 @@ const MODES = [
 const netPrice = (l) => parseRp(l.price) - parseRp(l.discount);
 const subtotal = (l) => Math.round((qtyNum(l.qty) || 0) * Math.max(0, netPrice(l)) * 100) / 100;
 
-export default function PurchaseForm({ kosId, kos, version, d, init, order, initialSearch, onClose, onSaved, onNewProduct }) {
+export default function PurchaseForm({ kosId, kos, version, d, init, order, initialSearch, onClose, onSaved, onNewProduct, onDraftSaved }) {
   const draft = init?.resume;
-  const [stage, setStage] = useState(draft ? 1 : 0);
-  const [picker, setPicker] = useState(Boolean(draft));
+  const [stage, setStage] = useState(initialSearch ? 1 : draft?.stage ?? (init?.saved ? 0 : draft ? 1 : 0));
+  const [picker, setPicker] = useState(Boolean(draft?.selection || initialSearch));
   const heading = useRef(null);
   const saving = useRef(false);
-  const newSupplierId = useRef(draft?.newSupplierId || null);
+  const [title, setTitle] = useState(draft?.title || '');
   const [date, setDate] = useState(draft?.date || today());
   const [supplier, setSupplier] = useState(draft?.supplier ?? init?.supplier ?? '');
   const [newSup, setNewSup] = useState(draft?.newSup || '');
-  const [lines, setLines] = useState(() => (draft?.lines || init?.lines || []).map((l) => ({ expiry:'', lot:'', discount:'', ...l, key:l.key || uid(), price:String(l.price ?? '') })));
+  const [lines, setLines] = useState(() => (draft?.lines || init?.lines || []).map((l) => ({ expiry:'', lot:'', discount:'', ...l, key:l.key || uid(), price:typeof l.price === 'number' ? String(l.price).replace('.',',') : String(l.price ?? '') })));
   const [method, setMethod] = useState(draft?.method || 'tunai');
   const [due, setDue] = useState(draft?.due || '');
   const [note, setNote] = useState(draft?.note || '');
   const [mode, setMode] = useState(draft?.mode || (init || order ? 'pesan' : 'terima'));
   const [expected, setExpected] = useState(draft?.expected || '');
+  const [exportOpen, setExportOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [txId] = useState(() => draft?.txId || uid());
+  const [txId] = useState(() => init?.saved || draft?.txId || uid());
   const [pickerInitial,setPickerInitial] = useState(draft?.selection || {});
   const [pickerSearch,setPickerSearch] = useState(initialSearch || '');
 
@@ -82,6 +85,18 @@ export default function PurchaseForm({ kosId, kos, version, d, init, order, init
   };
   const set = (key, patch) => setLines(lines.map((l) => (l.key === key ? { ...l, ...patch } : l)));
   const total = lines.reduce((sum, l) => sum + subtotal(l), 0);
+  const snapshot = { request:init?.request, requestNo:init?.requestNo, resume:{ title,date,supplier,newSup,lines,method,due,note,mode,expected,stage },
+    exportLines:lines.map(l=>({ name:prodById.get(l.product_id)?.name || l.name || 'Barang tidak tersedia', unit:l.unit, qty:l.qty, price:subtotal(l) })),
+    estimate:total };
+  const autosave = usePurchaseDraft({ kosId, id:txId, init, snapshot, paused:busy });
+  async function keep(close) {
+    setBusy(true);
+    try {
+      if (autosave.changed || autosave.number || close === onDraftSaved) await autosave.flush();
+      close();
+    } catch (error) { toast(errMsg(error)); }
+    finally { setBusy(false); }
+  }
   const moneyValid = (value) => /\d/.test(String(value)) && !String(value).includes('-');
   const detailsError = () => !init?.request && (!date || date > today()) ? 'Pilih tanggal pembelian yang valid.'
     : init?.request && !supplier && !newSup.trim() ? 'Pilih supplier untuk permintaan ini.'
@@ -115,27 +130,12 @@ export default function PurchaseForm({ kosId, kos, version, d, init, order, init
     saving.current = true;
     setBusy(true);
     try {
-      let sid = supplier || null;
-      const supplierName = newSup.trim();
-      if (!sid && supplierName) {
-        if (newSupplierId.current?.name === supplierName) sid = newSupplierId.current.id;
-        else {
-          const { data, error } = await supabase.rpc('contact_save', { p_kos: kosId, p_id: null, p_kind: 'supplier', p_name: supplierName, p_phone: null });
-          if (error) throw error;
-          sid = data;
-          newSupplierId.current = { name: supplierName, id: data };
-        }
-      }
-      const args = {
-        p_id: txId, p_kos: kosId, p_date: date, p_contact: sid,
-        p_lines: lines.map((l) => ({ product_id: l.product_id, unit: l.unit, qty: qtyNum(l.qty), price: netPrice(l), expiry: l.expiry || null, lot: l.lot || null })),
-        p_method: method, p_due: method === 'utang' && due ? due : null, p_note: note,
-      };
-      const { data, error } = init?.request
-        ? await supabase.rpc('preq_to_order', { p_request: init.request, p_id: txId, p_contact: sid, p_lines: args.p_lines, p_method: method, p_due: args.p_due, p_expected: expected || null, p_note: note || null })
-        : mode === 'pesan'
-        ? await supabase.rpc('purchase_order_create', { ...args, p_expected: expected || null })
-        : await supabase.rpc('purchase_create', args);
+      const revision = await autosave.flush();
+      const {data,error} = await supabase.rpc('purchase_draft_finish',{ p_kos:kosId,p_id:txId,p_revision:revision,p:{
+        date, contact:supplier || null, newSupplier:newSup.trim(), method, due:method === 'utang' ? due || null : null,
+        expected:mode === 'pesan' ? expected || null : null, note, mode,
+        lines:lines.map(l=>({product_id:l.product_id,unit:l.unit,qty:qtyNum(l.qty),price:netPrice(l),expiry:l.expiry || null,lot:l.lot || null})),
+      } });
       if (error) throw error;
       onSaved(data, init?.request ? today() : date, mode === 'pesan');
     } catch (e) { toast(errMsg(e)); }
@@ -144,14 +144,17 @@ export default function PurchaseForm({ kosId, kos, version, d, init, order, init
 
   if (picker) return <ProductPicker kosId={kosId} retail={kos.business_type === 'retail'} version={version} supplier={supplier} d={d}
     initial={pickerInitial} initialSearch={pickerSearch} defaults={defaults} priceFor={priceFor} onBack={closePicker} onApply={applyPicker}
-    onNew={onNewProduct && ((selection) => onNewProduct({ request:init?.request, requestNo:init?.requestNo, resume:{
-      date,supplier,newSup,lines,method,due,note,mode,expected,selection,txId,newSupplierId:newSupplierId.current,
-    } }))} />;
+    onNew={onNewProduct && (async (selection) => {
+      try {
+        await autosave.flush();
+        onNewProduct({ saved:txId, resume:{ selection } });
+      } catch (error) { toast(errMsg(error)); }
+    })} />;
 
   return <section className={`${formStyles.productForm} ${styles.purchase}`} data-no-field-help>
     <header className={formStyles.heading}>
-      <button type="button" aria-label="Kembali ke Belanja" onClick={onClose} disabled={busy}><NavIcon name="prev" /></button>
-      <div><h1>Catat Belanja (Pembelian)</h1><p>Catat pembelian atau restok barang dari supplier.</p></div>
+      <button type="button" aria-label="Kembali ke Belanja" onClick={() => keep(onClose)} disabled={busy}><NavIcon name="prev" /></button>
+      <div><h1>Pembelian {autosave.number && <span className="chip gold">Draf</span>}</h1><p role="status">{[draftNumber(autosave.number), autosave.state].filter(Boolean).join(" · ") || "Catat pembelian atau restok dari supplier."}</p></div>
       <PageHelp page="belanja" />
     </header>
     <nav className={formStyles.steps} aria-label="Tahapan pembelian">
@@ -169,6 +172,7 @@ export default function PurchaseForm({ kosId, kos, version, d, init, order, init
             </button>)}</div>}
         <section className={formStyles.card}>
           <div className={formStyles.fields}>
+            <Field label="Nama draf"><input maxLength={80} value={title} onChange={e=>setTitle(e.target.value)} placeholder="Belanja mingguan" /></Field>
             {!init?.request && <Field label={mode === 'pesan' ? 'Tanggal pesan' : 'Tanggal pembelian'}>
               <input type="date" required max={today()} value={date} onChange={(e) => setDate(e.target.value)} />
             </Field>}
@@ -179,6 +183,8 @@ export default function PurchaseForm({ kosId, kos, version, d, init, order, init
               <input value={newSup} onChange={(e) => setNewSup(e.target.value)} placeholder="mis. CV Sumber Rejeki" />
             </Field></div>}
             {mode === 'pesan' && <Field label="Perkiraan datang (opsional)"><input type="date" min={date} value={expected} onChange={(e) => setExpected(e.target.value)} /></Field>}
+            <div className={formStyles.full}><Field label="Catatan (opsional)"><textarea maxLength={500} value={note}
+              onChange={e=>setNote(e.target.value)} placeholder="Belanja untuk stok minggu depan" /></Field></div>
           </div>
         </section>
       </>}
@@ -198,7 +204,11 @@ export default function PurchaseForm({ kosId, kos, version, d, init, order, init
           <article className={formStyles.card} key={l.key}>
             <div className={styles.lineHead}><b className="small">{p.name}</b><button className="sm ghost" onClick={() => setLines(lines.filter((x) => x.key !== l.key))}>Hapus</button></div>
             <div className={formStyles.fields}>
-              <Field label="Jumlah"><input inputMode="decimal" value={l.qty} onChange={(e) => set(l.key, { qty: e.target.value })} /></Field>
+              <Field label="Jumlah"><div className={styles.quantity}>
+                <button type="button" aria-label={`Kurangi ${p.name}`} disabled={qn<=1} onClick={()=>set(l.key,{qty:String(Math.round((qn-1)*1000)/1000)})}>−</button>
+                <input aria-label={`Jumlah ${p.name}`} inputMode="decimal" value={l.qty} onChange={(e) => set(l.key, { qty: e.target.value })} />
+                <button type="button" aria-label={`Tambah ${p.name}`} onClick={()=>set(l.key,{qty:String(Math.round((qn+1)*1000)/1000)})}>+</button>
+              </div></Field>
               <Field label="Satuan"><select value={l.unit} onChange={(e) => { const nu = us.find((x) => x.name === e.target.value); const s = suggest(p, nu); set(l.key, { unit: e.target.value, price: s > 0 ? angka(s) : '', discount: '' }); }}>{!us.some((x) => x.name === l.unit) && <option value={l.unit}>Pilih satuan yang tersedia</option>}{us.map((x) => <option key={x.name} value={x.name}>{x.name}{Number(x.qty) !== 1 ? ` (${angka(x.qty)} ${p.base_unit})` : ''}</option>)}</select></Field>
               <Field label={`Harga beli per ${l.unit}`}><input inputMode="numeric" value={l.price} onChange={(e) => set(l.key, { price: e.target.value })} /></Field>
               <Field label={`Diskon per ${l.unit} (Rp)`}><input inputMode="numeric" value={l.discount} placeholder="0" onChange={(e) => set(l.key, { discount: e.target.value })} /></Field>
@@ -229,7 +239,6 @@ export default function PurchaseForm({ kosId, kos, version, d, init, order, init
             <button key={key} aria-pressed={method === key} onClick={() => setMethod(key)}><NavIcon name={METHODS[key]} /><b>{label}</b></button>)}</div>
           {mode === 'pesan' && <p>Kas, bank, atau utang dicatat sesuai nilai barang yang diterima.</p>}
           {method === 'utang' && <Field label="Jatuh tempo (opsional)"><input type="date" value={due} onChange={(e) => setDue(e.target.value)} /></Field>}
-          <Field label="Catatan (opsional)"><textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="mis. no. nota supplier atau keterangan pembelian" /></Field>
         </section>
         <section className={formStyles.card}>
           <div className={styles.lineHead}><b>Ringkasan {mode === 'pesan' ? 'pesanan' : 'pembelian'}</b><span>{lines.length} baris</span></div>
@@ -241,11 +250,14 @@ export default function PurchaseForm({ kosId, kos, version, d, init, order, init
     <footer className={styles.footer}>
       {stage > 0 && <div className={styles.total}><span>Total setelah diskon</span><b>{rp(total)}</b></div>}
       <div className={styles.footerActions}>
-        <button type="button" disabled={busy} onClick={() => stage === 0 ? onClose() : openStage(stage - 1)}>{stage === 0 ? 'Batal' : 'Kembali'}</button>
+        <button type="button" disabled={busy} onClick={() => keep(onDraftSaved)}>Simpan Draf</button>
+        <button type="button" disabled={busy || !lines.length} onClick={() => setExportOpen(true)}>Ekspor</button>
+        <button type="button" disabled={busy} onClick={() => stage === 0 ? keep(onClose) : openStage(stage - 1)}>{stage === 0 ? 'Batal' : 'Kembali'}</button>
         <button type="button" className="primary" disabled={busy} onClick={() => stage < 2 ? openStage(stage + 1) : save()}>
           {busy ? 'Menyimpan…' : stage === 0 ? 'Lanjut ke Barang' : stage === 1 ? 'Lanjut ke Pembayaran' : mode === 'pesan' ? 'Simpan pesanan' : 'Simpan belanja'}
         </button>
       </div>
     </footer>
+    {exportOpen && <PurchaseExport kos={kos} draft={{ number:autosave.number, snapshot }} supplier={d.suppliers.find(s=>s.id===supplier)} onClose={()=>setExportOpen(false)} />}
   </section>;
 }

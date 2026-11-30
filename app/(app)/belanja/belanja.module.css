@@ -116,3 +116,8 @@
 .productDetailLink { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 10px; min-height: 44px; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
 .productDetailLink span { text-align: right; font-weight: 650; }
 .productDetailLink:hover b { text-decoration: underline; }
+
+.statusToolbar { display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0; }
+.statusToolbar input { flex:1 1 180px;min-width:0;font-size:16px; }
+.statusToolbar button { min-height:38px;padding:5px 9px;font-size:13px; }
+@media(max-width:580px) { .statusToolbar input { flex-basis:100%; } }

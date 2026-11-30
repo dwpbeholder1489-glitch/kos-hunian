@@ -176,7 +176,7 @@ function Workbench({ kosId, version, onOrdered }) {
         <div><b>{angka(selected.length)} produk · {rp(totals.total)}{totals.missing ? '*' : ''}</b>
           <small>{totals.sisaAnggaran == null ? 'Anggaran belum ditetapkan' : `Sisa anggaran ${rp(totals.sisaAnggaran)}`}{totals.sisaKas != null ? ` · sisa kas ${rp(totals.sisaKas)}` : ''}</small></div>
         <button disabled={saving} onClick={save}>{saving ? 'Menyimpan…' : 'Simpan daftar'}</button>
-        <button className="primary" disabled={!selected.length} onClick={() => setOrdering(true)}>Buat pesanan</button>
+        <button className="primary" disabled={!selected.length} onClick={() => setOrdering(true)}>Draf / Buat Pesanan</button>
       </section>
     </>}
     {detail && <SuggestionDetail kosId={kosId} data={data} p={detail} ctx={ctx} cartLine={cart?.[detail.id]} onClose={() => setDetailId(null)}

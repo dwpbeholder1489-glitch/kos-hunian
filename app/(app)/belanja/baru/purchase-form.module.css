@@ -27,3 +27,8 @@
 .pick { display:flex;gap:8px;align-items:center;text-align:start;padding:12px }
 .pick svg { flex:none;color:var(--form-green) }
 .pick svg:last-child { margin-inline-start:auto }
+
+.quantity { display:grid;grid-template-columns:32px minmax(0,1fr) 32px;gap:3px; }
+.quantity button { padding:0; }
+.quantity input { text-align:center; }
+.purchase input,.purchase textarea,.purchase select { font-size:16px; }
