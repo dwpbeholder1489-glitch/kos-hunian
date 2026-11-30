@@ -11,7 +11,8 @@ import { supabase } from '@/lib/supabase';
 import { useKos } from '@/components/KosProvider';
 import { PageTourPrompt } from '@/components/InteractiveGuide';
 import PageHelp from '@/components/PageHelp';
-import { PageHeader } from '@/components/Page';
+import NavIcon from '@/components/NavIcon';
+import styles from './kasir.module.css';
 import LokasiBar from '@/components/LokasiBar';
 import ListThumb, { useThumbs } from '@/components/media/ListThumb';
 import { Sheet, Field, Loading, Empty, run, toast } from '@/components/ui';
@@ -51,12 +52,7 @@ export default function Kasir() {
   const uid = session?.user?.id;
   if (!uid || !kosId) return null;
   const accountKey = uid + ':' + kosId;
-  return <div className="stack">
-    <div className="row">
-      <Link className="nt-btn primary" href="/kasir/demo" data-guide-target="pos-demo">Coba Kasir DEMO</Link>
-    </div>
-    <KasirWorkspace key={accountKey} accountKey={accountKey} uid={uid} />
-  </div>;
+  return <KasirWorkspace key={accountKey} accountKey={accountKey} uid={uid} />;
 }
 
 function KasirWorkspace({ accountKey, uid: accountId }) {
@@ -76,22 +72,44 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
   const [lead, setLead] = useState(null); // permintaan halaman bisnis yang sedang diproses {id, number, name, phone}
   const [done, setDone] = useState(null);
   const [shift, setShift] = useState(undefined);
+  const [sort, setSort] = useState('favorite');
+  const [layout, setLayout] = useState('grid');
+  const [limit, setLimit] = useState(48);
+  const [selectedUnits, setSelectedUnits] = useState({});
+  const [keyboard, setKeyboard] = useState(false);
+  const [favoriteBusy, setFavoriteBusy] = useState(null);
+  const settingsRef = useRef(null);
   const [catF, setCatF] = useState('');   // saring per kategori
   // Pelanggan, diskon & catatan diatur dari bilah aksi (F2/F3/F4) dan ikut tersimpan bersama keranjang
   const [contact, setContact] = useState('');
   const [discount, setDiscount] = useState('');
   const [note, setNote] = useState('');
   const [held, setHeld] = useState([]);      // transaksi ditahan (di perangkat ini)
-  const [sheet, setSheet] = useState(null);  // 'cust' | 'note' | 'held' | {units: product}
+  const [sheet, setSheet] = useState(null);
   const [cmd, setCmd] = useState({ k: '', n: 0 });  // perintah ke panel bayar: 'pay' | 'disc'
   const [lastSale, setLastSale] = useState(null);
   // nama kasir dari sesi (tetap ada saat offline)
   const who = (() => { const u = session?.user; return u?.user_metadata?.name || u?.user_metadata?.full_name || (u?.email || '').split('@')[0] || ''; })();
-  // ≥1180px: katalog + keranjang berdampingan (gambar acuan Kasir). Lebih sempit (HP, tablet, laptop kecil dengan sidebar): katalog geser, keranjang di bawahnya + bilah Bayar.
-  const desk = useMedia('(min-width: 1180px)');
+  const desk = useMedia('(min-width: 1024px)');
   const [seq, setSeq] = useState(0); // naik setiap transaksi tersimpan → panel bayar dibuat ulang (nomor transaksi baru)
   const thumbs = useThumbs(kosId, 'product', ver);
-  const cartRef = useRef(null);
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const sync = () => setKeyboard(viewport.scale === 1 && window.innerHeight - viewport.height > 120);
+    viewport.addEventListener('resize', sync);
+    sync();
+    return () => viewport.removeEventListener('resize', sync);
+  }, []);
+  useEffect(() => setLimit(48), [q, catF, sort]);
+  useEffect(() => {
+    const closeOutside = (event) => {
+      const menu = settingsRef.current;
+      if (menu?.open && !menu.contains(event.target)) menu.open = false;
+    };
+    document.addEventListener('pointerdown', closeOutside);
+    return () => document.removeEventListener('pointerdown', closeOutside);
+  }, []);
   useEffect(() => { supabase.rpc('shift_current', { p_kos: kosId }).then(({ data, error }) => setShift(error ? undefined : data)); }, [kosId, ver, done]);
 
   const load = async () => {
@@ -148,10 +166,14 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
     const codes = (p) => [p.sku, ...d.units.filter((u) => u.product_id === p.id).flatMap((u) => [u.barcode, ...(u.codes || [])])].filter(Boolean).map((x) => x.toLowerCase());
     const list = d.products.filter((p) => (!catF || (catF === '-' ? !p.category_id : p.category_id === catF))
       && (w.every((x) => (p.name + ' ' + (p.brand || '')).toLowerCase().includes(x)) || (w.length === 1 && codes(p).some((c) => c === w[0] || c.startsWith(w[0])))));
-    // tanpa pencarian: barang favorit (☆) tampil paling depan
-    if (!w.length) list.sort((a, b) => (b.favorite ? 1 : 0) - (a.favorite ? 1 : 0));
-    return list.slice(0, catF || w.length ? 120 : 60);
-  }, [d, q, catF]);
+    list.sort((a, b) => {
+      const name = a.name.localeCompare(b.name, 'id');
+      if (sort === 'new') return (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0) || name;
+      if (sort === 'stock') return Number(b.stock) - Number(a.stock) || name;
+      return (sort === 'favorite' ? Number(Boolean(b.favorite)) - Number(Boolean(a.favorite)) : 0) || name;
+    });
+    return list;
+  }, [d, q, catF, sort]);
 
   const clearAll = () => { setCart([]); setLead(null); setContact(''); setDiscount(''); setNote(''); };
   // Tahan: keranjang disimpan di daftar tunggu perangkat ini, kasir bisa melayani pembeli berikutnya
@@ -182,13 +204,32 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
 
   const add = (p, u) => {
     const key = p.id + '|' + u.name;
-    const ex = cart.find((c) => c.key === key);
-    if (ex) setCart(reprice(cart.map((c) => (c.key === key ? { ...c, qty: Math.round((c.qty + 1) * 1000) / 1000 } : c)), d, tier, contact || null));
-    else setCart(reprice([...cart, { key, product_id: p.id, name: p.name, unit: u.name, unit_qty: Number(u.qty), qty: 1, price: unitPrice(u, tier), auto: true, ...(p.track_serial ? { serials: '' } : {}) }], d, tier, contact || null));
-    const used = cart.filter((c) => c.product_id === p.id).reduce((t, c) => t + c.qty * Number(c.unit_qty || 1), 0) + Number(u.qty || 1);
-    const bisa = Number(p.stock || 0) - Number(p.reserved || 0) - Number(p.held || 0);
-    if (d.policy !== 'izinkan' && used > bisa) toast(d.policy === 'tolak' ? `Stok ${p.name} yang bisa dijual tinggal ${angka(Math.max(0, bisa))} ${p.base_unit} — tidak bisa dibayar melebihi itu.` : `Perhatian: ${p.name} yang bisa dijual tinggal ${angka(Math.max(0, bisa))} ${p.base_unit}${Number(p.reserved) > 0 ? ' (sebagian sudah dipesan pelanggan grosir)' : ''}.`);
+    setSelectedUnits((current) => ({...current,[p.id]:u.name}));
+    setCart((current) => {
+      const existing = current.find((line) => line.key === key);
+      const next = existing
+        ? current.map((line) => line.key === key ? {...line,qty: Math.round((line.qty+1)*1000)/1000} : line)
+        : [...current,{key,product_id:p.id,name:p.name,unit:u.name,unit_qty:Number(u.qty),qty:1,price:basePrice(d,u,tier,contact),auto:true,...(p.track_serial ? { serials:'' } : {})}];
+      return reprice(next,d,tier,contact || null);
+    });
+    const used = cart.filter((line) => line.product_id === p.id).reduce((sum,line) => sum+line.qty*Number(line.unit_qty || 1),0)+Number(u.qty || 1);
+    const available = Number(p.stock || 0)-Number(p.reserved || 0)-Number(p.held || 0);
+    if (d.policy !== 'izinkan' && used > available) toast(d.policy === 'tolak'
+      ? `Stok ${p.name} yang bisa dijual tinggal ${angka(Math.max(0,available))} ${p.base_unit} — tidak bisa dibayar melebihi itu.`
+      : `Perhatian: ${p.name} yang bisa dijual tinggal ${angka(Math.max(0,available))} ${p.base_unit}.`);
     else toast(`+1 ${u.name} ${p.name}`);
+  };
+  const removeOne = (key) => setCart((current) => reprice(current.flatMap((line) => {
+    if (line.key !== key) return [line];
+    return line.qty > 1 ? [{...line,qty:Math.round((line.qty-1)*1000)/1000}] : [];
+  }),d,tier,contact || null));
+  const canFavorite = canArea(kos,'stock') && !d.offline;
+  const toggleFavorite = async (product) => {
+    if (!canFavorite || favoriteBusy) return;
+    setFavoriteBusy(product.id);
+    const ok = await run(() => supabase.rpc('product_set_favorite',{p_product:product.id,p_on:!product.favorite}),null,errMsg);
+    if (ok) await load();
+    setFavoriteBusy(null);
   };
   // Scanner barcode (Bluetooth/USB mengetik kode lalu Enter) atau kamera: barcode cocok → langsung masuk keranjang
   const byCode = (code) => {
@@ -198,43 +239,56 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
     const p = u ? d.products.find((x) => x.id === u.product_id) : d.products.find((x) => (x.sku || '').toLowerCase() === c);
     if (!p) { toast(`Kode ${code} belum terdaftar. Tambahkan di Barang & stok.`); return false; }
     const unit = u || unitsOf(p, d.units)[0];
-    if (!(unitPrice(unit, tier) > 0)) { toast(`Harga ${unit.name} ${p.name} belum diisi.`); return null; }
+    if (!unit || !(basePrice(d,unit,tier,contact) > 0)) { toast(`Harga ${unit?.name || 'satuan'} ${p.name} belum diisi.`); return null; }
     add(p, unit); setQ(''); return true;
   };
   const switchTier = (t) => { setTier(t); setCart(reprice(cart, d, t, contact || null)); };
-  const total = cart.reduce((s, c) => s + c.qty * c.price, 0);
-  const count = cart.length;
-  const cust = contact ? d.contacts.find((x) => x.id === contact) : null;
-
-  if (d.products.length === 0) {
-    return <Empty title="Belum ada barang" text="Masukkan barang dan harganya dulu, lalu kembali ke Kasir."><Link href="/barang"><button className="primary">Buka Barang & stok</button></Link></Empty>;
-  }
-
+  const cust = contact ? d.contacts.find((item) => item.id === contact) : null;
   const actions = [
-    { k: 'cust', icon: 'user', label: cust ? cust.name : 'Pelanggan', key: 'F2', on: () => setSheet('cust'), active: !!cust },
-    { k: 'disc', icon: 'disc', label: parseRp(discount) > 0 ? `Diskon ${rp(parseRp(discount))}` : 'Diskon', key: 'F3', on: () => (cart.length ? setCmd({ k: 'disc', n: Date.now() }) : toast('Tambahkan barang dulu.')), active: parseRp(discount) > 0 },
-    { k: 'note', icon: 'note', label: note.trim() ? 'Catatan ✓' : 'Catatan', key: 'F4', on: () => setSheet('note'), active: !!note.trim() },
-    { k: 'hold', icon: 'pause', label: 'Tahan', key: 'F5', on: hold },
-    { k: 'hist', icon: 'clock', label: 'Riwayat', key: 'F6', href: '/penjualan' },
+    {icon:'cart',label:'Eceran',active:tier==='ecer',on:()=>switchTier('ecer')},
+    {icon:'/barang',label:'Grosir',active:tier==='grosir',on:()=>switchTier('grosir')},
+    {icon:'user',label:'Pelanggan',active:Boolean(cust),on:()=>setSheet('cust')},
+    {icon:'/promo',label:'Diskon',active:parseRp(discount)>0,on:()=>cart.length ? setCmd({k:'disc',n:Date.now()}) : toast('Tambahkan barang dulu.')},
+    {icon:'pause',label:'Tahan',active:held.length>0,on:()=>setSheet('held')},
   ];
-  const actBar = (
-    <div className="pos-act" role="toolbar" aria-label="Aksi kasir">{actions.map((a) => {
-      const inner = <><PosIcon n={a.icon} /><span><b>{a.label}</b>{desk && a.key && <small>{a.key}</small>}</span></>;
-      return a.href ? <Link key={a.k} href={a.href} className="pos-actb">{inner}</Link>
-        : <button key={a.k} type="button" className={'pos-actb' + (a.active ? ' on' : '')} onClick={a.on}>{inner}</button>;
-    })}</div>
-  );
-
+  const currentOnline = online && !d.offline;
+  const shiftEnabled = moduleOn(kos,'r_shift');
+  const shiftLabel = !shiftEnabled ? '' : shift === undefined ? 'Shift belum dapat diperiksa' : shift ? 'Shift aktif' : 'Shift belum dibuka';
   const catalog = (
-    <div className="stack pos-left" style={{ minWidth: 0 }}>
-      <PageHeader title="Kasir" help={<PageHelp page="kasir" />} desc={false} actions={<><PageTourPrompt />
-        <span className={'chip ' + (online ? 'good' : 'bad')} title={online ? 'Tersambung ke internet' : 'Tidak ada internet — penjualan disimpan di HP dan dikirim otomatis'}>● {online && !d.offline ? 'Online' : 'Offline'}</span>
-        {held.length > 0 && <button type="button" className="sm" onClick={() => setSheet('held')}>Ditahan ({held.length})</button>}
-        <PrinterManager kosId={kosId} />
-        {lastSale && <Link href={`/struk/${lastSale}`}><button type="button" className="sm ghost">Struk terakhir</button></Link>}
-        {who && <span className="chip info" style={{ maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis' }}>Kasir: {who}</span>}
-        <div className="seg">{[['ecer', 'Eceran'], ['grosir', 'Grosir']].map(([k, l]) => <button key={k} className={tier === k ? 'on' : ''} onClick={() => switchTier(k)} aria-pressed={tier === k}>{l}</button>)}</div>
-      </>} />
+    <div className={styles.catalog}>
+      <div className={styles.heading}>
+        <span className={styles.headingIcon}><NavIcon name="/kasir" size={26} /></span>
+        <div className={styles.headingText}><h1>Kasir</h1><small>Transaksi Penjualan</small></div>
+        <span className={'chip ' + (currentOnline ? 'good' : 'bad')}>● {currentOnline ? 'Online' : 'Offline'}</span>
+        <details ref={settingsRef} className={styles.cashierMenu} onKeyDown={(event) => {
+          if (event.key === 'Escape' && event.currentTarget.open) {
+            event.currentTarget.open=false;
+            event.currentTarget.querySelector('summary')?.focus();
+          }
+        }}>
+          <summary className={styles.cashier} aria-label={`Pengaturan Kasir · ${who || 'Kasir'}`}>
+            <PosIcon n="user" /><span><b>{who || 'Kasir'}</b><small>{shiftLabel || 'Pengaturan kasir'}</small></span><NavIcon name="down" size={15} />
+          </summary>
+          <div className={styles.settings} onClick={(event) => {
+            if (event.target.closest('button,a')) event.currentTarget.parentElement.open=false;
+          }}>
+            {shiftEnabled && <Link href="/shift">{shift ? `Shift aktif · saldo laci ${shift.summary?.expected == null ? '—' : rp(shift.summary.expected)}` : 'Buka atau periksa shift'} ›</Link>}
+            <PrinterManager kosId={kosId} />
+            <PageHelp page="kasir" /><PageTourPrompt />
+            <button type="button" onClick={() => setSheet('note')}>Catatan{note.trim() ? ' ✓' : ''}</button>
+            <Link href="/penjualan">Riwayat Transaksi ›</Link>
+            {lastSale && <Link href={`/struk/${lastSale}`}>Struk terakhir ›</Link>}
+            <Link href="/kasir/demo" data-guide-target="pos-demo">Coba Kasir DEMO ›</Link>
+          </div>
+        </details>
+      </div>
+      <div className={styles.actions} role="group" aria-label="Aksi cepat Kasir">
+        {actions.map((a,index) => <button key={a.label} type="button"
+          aria-pressed={index<2 ? a.active : undefined} data-active={a.active} onClick={a.on}>
+          {['user','pause'].includes(a.icon) ? <PosIcon n={a.icon} /> : <NavIcon name={a.icon} size={20} />}
+          <b>{a.label}</b>{a.label==='Tahan' && held.length>0 && <small>{angka(held.length)}</small>}
+        </button>)}
+      </div>
       {d.offline ? <div className="offnote off"><span><b>Offline</b> · daftar barang & harga dari salinan di HP{raw.cachedAt ? ` (${waktu(raw.cachedAt)})` : ''}. Penjualan disimpan di HP dan dikirim otomatis saat internet kembali.</span>
         <button className="sm" onClick={() => setAntre(true)}>{waiting ? `${waiting} menunggu` : 'Antrean HP'}</button></div>
         : ownQueue.length > 0 ? <div className="offnote"><span>{waiting ? <><b>{waiting} transaksi offline</b> masih di antrean HP ini.</> : needsAttention ? 'Ada transaksi offline yang perlu diperiksa.' : 'Transaksi offline di HP ini sudah tersimpan.'}</span><button className="sm ghost" onClick={() => setAntre(true)}>Lihat</button></div> : null}
@@ -243,16 +297,15 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
       {lead && <div className="notice small" style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'space-between' }}>
         <span>Dari permintaan <b>{lead.number}</b> · {lead.name}. Setelah dibayar, prospeknya otomatis <b>Jadi</b>.</span>
         <button className="sm ghost" aria-label="Lepaskan dari permintaan" onClick={() => setLead(null)}>✕</button></div>}
-      {shift !== undefined && moduleOn(kos, 'r_shift') && <Link href="/shift" className="small">{shift ? `Shift berjalan · seharusnya di laci ${rp(shift.summary.expected)} · Tutup shift →` : 'Belum buka shift · Buka shift (hitung uang laci) →'}</Link>}
-      {d.cats?.length > 0 && <div className="pos-tabs" role="tablist" aria-label="Kategori">
+      {(d.cats?.length > 0 || d.products.length > 0) && <div className="pos-tabs" role="tablist" aria-label="Kategori">
         {[['', 'Semua'], ...d.cats.map((c) => [c.id, c.name]), ...(d.products.some((p) => !p.category_id) ? [['-', 'Lainnya']] : [])].map(([id, nm]) => (
           <button key={id || 'all'} role="tab" aria-selected={catF === id} className={catF === id ? 'on' : ''} onClick={() => setCatF(id)}>{nm}</button>
         ))}</div>}
-      <div className="pos-search" data-guide-target="pos-search">
+      <div className={styles.search} data-guide-target="pos-search">
         <label className="pos-q"><PosIcon n="search" /><input type="search" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); byCode(q); } }} placeholder="Cari produk (nama, kode, atau barcode)…" aria-label="Cari barang" /></label>
         <div className="pos-scan-actions">
-          <ScanButton onCode={byCode} label={desk ? 'Scan Barcode' : 'Barcode'} className="pos-scan" />
-          <ProductPhotoButton className="pos-scan" purpose="cart" products={d.products} thumbs={thumbs}
+          <ScanButton onCode={byCode} label="" icon={<NavIcon name="barcode" />} className={styles.scan} />
+          <ProductPhotoButton className={styles.scan} icon={<NavIcon name="photo" />} iconOnly purpose="cart" products={d.products} thumbs={thumbs}
             unitsFor={(product) => unitsOf(product, d.units).map((unit) => ({ ...unit, displayPrice: basePrice(d, unit, tier, contact) }))}
             onPick={(product, unit) => {
               if (!(basePrice(d, unit, tier, contact) > 0)) {
@@ -265,35 +318,60 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
             }} />
         </div>
       </div>
-      {shown.length === 0 ? <Empty title="Barang tidak ditemukan" /> : (
-        <div className={desk ? 'pos-grid' : 'pos-grid pos-slide'}>{shown.map((p) => {
-          const us = unitsOf(p, d.units);
-          const u = us.find((x) => unitPrice(x, tier) > 0) || us[0];
-          const pr = u ? unitPrice(u, tier) : 0;
-          const out = Number(p.stock) <= 0;
-          return (
-            <article className="pos-prod" key={p.id}>
-              <button type="button" className="pos-pic" onClick={() => (us.length > 1 ? setSheet({ units: p }) : u && pr > 0 && add(p, u))} aria-label={us.length > 1 ? `Pilih satuan ${p.name}` : `Tambah ${p.name}`}>
-                {thumbs[p.id] ? <ListThumb path={thumbs[p.id]} radius={0} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <span className="pos-ini" aria-hidden="true">{p.name.trim().slice(0, 1).toUpperCase()}</span>}
-                {p.favorite && <span className="pos-fav" aria-label="Favorit">★</span>}
-              </button>
-              <div className="pos-pi">
-                <b className="pos-pn">{p.name}</b>
-                <span className="pos-pu">{u?.name}{us.length > 1 ? ` · ${us.length} satuan ›` : ''}</span>
-                <span className="pos-ps" style={{ color: out || isLow(p) ? 'var(--bad)' : undefined }}>{out ? 'stok habis' : 'stok ' + stockText(p.stock, us, p.base_unit)}</span>
-                <div className="pos-pr"><b>{pr > 0 ? rp(pr) : 'harga kosong'}</b>
-                  <button type="button" className="pos-add" disabled={!(pr > 0)} onClick={() => (us.length > 1 ? setSheet({ units: p }) : add(p, u))} aria-label={`Tambah ${p.name}`}>+</button></div>
+      <div className={styles.filters}>
+        <b>{angka(shown.length)} Produk</b>
+        <select value={sort} onChange={(event) => setSort(event.target.value)} aria-label="Urutkan produk">
+          <option value="favorite">Favorit dulu</option><option value="new">Terbaru</option><option value="name">Nama A–Z</option><option value="stock">Stok terbanyak</option>
+        </select>
+        <div className={styles.display} role="group" aria-label="Tampilan produk">
+          <button type="button" aria-label="Grid" aria-pressed={layout==='grid'} onClick={() => setLayout('grid')}><NavIcon name="/beranda" size={18} /></button>
+          <button type="button" aria-label="Daftar" aria-pressed={layout==='list'} onClick={() => setLayout('list')}><PosIcon n="list" /></button>
+        </div>
+      </div>
+      {shown.length === 0 ? <Empty title={d.products.length ? 'Barang tidak ditemukan' : 'Belum ada barang'}>
+        {!d.products.length && canArea(kos,'stock') && <Link href="/barang">Buka Barang &amp; Stok</Link>}
+      </Empty> : <div className={styles.products} data-layout={layout}>{shown.slice(0,limit).map((product) => {
+        const units = unitsOf(product,d.units);
+        const activeUnit = units.find((u) => u.name === selectedUnits[product.id]) ||
+          units.find((u) => cart.some((line) => line.product_id===product.id && line.unit===u.name)) ||
+          units.find((u) => basePrice(d,u,tier,contact)>0) || units[0];
+        const line = cart.find((item) => item.product_id===product.id && item.unit===activeUnit?.name);
+        const price = activeUnit ? (line?.price ?? basePrice(d,activeUnit,tier,contact)) : 0;
+        const available = Number(product.stock)-Number(product.reserved || 0)-Number(product.held || 0);
+        const photo = thumbs[product.id];
+        return <article className={styles.product} key={product.id}>
+          <div className={styles.media}>
+            <button type="button" className={styles.photo} disabled={!activeUnit || !(price>0)}
+              onClick={() => add(product,activeUnit)} aria-label={`Tambah ${product.name} dari foto`}>
+              {photo ? <ListThumb path={photo} radius={0} style={{width:'100%',height:'100%',objectFit:'cover'}} />
+                : <span aria-hidden="true"><NavIcon name="/barang" size={32} /></span>}
+            </button>
+            {canFavorite ? <button type="button" className={styles.favorite} aria-label={`Favorit ${product.name}`}
+              title="Favorit produk" aria-pressed={Boolean(product.favorite)} disabled={favoriteBusy===product.id} onClick={() => toggleFavorite(product)}>{product.favorite ? '★' : '☆'}</button>
+              : product.favorite && <span className={styles.favorite} aria-label="Favorit produk">★</span>}
+          </div>
+          <div className={styles.details}>
+            <b className={styles.productName}>{product.name}</b>
+            {units.length>1 ? <select aria-label={`Satuan ${product.name}`} value={activeUnit.name}
+              onChange={(e) => { const unit=e.target.value;setSelectedUnits((current) => ({...current,[product.id]:unit})); }}>
+              {units.map((u) => <option key={u.name} value={u.name}>{u.name}</option>)}
+            </select> : <small>{activeUnit?.name || product.base_unit}</small>}
+            <small data-low={available<=0 || isLow(product)}>Stok tersedia {Number.isFinite(available) ? stockText(available,units,product.base_unit) : '—'}</small>
+            <div className={styles.price}>
+              <b>{price>0 ? rp(price) : 'Harga kosong'}</b>
+              <div className={styles.quantity}>
+                {line && <><button type="button" aria-label={`Kurangi ${product.name}`} onClick={() => removeOne(line.key)}>−</button><span>{angka(line.qty)}</span></>}
+                <button type="button" aria-label={`Tambah ${product.name}`} disabled={!(price>0)} onClick={() => add(product,activeUnit)}>+</button>
               </div>
-            </article>
-          );
-        })}</div>
-      )}
-      {!q.trim() && !catF && !d.products.some((p) => p.favorite) && <span className="small muted">Tip: beri tanda ☆ di Barang & stok untuk barang yang sering dijual — tampil paling depan di sini.</span>}
-      {desk && actBar}
+            </div>
+          </div>
+        </article>;
+      })}</div>}
+      {shown.length>limit && <button type="button" onClick={() => setLimit(limit+48)}>Tampilkan lebih banyak</button>}
     </div>
   );
 
-  const panelProps = { kos, kosId, d, tier, cart, setCart, lead, contact, setContact, discount, setDiscount, note, setNote, cmd, thumbs, onHold: hold, reloadContacts: load, offline: d.offline,
+  const panelProps = { kos, kosId, d, tier, cart, setCart, lead, contact, setContact, discount, setDiscount, note, setNote, cmd, thumbs, mobile: !desk, keyboard, onHold: hold, reloadContacts: load, offline: d.offline,
     onDone: (r) => { clearAll(); setDone(r); setSeq((x) => x + 1); if (!r.offline) { setLastSale(r.id); try { localStorage.setItem(lastKey(accountKey), r.id); } catch {} } load(); } };
   const emptyPanel = (
     <aside className="pos-cart panel" data-guide-target="pos-cart" aria-label="Keranjang">
@@ -304,18 +382,9 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
   );
 
   return (
-    <div className={desk ? 'pos' : 'stack'} style={!desk && cart.length ? { paddingBottom: 90 } : undefined}>
+    <div className={styles.workspace} data-desktop={desk} data-cart={!desk && cart.length>0}>
       {catalog}
-      {!desk && actBar}
-      <div ref={cartRef} style={desk ? { display: 'contents' } : { minWidth: 0, scrollMarginTop: 72 }}>
-        {cart.length > 0 ? <Checkout key={seq} {...panelProps} /> : desk ? emptyPanel : null}
-      </div>
-      {cart.length > 0 && !desk && (
-        <div className="cartbar pos-bar">
-          <button type="button" onClick={() => cartRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}><span>Keranjang ({count})</span><b>{rp(total)}</b></button>
-          <button type="button" className="pos-bayar" data-guide-target="pos-pay" onClick={() => setCmd({ k: 'pay', n: Date.now() })}>Bayar</button>
-        </div>
-      )}
+      {cart.length>0 ? <Checkout key={seq} {...panelProps} /> : desk ? emptyPanel : null}
       {sheet === 'cust' && <Sheet title="Pelanggan" onClose={() => setSheet(null)}>
         <CustPick contacts={d.contacts} value={contact} onPick={(id) => { setContact(id); setSheet(null); }} />
         <span className="small muted">Pelanggan wajib untuk kasbon. Untuk cara bayar lain opsional: harga khusus pelanggan (daftar harga) dan riwayat belanja ikut tercatat. Pelanggan baru bisa ditambah saat Bayar dengan Kasbon, atau di menu Pelanggan.</span>
@@ -326,18 +395,13 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
       </Sheet>}
       {sheet === 'held' && <Sheet title="Transaksi ditahan" onClose={() => setSheet(null)}>
         <span className="small muted">Tersimpan di perangkat ini saja (belum tercatat sebagai penjualan, stok belum berkurang).</span>
-        {held.length === 0 ? <Empty title="Tidak ada" /> : <div className="list">{held.map((h) => (
+        {cart.length>0 && <button type="button" className="primary" onClick={() => {hold();setSheet(null);}}>Tahan transaksi sekarang</button>}
+        {held.length === 0 ? <Empty title="Tidak ada transaksi ditahan" /> : <div className="list">{held.map((h) => (
           <div className="li" key={h.id}>
             <div className="main"><b className="small">{h.label || `${h.cart.length} barang`}</b><span className="small muted">{new Date(h.at).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · {h.cart.length} barang · {rp(h.cart.reduce((s, c) => s + c.qty * c.price, 0))}</span></div>
             <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}><button className="sm primary" onClick={() => resume(h)}>Lanjutkan</button>
               <button className="sm ghost" aria-label="Hapus transaksi ditahan" onClick={() => saveHeld(held.filter((x) => x.id !== h.id))}>✕</button></div>
           </div>))}</div>}
-      </Sheet>}
-      {sheet?.units && <Sheet title={sheet.units.name} onClose={() => setSheet(null)}>
-        <span className="small muted">Pilih satuan yang dijual.</span>
-        <div className="unitbtns">{unitsOf(sheet.units, d.units).map((u) => (
-          <button key={u.name} onClick={() => { add(sheet.units, u); setSheet(null); }} disabled={!(unitPrice(u, tier) > 0)}>{u.name} · {unitPrice(u, tier) > 0 ? rp(unitPrice(u, tier)) : 'harga kosong'}</button>
-        ))}</div>
       </Sheet>}
       {done && <Done r={done} kos={kos} onClose={() => setDone(null)} />}
     </div>
@@ -380,11 +444,13 @@ function PosIcon({ n }) {
   return <svg className="pos-ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{P[n]}</svg>;
 }
 
-function Checkout({ kos, kosId, d, tier, cart, setCart, lead, contact, setContact, discount, setDiscount, note, setNote, cmd, thumbs, onHold, onDone, reloadContacts, offline }) {
+function Checkout({ kos, kosId, d, tier, cart, setCart, lead, contact, setContact, discount, setDiscount, note, setNote, cmd, thumbs, mobile, keyboard, onHold, onDone, reloadContacts, offline }) {
   const { session } = useKos();
   const [offReason, setOffReason] = useState('');   // offline: alasan diskon di atas batas (dicatat untuk pemilik)
   const [payOpen, setPayOpen] = useState(false);  // lembar Pembayaran (cara bayar, uang diterima, simpan)
   const [discOpen, setDiscOpen] = useState(!!discount);
+  const [cartOpen, setCartOpen] = useState(false);
+  const openPayment = () => { setCartOpen(false); setPayOpen(true); };
   const [lineOpen, setLineOpen] = useState(null); // baris yang sedang dibuka menu ⋯ (ubah harga, nomor seri, hapus)
   const discRef = useRef(null);
   const [method, setMethod] = useState('tunai');
@@ -414,13 +480,15 @@ function Checkout({ kos, kosId, d, tier, cart, setCart, lead, contact, setContac
   const cartKey = JSON.stringify(cart.map((c) => [c.product_id, c.unit, c.qty, c.auto ? null : c.price])) + tier + (contact || '');
   useEffect(() => {
     if (offline || !cart.length || cart.some((c) => !(c.qty > 0))) { setPromo({ total: 0, items: [] }); setPromoBusy(false); return undefined; }
+    const controller = new AbortController();
     setPromoBusy(true);
     const t = setTimeout(async () => {
-      const { data, error } = await supabase.rpc('promo_preview', { p_kos: kosId, p_tier: tier, p_lines: cart.map(lineOut), ...(contact ? { p_contact: contact } : {}) });
+      const { data, error } = await supabase.rpc('promo_preview', { p_kos: kosId, p_tier: tier, p_lines: cart.map(lineOut), ...(contact ? { p_contact: contact } : {}) }).abortSignal(controller.signal);
+      if (controller.signal.aborted) return;
       setPromo(error || !data ? { total: 0, items: [] } : { total: Number(data.total) || 0, items: data.items || [] });
       setPromoBusy(false);
     }, 350);
-    return () => clearTimeout(t);
+    return () => { clearTimeout(t); controller.abort(); };
   }, [cartKey, offline]);
 
   const sub = cart.reduce((s, c) => s + Math.round(c.qty * c.price), 0);
@@ -526,8 +594,8 @@ function Checkout({ kos, kosId, d, tier, cart, setCart, lead, contact, setContac
   const cmd0 = useRef(cmd?.n);   // perintah lama (sebelum panel ini dibuat) diabaikan
   useEffect(() => {
     if (!cmd?.n || cmd.n === cmd0.current) return;
-    if (cmd.k === 'pay') { if (payOpen) pay(); else setPayOpen(true); }
-    if (cmd.k === 'disc') { setDiscOpen(true); setTimeout(() => discRef.current?.focus(), 30); }
+    if (cmd.k === 'pay') { if (payOpen) pay(); else openPayment(); }
+    if (cmd.k === 'disc') { if (mobile) setCartOpen(true); setDiscOpen(true); setTimeout(() => discRef.current?.focus(), 120); }
   }, [cmd?.n]);
 
   const pay = async (override) => {
@@ -659,7 +727,7 @@ function Checkout({ kos, kosId, d, tier, cart, setCart, lead, contact, setContac
       <div className="pos-total"><span>Total Bayar</span><b>{rp(total)}</b></div>
       <div className="pos-btns">
         <button type="button" className="pos-sec" onClick={onHold}><PosIcon n="pause" /><span><b>Tahan</b><small>simpan dulu</small></span></button>
-        <button type="button" className="pos-pay" data-guide-target="pos-pay" onClick={() => setPayOpen(true)} disabled={busy}><PosIcon n="card" /><span><b>Bayar</b><small>{tierLabel}</small></span></button>
+        <button type="button" className="pos-pay" data-guide-target="pos-pay" onClick={openPayment} disabled={busy}><PosIcon n="card" /><span><b>Bayar</b><small>{tierLabel}</small></span></button>
       </div>
     </aside>
   );
@@ -740,7 +808,18 @@ function Checkout({ kos, kosId, d, tier, cart, setCart, lead, contact, setContac
       <button className="cta" onClick={() => pay()} disabled={busy || shortage > 0 || (confirmShortCash && !approvedShortCash)}>{busy ? 'Menyimpan…' : `${offline ? 'Simpan di HP' : confirmShortCash ? (method === 'campuran' ? 'Simpan tunai + kasbon' : 'Simpan kasbon') : 'Simpan'} · ${rp(total)}`}</button>
     </Sheet>
   );
-  return <>{cartPanel}{paySheet}</>;
+  return <>
+    {!mobile ? cartPanel : cartOpen && <Sheet title="Detail Keranjang" icon="cart" onClose={() => setCartOpen(false)}>{cartPanel}</Sheet>}
+    {mobile && !keyboard && <div className={`cartbar ${styles.cartBar}`} aria-label="Ringkasan keranjang">
+      <button type="button" className={styles.expand} data-guide-target="pos-cart" aria-expanded={cartOpen} onClick={() => setCartOpen(true)}>
+        <NavIcon name="cart" size={20} /><span><small>Keranjang ({angka(cart.reduce((sum,line) => sum + Number(line.qty),0))})</small><b>{promoBusy ? "Menghitung promo…" : rp(total)}</b></span>
+      </button>
+      <button type="button" className={styles.pay} data-guide-target="pos-pay" onClick={openPayment} disabled={busy}>
+        <NavIcon name="/kasir" size={19} /> Bayar / Proses
+      </button>
+    </div>}
+    {paySheet}
+  </>;
 }
 
 // Kolom jumlah yang bisa diisi desimal (mis. 1,5 kg) tanpa melompat saat mengetik koma
