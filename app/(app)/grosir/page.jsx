@@ -21,6 +21,7 @@ import { qtyNum, unitsOf, uid } from '@/lib/retail';
 import { canArea, pathAllowed } from '@/lib/business';
 import FiturUpgrade from '@/components/FiturUpgrade';
 import OnlineChecklist from './OnlineChecklist';
+import WholesaleInvoices from './WholesaleInvoices';
 import OrderProcurement from './OrderProcurement';
 
 const SO_ST = { penawaran: ['Penawaran', 'gold'], dikonfirmasi: ['Pesanan · belum dikirim', 'info'], sebagian: ['Dikirim sebagian', 'info'], selesai: ['Selesai', 'good'], batal: ['Batal', 'void'] };
@@ -99,7 +100,6 @@ function GrosirWorkspace({ kosId, kos, ver }) {
 
   const canStock = pathAllowed(kos, '/barang');
   const contentTab = !['harga', 'portal'].includes(tab);
-  const documents = d.deliveries.filter((delivery) => delivery.status !== 'gagal');
   const shortcutOrders = shortcut === 'order' ? quotes : running;
   const selectOrder = (id, mode = null) => {
     setShortcut(null);
@@ -206,13 +206,8 @@ function GrosirWorkspace({ kosId, kos, ver }) {
           <button className="primary" onClick={() => { setShortcut(null); setTab('penawaran'); }}>Lihat penawaran</button>
         </SheetEmpty>}
       </Sheet>}
-      {shortcut === 'invoice' && <Sheet title="Faktur Grosir" icon="/resep" onClose={() => setShortcut(null)}>
-        {documents.length ? documents.map((delivery) => <Link key={delivery.id} href={`/dokumen/grosir/${delivery.order_id}?faktur=${delivery.id}`}>
-          Faktur · {delivery.number} · {tgl(delivery.ship_date)}
-        </Link>) : <SheetEmpty icon="/resep" title="Belum ada faktur grosir" text="Faktur terbit setelah surat jalan dibuat.">
-          <button className="primary" onClick={() => setShortcut('delivery')}>Buka surat jalan</button>
-        </SheetEmpty>}
-      </Sheet>}
+       {shortcut === 'invoice' && <WholesaleInvoices kosId={kosId} onClose={() => setShortcut(null)}
+        canCreate={canArea(kos,'sell')} onCreate={() => setShortcut('delivery')} onChanged={bump} />}
       {form && <OrderForm kosId={kosId} kos={kos} d={d} online={form.online} order={form.order} onClose={() => setForm(null)} onSaved={(id) => { setForm(null); load(); selectOrder(id); }} />}
       {open && d.orders.find((o) => o.id === open) && <OrderDetail key={open} initialMode={detailMode} reloadKey={ver} kos={kos} d={d} order={d.orders.find((o) => o.id === open)} onClose={() => setOpen(null)} onEdit={(o) => { setOpen(null); setForm({ order: o }); }} onChanged={bump} />}
     </div>

@@ -49,7 +49,8 @@ function GrosirDocument() {
   }
   const kind = q.faktur ? 'faktur' : q.sj ? 'sj' : o.status === 'penawaran' ? 'penawaran' : 'pesanan';
   const lineById = new Map(d.lines.map((l) => [l.id, l]));
-  const rows = dv ? dv.lines.map((x) => ({ ...lineById.get(x.line_id), qty: Number(x.qty) })).filter((r) => r.name) : d.lines.map((l) => ({ ...l, qty: Number(l.qty) }));
+  const rows = q.faktur && dv?.invoice?.lines ? dv.invoice.lines : dv ? dv.lines.map((x) => ({ ...lineById.get(x.line_id), qty: Number(x.qty) })).filter((r) => r.name) : d.lines.map((l) => ({ ...l, qty: Number(l.qty) }));
+  const lineTotal = (r) => Number(r.line_total ?? (r.qty * Number(r.price)));
   const sum = rows.reduce((a, r) => a + r.qty * Number(r.price), 0);
   const inv = dv?.invoice;
   const title = { penawaran: 'PENAWARAN HARGA', pesanan: 'PESANAN PENJUALAN', sj: 'SURAT JALAN', faktur: 'FAKTUR' }[kind];
@@ -79,8 +80,9 @@ function GrosirDocument() {
     ['Status pengiriman', shipment && (dv.status === 'gagal' ? 'Gagal / dibatalkan' : dv.received_at ? 'Diterima' : '')],
   ].filter(([, value]) => value);
   const items = rows.map((r, i) => [i + 1, r.name, `${angka(r.qty)} ${r.unit || ''}`.trim(),
-    ...(shipment ? ['[   ]'] : [r.price, r.qty * Number(r.price)])]);
+    ...(shipment ? ['[   ]'] : [r.price, kind === 'faktur' ? lineTotal(r) : r.qty * Number(r.price)])]);
   if (!shipment) {
+    if (kind === 'faktur' && Number(inv.discount) > 0) items.push(['', 'Diskon', '', '', -Number(inv.discount)]);
     if (kind === 'faktur' && Number(inv.tax) > 0) items.push(['', `Termasuk PPN ${angka(inv.tax_rate)}%`, '', '', inv.tax]);
     items.push(['', 'Total', '', '', total]);
   }
@@ -159,10 +161,11 @@ function GrosirDocument() {
         <table className="gdoc-t">
           <thead><tr><th>No</th><th>Barang</th><th className="r">Jumlah</th>{kind !== 'sj' && <><th className="r">Harga</th><th className="r">Subtotal</th></>}{kind === 'sj' && <th className="r">Cek</th>}</tr></thead>
           <tbody>{rows.map((r, i) => (
-            <tr key={r.id + i}><td>{i + 1}</td><td>{r.name}</td><td className="r">{angka(r.qty)} {r.unit}</td>
-              {kind !== 'sj' ? <><td className="r">{angka(r.price)}</td><td className="r">{angka(r.qty * Number(r.price))}</td></> : <td className="r">☐</td>}</tr>
+            <tr key={r.id ?? i}><td>{i + 1}</td><td>{r.name}</td><td className="r">{angka(r.qty)} {r.unit}</td>
+              {kind !== 'sj' ? <><td className="r">{angka(r.price)}</td><td className="r">{angka(kind === 'faktur' ? lineTotal(r) : r.qty * Number(r.price))}</td></> : <td className="r">☐</td>}</tr>
           ))}</tbody>
           {kind !== 'sj' && <tfoot>
+            {kind === 'faktur' && Number(inv?.discount) > 0 && <tr><td colSpan={4} className="r">Diskon</td><td className="r">−{angka(inv.discount)}</td></tr>}
             {kind === 'faktur' && Number(inv?.tax) > 0 && <tr><td colSpan={4} className="r">Termasuk PPN {angka(inv.tax_rate)}%</td><td className="r">{angka(inv.tax)}</td></tr>}
             <tr><td colSpan={4} className="r"><b>Total</b></td><td className="r"><b>{angka(total)}</b></td></tr>
           </tfoot>}
