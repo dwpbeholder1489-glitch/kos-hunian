@@ -114,7 +114,7 @@ function BannerSettings({ kosId, closed }) {
   }
 
   const banner = <div className={styles.banner} aria-live="polite">
-    {!draft.enabled ? <img src="/og.jpg?v=3" width="1200" height="630" alt="Banner standar PRASARA" />
+    {!draft.enabled ? <img src="/api/link-banner/image?generic=1&context=beranda" width="1200" height="630" alt="Banner standar" />
       : preview ? <img src={preview.url} width="1200" height="630" alt={content.shareTitle} />
       : previewError ? <div className={styles.error}><span>{previewError}</span><button type="button" className="sm" onClick={() => setRetry(retry + 1)}>Coba lagi</button></div>
       : draft.mode === 'custom' && !file && !draft.hasCustom ? <span>Unggah banner untuk melihat pratinjau</span>

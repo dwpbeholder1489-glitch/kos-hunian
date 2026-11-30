@@ -15,3 +15,25 @@
 .shop { display:flex; align-items:center; justify-content:center; gap:8px; min-height:48px; padding:10px; text-align:center; font-weight:750; color:white; background:#087148; border-radius:10px; text-decoration:none; }
 .shop svg { flex:none; }
 .wrap footer { text-align:center; }
+.hero { background:linear-gradient(120deg,#063a2b,color-mix(in srgb,var(--receipt-accent,#147c58) 55%,#063a2b)); gap:12px; }
+.brand { display:flex; gap:12px; align-items:center; }
+.brand img,.brand span { flex:none; width:56px; height:56px; border-radius:14px; object-fit:cover; background:#fff; color:#07553a; display:grid; place-items:center; }
+.brand strong { font-size:clamp(1.15rem,4vw,1.55rem); }
+.hero h1 { font-size:clamp(1.1rem,4vw,1.45rem); }
+.lines li { grid-template-columns:46px minmax(0,1fr) auto; align-items:center; }
+.lines img,.placeholder { width:46px; height:46px; object-fit:cover; border-radius:8px; background:#edf4f0; color:#07553a; display:grid; place-items:center; }
+.status { border-radius:99px; padding:4px 9px; font-weight:750; font-size:.82rem; text-align:center; }
+.status[data-tone="paid"] { background:#d8f5e2; color:#095929; }
+.status[data-tone="partial"] { background:#fff0d6; color:#914600; }
+.status[data-tone="unpaid"] { background:#fee8e7; color:#a6262b; }
+.status[data-tone="cancelled"] { background:#e8eceb; color:#374844; }
+.actions { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+.actions > * { display:grid; justify-items:center; align-content:center; gap:5px; min-width:0; min-height:64px; padding:6px 4px; text-align:center; font-weight:650; line-height:1.2; font-size:.8rem; border:1px solid var(--line); border-radius:10px; text-decoration:none; }
+.actions :not(.shop) > svg { color:var(--good); }
+@media print {
+  .wrap { width:100%; margin:0; color:#000; }
+  .actions,.refresh,.wrap footer { display:none; }
+  .hero { background:white; color:#000; border:1px solid #ddd; }
+  .hero p { color:#444; }
+  .lines li { break-inside:avoid; }
+}

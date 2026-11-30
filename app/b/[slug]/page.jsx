@@ -27,7 +27,8 @@ export async function generateMetadata({ params, searchParams }) {
     : view === 'katalog' ? 'katalog'
     : view === 'booking' && (p.type === 'properti' || p.order?.kuliner) ? 'booking'
     : ['bayar', 'checkout'].includes(view) ? 'bayar'
-    : view === 'lacak' ? 'lacak' : 'beranda';
+    : ['penawaran','permintaan','riwayat-penawaran'].includes(view) ? 'penawaran'
+    : ['lacak','pesanan'].includes(view) ? 'lacak' : 'beranda';
   const path = `/b/${encodeURIComponent(slug)}` + (item && context === 'produk' ? `?tampilan=produk&id=${item}`
     : context === 'beranda' ? '' : `?tampilan=${view}`);
   return linkBannerMetadata('b', slug, context, {

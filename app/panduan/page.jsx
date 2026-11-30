@@ -8,7 +8,7 @@ import HitungKunjungan from '@/components/HitungKunjungan';
 export const metadata = {
   title: 'Panduan PRASARA — Langkah demi Langkah',
   description: 'Panduan lengkap memakai PRASARA: kamar, penghuni, tagihan otomatis, pembayaran, pengeluaran, laporan, kwitansi, dan langganan.',
-  openGraph: { title: 'Panduan PRASARA — Langkah demi Langkah', description: 'Cara memakai PRASARA dari daftar sampai laporan, lengkap dengan gambar.', url: '/panduan', images: [{ url: '/og.jpg?v=3', width: 1200, height: 630 }] },
+  openGraph: { title: 'Panduan PRASARA — Langkah demi Langkah', description: 'Cara memakai PRASARA dari daftar sampai laporan, lengkap dengan gambar.', url: '/panduan', images: [{ url: '/api/link-banner/image?generic=1&context=beranda', width: 1200, height: 630 }] },
 };
 
 const wa = `https://wa.me/${BUSINESS.whatsapp}?text=${encodeURIComponent('Halo, saya butuh bantuan memakai aplikasi PRASARA.')}`;
@@ -264,7 +264,7 @@ const PARTS = [
       <>Saat mengisi barcode di <b>Barang &amp; stok</b>, pilih <b>Pindai</b> pada satuan yang sesuai. Mode <b>Barcode garis</b> melewati QR di kemasan. Ratakan kemasan dan arahkan barcode ke kotak panduan. Jika kamera masih sulit membaca, tekan <b>Pindai dari foto</b>, pilih foto dekat yang tajam, lalu simpan barang.</>,
     ], <>Scanner barcode Bluetooth/USB bekerja di iPhone maupun Android. Tombol kamera 📷 Pindai bisa dipakai di iPhone dan Android (izinkan akses kamera). Stok tidak bisa diketik langsung — setiap perubahan tercatat di <b>Riwayat stok</b> agar selisihnya bisa ditelusuri. Satuan utama tidak bisa diganti setelah barang punya stok/riwayat (angka lama tercatat dalam satuan itu) — tambahkan satuan lain sebagai satuan jual. Semua menu (Kasir, Belanja, Retur, Mutasi, Pesanan grosir, Stok) memakai isi satuan yang sama, sehingga stok, HPP, dan laba selalu cocok. Kode barang hanya penanda sendiri, bukan tempat satuan.</>, null, <ScrSatuan />],
     ['Jualan di kasir', 'Menu Kasir', [
-      <>Pada halaman struk, <b>Cetak ulang</b> mencetak struk fisik. Ketuk <b>Bagikan Link Struk</b> untuk menyalin atau membagikan tautan yang berlaku 30 hari. Draf WhatsApp juga memuat tautan ini. Jika Portal Bisnis sudah terbit, pembeli bisa mengetuk <b>Belanja Lagi</b> dari struk untuk membuka katalog. Tautan pengelolaan yang dikirim pelanggan kepada staf akan membuka detail setelah staf masuk dengan akun berwenang.</>,
+      <>Pada halaman struk, <b>Cetak ulang</b> mencetak struk fisik. Ketuk <b>Bagikan Link Struk</b> untuk menyalin atau membagikan tautan yang berlaku 30 hari. Draf WhatsApp memuat tautan ini dan pratinjau identitas bisnis. Pembeli dapat mencetak atau mengunduh PDF dari struk digital. Jika Portal Bisnis sudah terbit, pembeli bisa mengetuk <b>Belanja Lagi</b> dari struk untuk membuka katalog. Tautan pengelolaan yang dikirim pelanggan kepada staf akan membuka detail setelah staf masuk dengan akun berwenang.</>,
       <>Buka <b>Kasir</b>. Pilih <b>Eceran</b> atau <b>Grosir</b> dari baris aksi. Pilih kategori, urutan, atau tampilan grid dan daftar sesuai kebutuhan.</>,
       <>Pilih kategori di baris atas (<b>Semua</b>, Sembako, Minuman, …) atau ketik nama/kode di kotak cari. Setiap barang tampil sebagai kartu bergambar: ketuk <b>+</b> untuk memasukkan ke keranjang, ketuk lagi untuk menambah jumlah. Barang dengan beberapa satuan (mis. pcs & dus) bertanda <b>2 satuan ›</b> — ketuk untuk memilih satuannya.</>,
       <>Ketuk ikon <b>hati</b> di kartu produk untuk menandai favorit jika Anda memiliki akses stok. Hati hijau terisi menandakan produk favorit.</>,

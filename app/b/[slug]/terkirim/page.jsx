@@ -4,6 +4,7 @@
 // data resmi tetap di database bisnis.
 import { staffTransactionMessage } from '@/lib/transactionLinks';
 import { headers } from 'next/headers';
+import { linkBannerMetadata } from '@/lib/linkBannerServer';
 import { notFound } from 'next/navigation';
 import Linkify from '@/components/Linkify';
 import PublicPay from '@/components/PublicPay';
@@ -12,7 +13,10 @@ import { logoUrl } from '@/lib/logo';
 import { getPublicPage } from '@/lib/publicPage';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'Terkirim', robots: { index: false } };
+export async function generateMetadata({params}) {
+  const {slug} = await params;
+  return {...await linkBannerMetadata('b',slug,'beranda',{path:`/b/${encodeURIComponent(slug)}`,fallbackTitle:'Terkirim'}),robots:{index:false,follow:false}};
+}
 
 const rp = (n) => 'Rp' + new Intl.NumberFormat('id-ID').format(Math.round(Number(n) || 0));
 const tglP = (d) => { try { return new Date(d + 'T12:00:00+07:00').toLocaleDateString('id-ID', { timeZone: 'Asia/Jakarta', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); } catch { return d; } };

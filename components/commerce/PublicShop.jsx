@@ -1,4 +1,5 @@
 'use client';
+import { SITE_URL } from '@/lib/plan';
 import { staffTransactionMessage } from '@/lib/transactionLinks';
 
 import CustomerChat from './CustomerChat';
@@ -249,7 +250,7 @@ function Catalog({ page, items, photos, go, contact, openQuick, favorites, toggl
 }
 
 function PortalFooter() {
-  return <footer className={styles.powered}>Powered by <b>PRASARA</b></footer>;
+  return <footer className={styles.powered}><a href={SITE_URL}>Powered by <b>PRASARA</b></a></footer>;
 }
 
 const serviceLinks = [

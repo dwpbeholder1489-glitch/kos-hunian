@@ -14,12 +14,12 @@ test('staff login restores only a recognized transaction path', () => {
   assert.equal(staffTransactionPath('invoice',id), `/transaksi/staf?jenis=invoice&id=${id}`);
 });
 
-test('customer credentials stay in the URL fragment and separate from staff links', () => {
+test('customer credentials use a shareable path and separate from staff links', () => {
   const token = 'a'.repeat(64);
   const url = new URL(customerTransactionUrl('https://prasara.example',token));
-  assert.equal(url.pathname,'/transaksi/pelanggan');
+  assert.equal(url.pathname,'/transaksi/pelanggan/'+token);
   assert.equal(url.search,'');
-  assert.equal(url.hash,'#'+token);
+  assert.equal(url.hash,'');
   assert.equal(validTransactionToken(token),true);
   assert.equal(validTransactionToken(id),false);
   assert.equal(transactionLoginReturn(url.href),null);

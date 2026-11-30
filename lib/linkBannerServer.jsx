@@ -23,7 +23,7 @@ function getFonts() {
   return fonts;
 }
 
-const FALLBACK = { url: '/og.jpg?v=3', width, height, alt: 'PRASARA' };
+export const genericBanner = { name:'PRASARA', businessType:'retail', photos:[], mode:'auto' };
 const hash = (value) => createHash('sha256').update(value);
 const ticketKey = () => hash('prasara-link-banner:' + process.env.SUPABASE_SECRET_KEY).digest();
 
@@ -46,14 +46,23 @@ export function readPortalTicket(ticket) {
 
 export async function getLinkBanner(source, key, context, item = null) {
   const sb = adminDb();
-  if (!sb) return null;
+  if (!sb || !key) return null;
+  if (source === 't' || source === 'k') {
+    const {data,error} = await sb.rpc('link_banner_document',{p_source:source,p_key:key});
+    return error ? null : data;
+  }
   const isProduct = source === 'b' && context === 'produk' && item;
   const [{ data, error }, product] = await Promise.all([
     sb.rpc('link_banner_public', { p_source: source, p_key: key, p_context: context, p_item: item }),
     isProduct ? sb.rpc('cx_public_product', { p_slug: key, p_product: item }) : null,
   ]);
   if (error) return null;
-  if (!isProduct || !data) return data;
+  if (!data) return null;
+  if (source !== 'b') {
+    const { title, description, tagline, custom, ...brand } = data;
+    return {...brand,mode:brand.mode === 'photo' ? 'photo' : 'auto'};
+  }
+  if (!isProduct) return data;
   if (!product?.data) return product?.error ? data : null;
   const info = product.data;
   return { ...data, mode: 'auto', photos: data.photos.filter((photo) => photo.kind === 'item'), productPhoto: info.photo,
@@ -62,34 +71,26 @@ export async function getLinkBanner(source, key, context, item = null) {
 
 export async function linkBannerMetadata(source, key, context, { item, fallbackTitle = 'PRASARA', fallbackDescription, path } = {}) {
   const data = await getLinkBanner(source, key, context, item);
-  const content = data && (data.enabled || data.productPhoto || (context === 'produk' && data.itemTitle)) ? bannerContent(data, context) : null;
+  context = data?.context || context;
+  const privateLink = source !== 'b';
+  const content = data ? bannerContent(data, context) : null;
   const title = content?.shareTitle || fallbackTitle;
-  const description = content?.description || fallbackDescription;
-  const image = { ...FALLBACK };
-  if (content && !data.enabled && data.productPhoto) {
-    return {
-      title, description,
-      openGraph: { title, description, siteName: 'PRASARA', locale: 'id_ID', type: 'website', url: path, images: [{ url: mediaUrl(data.productPhoto), alt: title }] },
-      twitter: { title, description, card: 'summary_large_image', images: [mediaUrl(data.productPhoto)] },
-    };
+  const description = content?.description || fallbackDescription || 'Buka halaman secara online.';
+  const query = new URLSearchParams({ context });
+  if (!data) query.set('generic', '1');
+  else if (!privateLink) {
+    query.set('slug', key.toLowerCase());
+    if (item) query.set('item', item);
+    query.set('v', hash(JSON.stringify(data)).digest('hex').slice(0, 24));
+  } else {
+    query.set('portal', portalTicket(source, key));
   }
-  if (content && data.enabled) {
-    const query = new URLSearchParams({ context });
-    if (source === 'b') {
-      query.set('slug', key.toLowerCase());
-      if (item) query.set('item', item);
-      query.set('v', hash(JSON.stringify(data)).digest('hex').slice(0, 24));
-    } else {
-      // URL gambar tidak mengungkap token yang bisa membuka portal pelanggan.
-      query.set('portal', portalTicket(source, key));
-    }
-    image.url = `${SITE_URL}/api/link-banner/image?${query}`;
-    image.alt = title;
-  }
+  const image = { url:`${SITE_URL}/api/link-banner/image?${query}`,width,height,alt:title };
+  const url = path || (key ? `/${source}/${encodeURIComponent(key)}${context === 'faktur' ? '?tampilan=faktur' : ''}` : '/');
   return {
     title, description,
-    ...(source !== 'b' && { robots: { index: false, follow: false }, referrer: 'no-referrer' }),
-    openGraph: { title, description, siteName: 'PRASARA', locale: 'id_ID', type: 'website', ...(path && { url: path }), images: [image] },
+    ...(privateLink && { robots: { index: false, follow: false }, referrer: 'no-referrer' }),
+    openGraph: { title, description, siteName: content?.business || 'PRASARA', locale: 'id_ID', type: 'website', url, images: [image] },
     twitter: { title, description, card: 'summary_large_image', images: [image.url] },
   };
 }
@@ -143,6 +144,8 @@ const shapes = {
 };
 
 export async function renderLinkBanner(data, context, headers) {
+  if (data.enabled === false) data = {...data,mode:'auto',custom:null,photos:[]};
+  if (data.mode === 'custom' && !data.custom) data = {...data,mode:'auto'};
   const content = bannerContent(data, context);
   const options = { width, height, headers, fonts: await getFonts() };
   if (data.mode === 'custom' && data.custom) {
