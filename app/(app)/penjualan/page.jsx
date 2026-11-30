@@ -1,4 +1,5 @@
 'use client';
+import TransactionWhatsApp from '@/components/TransactionWhatsApp';
 import { withApproval, requestApproval } from '@/lib/approval';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -11,6 +12,7 @@ import { supabase } from '@/lib/supabase';
 import { useKos } from '@/components/KosProvider';
 import PageHelp from '@/components/PageHelp';
 import { DataTable } from '@/components/Page';
+import { SheetEmpty } from '@/components/SmartDetailSheet';
 import { Sheet, Field, Loading, Empty, run, toast } from '@/components/ui';
 import { rp, angka, tgl, today, errMsg } from '@/lib/format';
 import { PAY, jam, qtyNum, uid, payLabel, splitSerials, unitPrice } from '@/lib/retail';
@@ -53,6 +55,8 @@ export default function Penjualan() {
   useEffect(() => { try { const t = new URLSearchParams(window.location.search).get('tab'); if (t === 'nota' || t === 'offline') setTab(t); } catch {} }, []);
   // dari daftar transaksi offline: buka detail penjualannya
   const openSale = async (id) => { const { data, error } = await supabase.rpc('sale_detail', { p_sale: id }); if (error) return toast(errMsg(error)); if (data?.sale) setOpen({ ...data.sale, contact_name: data.contact?.name }); };
+  // ?nota=<id penjualan> dari Pencarian Bisnis: langsung buka detail nota
+  useEffect(() => { try { const id = new URLSearchParams(window.location.search).get('nota'); if (id && /^[0-9a-f-]{36}$/i.test(id)) openSale(id); } catch {} }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   const load = async () => {
     // kasir hanya menerima penjualannya sendiri, tanpa harga modal (diatur database)
     const id = ++request.current;
@@ -104,7 +108,6 @@ export default function Penjualan() {
           <Link href="/kasir" className={styles.primary}><span aria-hidden="true">+</span><NavIcon name="/penjualan" />Transaksi Baru</Link>
           <ScanButton className={styles.action} icon={<NavIcon name="barcode" />} label="Scan Barcode" onCode={(code) => { router.push('/kasir?barcode=' + encodeURIComponent(code)); return true; }} />
         </>}
-        <button className={styles.action} onClick={() => setMenu('import')}><NavIcon name="upload" />Import</button>
         <button className={styles.action} onClick={() => setMenu('menu')}><NavIcon name="more" />Lainnya</button>
       </div>
       <div className={styles.tabs} aria-label="Jenis transaksi">
@@ -178,10 +181,16 @@ export default function Penjualan() {
         <button onClick={() => { setMenu(null); setTab('nota'); }}>Nota Kredit</button>
         {fin && <button onClick={() => { setMenu(null); setTab('offline'); }}>Transaksi Offline</button>}
       </Sheet>}
-      {menu === 'import' && <Sheet title="Import Penjualan" onClose={() => setMenu(null)}><p>Import penjualan masih dalam usulan pengembangan.</p></Sheet>}
-      {menu === 'return' && <Sheet title="Retur Penjualan" onClose={() => setMenu(null)}>
-        <p>Pilih transaksi pada tanggal {tgl(day)}, lalu buka pilihan retur di detail transaksi.</p>
-        {ok.length ? ok.map((sale) => <button key={sale.id} onClick={() => { setMenu(null); setOpen(sale); }}>{sale.number} · {rp(sale.total)}</button>) : <p>Belum ada transaksi selesai pada tanggal ini.</p>}
+      {menu === 'return' && <Sheet title="Retur Penjualan" icon="return" onClose={() => setMenu(null)}>
+        {err ? <SheetEmpty title="Transaksi gagal dimuat" text="Muat ulang penjualan untuk memilih transaksi.">
+          <button className="primary" onClick={() => { setErr(null); setRows(null); load(); }}>Coba lagi</button>
+        </SheetEmpty> : !rows ? <Loading rows={2} /> : ok.length ? <>
+          <p className="small muted">Pilih transaksi pada {tgl(day)}, lalu buka pilihan retur di detail transaksi.</p>
+          {ok.map((sale) => <button key={sale.id} onClick={() => { setMenu(null); setOpen(sale); }}>{sale.number} · {rp(sale.total)}</button>)}
+        </> : <SheetEmpty icon="return" title="Belum ada transaksi yang bisa diretur"
+          text={`Tidak ada penjualan selesai pada ${tgl(day)}. Pilih tanggal transaksi awal sebelum membuat retur.`}>
+          <button className="primary" onClick={() => setMenu(null)}>Kembali ke pilihan tanggal</button>
+        </SheetEmpty>}
       </Sheet>}
       {open && <Detail fin={fin} onReturned={load} s={open} contact={contacts.get(open.contact_id) || open.contact_name} onClose={() => setOpen(null)} onChanged={() => { setOpen(null); load(); }} />}
     </div>
@@ -283,7 +292,7 @@ function Detail({ s, contact, onClose, onChanged, onReturned, fin }) {
       ))}</div>}
       {info.exchange_return && <div className="notice small">Penjualan pengganti dari tukar barang {info.exchange_return}.</div>}
       {info.credit_notes?.length > 0 && <span className="small muted">Dibayar dengan nota kredit: {info.credit_notes.map((n) => `${n.number} ${rp(n.amount)}`).join(', ')}</span>}
-      {rets.length > 0 && <div className="notice">{rets.map((r) => <div key={r.number} className="small">{r.number} · {tgl(r.date)} · {r.items?.map((i) => `${angka(i.qty)} ${i.unit} ${i.name}`).join(', ')} · {REFUND[r.refund_method] || r.refund_method} {rp(r.total)} — {r.reason}{r.credit_note ? <> · nota <b>{r.credit_note}</b> <a href={`https://wa.me/?text=${encodeURIComponent(`Nota kredit ${r.credit_note} senilai ${rp(r.total)} bisa dipakai belanja di toko kami. Tunjukkan nomor ini ke kasir.`)}`} target="_blank" rel="noreferrer">kirim WA</a></> : ''}{r.exchange_sale ? ` · ditukar → ${r.exchange_sale}` : ''}</div>)}</div>}
+      {rets.length > 0 && <div className="notice">{rets.map((r) => <div key={r.number} className="small">{r.number} · {tgl(r.date)} · {r.items?.map((i) => `${angka(i.qty)} ${i.unit} ${i.name}`).join(', ')} · {REFUND[r.refund_method] || r.refund_method} {rp(r.total)} — {r.reason}{r.credit_note ? <> · nota <b>{r.credit_note}</b> <TransactionWhatsApp kind="credit" id={r.credit_note_id} phone={contact?.phone} text={`Nota kredit ${r.credit_note} senilai ${rp(r.total)} bisa dipakai belanja di toko kami. Tunjukkan nomor ini ke kasir.`} className="sm">Kirim WA</TransactionWhatsApp></> : ''}{r.exchange_sale ? ` · ditukar → ${r.exchange_sale}` : ''}</div>)}</div>}
       {(s.promos || []).map((x) => <div className="row between" key={x.id} style={{ flexWrap: 'nowrap', gap: 8 }}><span style={{ minWidth: 0 }}>Promo · {x.name}</span><span style={{ whiteSpace: 'nowrap' }}>−{rp(x.amount)}</span></div>)}
       {Number(s.discount) - Number(s.promo_discount || 0) > 0 && <div className="row between"><span>Diskon</span><span>−{rp(Number(s.discount) - Number(s.promo_discount || 0))}</span></div>}
       <div className="row between"><b>Total</b><b>{rp(s.total)}</b></div>

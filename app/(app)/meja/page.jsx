@@ -1,4 +1,6 @@
 'use client';
+import TransactionWhatsApp from '@/components/TransactionWhatsApp';
+import { validTransactionId } from '@/lib/transactionLinks';
 // Kuliner: peta meja (tagihan per meja, bayar semua / bagi rata / per item, tutup meja) dan reservasi meja.
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
@@ -8,7 +10,7 @@ import { tableState } from '@/lib/tableState';
 import PageHelp from '@/components/PageHelp';
 import { PageHeader } from '@/components/Page';
 import { Sheet, Field, Loading, Empty, toast } from '@/components/ui';
-import { rp, angka, errMsg, waLink } from '@/lib/format';
+import { rp, angka, errMsg } from '@/lib/format';
 import { uid } from '@/lib/retail';
 import { PAYM, sisa, stageLabel, STATUS, jakartaDate, isKul } from '@/lib/jasa';
 
@@ -31,10 +33,20 @@ export default function Meja() {
   const [rs, setRs] = useState(null);
   const [err, setErr] = useState(null);
   const [open, setOpen] = useState(null);
-  const load = () => Promise.all([
+  const load = () => {
+    const id = new URLSearchParams(window.location.search).get('reservasi');
+    const linked = validTransactionId(id);
+    return Promise.all([
     supabase.rpc('svc_board', { p_kos: kosId }),
     supabase.from('kul_reservations').select('*').eq('kos_id', kosId).gte('starts_at', new Date(Date.now() - 2 * 864e5).toISOString()).order('starts_at').limit(300),
-  ]).then(([a, b]) => { if (a.error || b.error) return setErr(errMsg(a.error || b.error)); setErr(null); setD(a.data); setRs(b.data || []); });
+      linked ? supabase.from('kul_reservations').select('*').eq('kos_id',kosId).eq('id',id).maybeSingle() : {},
+    ]).then(([a,b,exact]) => {
+      if (a.error || b.error || exact.error) return setErr(errMsg(a.error || b.error || exact.error));
+      setErr(null);
+      setD(a.data);
+      setRs(exact.data && !b.data.some(row => row.id === id) ? [...b.data,exact.data] : b.data);
+    });
+  };
   useEffect(() => { load(); const t = setInterval(load, 30000); return () => clearInterval(t); }, [kosId, ver]);
   useEffect(() => { try { if (new URLSearchParams(window.location.search).get('tab') === 'reservasi') setTab('reservasi'); } catch {} }, []);
   if (!isKul(kos)) return <Empty title="Khusus bisnis Kuliner" text="Menu meja & reservasi hanya untuk warung, kafe, dan katering." />;
@@ -166,7 +178,10 @@ function TableSheet({ t, d, rs, kos, onClose, onChanged }) {
 function Reservations({ rs, tables, kos, onChanged }) {
   const [f, setF] = useState(rs.some((r) => r.status === 'permintaan') ? 'permintaan' : 'hari');
   const [edit, setEdit] = useState(null);
-  const [cur, setCur] = useState(null);
+  const [cur, setCur] = useState(() => {
+    const id = new URLSearchParams(window.location.search).get('reservasi');
+    return rs.find(row => row.id === id) || null;
+  });
   const t0 = todayJ();
   const chips = [['permintaan', 'Permintaan', (r) => r.status === 'permintaan'], ['hari', 'Hari ini', (r) => jakartaDate(r.starts_at) === t0 && r.status !== 'permintaan'],
     ['nanti', 'Mendatang', (r) => jakartaDate(r.starts_at) > t0 && ['dipesan'].includes(r.status)], ['riwayat', 'Riwayat', (r) => ['selesai', 'batal', 'tidak_datang'].includes(r.status)]];
@@ -224,8 +239,8 @@ function ResvSheet({ r, tables, kos, onClose, onEdit, onChanged }) {
         {['permintaan', 'dipesan'].includes(r.status) && <button className="sm ghost danger" disabled={busy} onClick={() => act(r.status === 'permintaan' ? 'batal' : 'batal')}>{r.status === 'permintaan' ? 'Tolak' : 'Batalkan'}</button>}
       </div>
       {r.phone && <div className="row">
-        <a href={waLink(r.phone, msg)} target="_blank" rel="noreferrer"><button className="sm">WA: konfirmasi</button></a>
-        <a href={waLink(r.phone, `Halo ${r.name}, mengingatkan reservasi Anda di ${kos.name} hari ${tglPanjang(r.starts_at)} jam ${jam(r.starts_at)} untuk ${r.party} orang.`)} target="_blank" rel="noreferrer"><button className="sm">WA: pengingat</button></a>
+        <TransactionWhatsApp kind="reservation" id={r.id} phone={r.phone} text={msg} className="sm">WA: konfirmasi</TransactionWhatsApp>
+        <TransactionWhatsApp kind="reservation" id={r.id} phone={r.phone} text={`Halo ${r.name}, mengingatkan reservasi Anda di ${kos.name} hari ${tglPanjang(r.starts_at)} jam ${jam(r.starts_at)} untuk ${r.party} orang.`} className="sm">WA: pengingat</TransactionWhatsApp>
       </div>}
       <span className="label">Riwayat</span>
       <div className="list">{(r.log || []).map((e, i) => <div className="li" key={i}><span className="small">{e.text}</span><span className="small muted" style={{ textAlign: 'right' }}>{new Date(e.at).toLocaleString('id-ID', { ...tz, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}<br />{e.actor}</span></div>)}</div>

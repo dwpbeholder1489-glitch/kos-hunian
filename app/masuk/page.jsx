@@ -10,6 +10,7 @@ import { supabase, configured } from '@/lib/supabase';
 import { useKos } from '@/components/KosProvider';
 import { Field } from '@/components/ui';
 import { waOk, waNorm, pwScore, emailOk, authMsg } from '@/lib/akun';
+import { transactionLoginReturn } from '@/lib/transactionLinks';
 import Journey from '@/components/Journey';
 
 const RESEND_WAIT = 60; // detik
@@ -59,7 +60,7 @@ export default function Masuk() {
     const { data } = supabase.auth.onAuthStateChange((e) => { if (e === 'PASSWORD_RECOVERY') { resetting.current = true; setMode('reset'); } });
     return () => data.subscription.unsubscribe();
   }, []);
-  useEffect(() => { if (session && !resetting.current && mode !== 'reset') router.replace('/buka'); }, [session, router, mode]);
+  useEffect(() => { if (session && !resetting.current && mode !== 'reset') router.replace(transactionLoginReturn(new URLSearchParams(window.location.search).get('lanjut')) || '/buka'); }, [session, router, mode]);
   useEffect(() => { if (wait <= 0) return; const t = setTimeout(() => setWait(wait - 1), 1000); return () => clearTimeout(t); }, [wait]);
 
   if (!configured) {

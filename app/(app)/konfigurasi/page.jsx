@@ -3,8 +3,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import { useKos } from '@/components/KosProvider';
-import PageHelp from '@/components/PageHelp';
-import { PageHeader } from '@/components/Page';
+import { ModulePage, ModuleHero, ModuleTabs, ModuleMetrics, ModuleSection, ModuleNote } from '@/components/ModulePage';
 import Rekomendasi from '@/components/Rekomendasi';
 import { Sheet, Field, Loading, Empty, run, toast } from '@/components/ui';
 import { tgl, errMsg } from '@/lib/format';
@@ -52,37 +51,40 @@ export default function Konfigurasi() {
   const name = (code) => cat.find((m) => m.code === code)?.name || code;
   const refresh = () => { load(); loadKos(); };
 
+  const activeMods = cat.filter((m) => (m.activation || (m.active ? 'aktif' : '')) === 'aktif').length;
   return (
-    <div className="stack">
-      <PageHeader title="Pusat konfigurasi" help={<PageHelp page="konfigurasi" />} />
-      {kos?.category_code && <Link href="/konfirmasi" className="small">Konfigurasi awal (layanan, info bisnis, modul yang disetujui) ada di Pusat Konfirmasi →</Link>}
-      <p className="small muted" style={{ margin: 0 }}>Atur profil, modul, dan struktur {kos.name}. Perubahan penting dicatat dan {owner ? 'langsung diterapkan setelah Anda konfirmasi' : 'menunggu persetujuan pemilik'}.</p>
-      <div className="seg" style={{ overflowX: 'auto' }}>
-        {[['modul', 'Modul'], ['saran', 'Saran'], ['profil', 'Profil'], ...(ENTITY_FOR[kos.business_type] ? [['isian', 'Isian tambahan']] : []), ['cabang', 'Cabang & gudang'], ['setuju', 'Persetujuan'], ['riwayat', 'Riwayat']].map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
-      </div>
+    <ModulePage>
+      <ModuleHero title="Pusat Konfigurasi" art="konfigurasi" help="konfigurasi"
+        desc={`Atur profil, modul, dan struktur ${kos.name}. Perubahan penting dicatat dan ${owner ? 'langsung diterapkan setelah Anda konfirmasi' : 'menunggu persetujuan pemilik'}.`} />
+      <ModuleMetrics label="Ringkasan konfigurasi" items={[
+        { key: 'mod', tone: 'green', icon: '/layers', label: 'Modul aktif', value: activeMods, caption: `dari ${cat.length} modul` },
+        { key: 'br', tone: 'blue', icon: '/toko', label: 'Cabang & gudang', value: branches.filter((b) => b.active !== false).length || 1, caption: branches.length ? 'lokasi aktif' : 'lokasi utama' },
+        { key: 'wait', tone: pending.length ? 'gold' : 'green', icon: 'clock', label: 'Permintaan menunggu', value: pending.length, href: pending.length ? '/persetujuan' : undefined },
+        { key: 'his', tone: 'gold', icon: '/aktivitas', label: 'Perubahan tercatat', value: hist?.length || 0, caption: 'terakhir' },
+      ]} />
+      {kos?.category_code && <ModuleNote icon="/konfirmasi">Konfigurasi awal (layanan, info bisnis, modul yang disetujui) ada di <Link href="/konfirmasi">Pusat Konfirmasi →</Link></ModuleNote>}
+      <ModuleTabs label="Bagian konfigurasi" value={tab} onChange={setTab} tabs={[['modul', 'Modul', '/layers'], ['saran', 'Saran', 'info'], ['profil', 'Profil', '/pengaturan'], ENTITY_FOR[kos.business_type] && ['isian', 'Isian tambahan', '/catatan'], ['cabang', 'Cabang & gudang', '/toko'], ['setuju', 'Persetujuan', '/persetujuan', pending.length || null], ['riwayat', 'Riwayat', '/aktivitas']]} />
 
       {tab === 'isian' && <IsianTab kos={kos} owner={canArea(kos, 'settings')} onSaved={refresh} />}
       {tab === 'modul' && <ModulTab cat={cat} kos={kos} onOpen={setOpen} />}
-      {tab === 'modul' && <>
-        <span className="small muted">Menonaktifkan modul hanya menyembunyikan menunya dan menolak pemakaiannya di server — data lama tidak dihapus dan kembali saat diaktifkan lagi.</span>
-      </>}
+      {tab === 'modul' && <ModuleNote>Menonaktifkan modul hanya menyembunyikan menunya dan menolak pemakaiannya di server — data lama tidak dihapus dan kembali saat diaktifkan lagi.</ModuleNote>}
 
       {tab === 'saran' && <Rekomendasi />}
       {tab === 'profil' && <ProfileTab kos={kos} owner={owner} onSaved={refresh} />}
       {tab === 'cabang' && <BranchTab kosId={kosId} owner={owner} branches={branches} onSaved={() => { load(); loadKos(); }} />}
 
       {tab === 'setuju' && (
-        <section className="panel">
+        <ModuleSection icon="/persetujuan" title="Persetujuan">
           <span className="small">Semua permintaan persetujuan (termasuk perubahan modul) kini ada di menu <b>Persetujuan</b>.</span>
           <Link href="/persetujuan"><button className="primary">Buka Persetujuan</button></Link>
           {reqs.length > 0 && <details><summary className="small">Permintaan lama ({reqs.length})</summary><div className="list">{reqs.map((r) => (
             <div className="li" key={r.id}><span className="small">{r.action === 'aktifkan' ? 'Aktifkan' : 'Nonaktifkan'} {name(r.module_code)} · {r.requested_by}</span><span className="chip void">{r.status}</span></div>
           ))}</div></details>}
-        </section>
+        </ModuleSection>
       )}
 
       {tab === 'riwayat' && (!hist?.length ? <Empty title="Belum ada perubahan" /> : (
-        <section className="panel"><div className="list">{hist.map((h) => (
+        <ModuleSection icon="/aktivitas" title="Riwayat perubahan" sub="Siapa mengubah apa, dicatat otomatis"><div className="list">{hist.map((h) => (
           <div className="li" key={h.id} style={{ alignItems: 'flex-start' }}>
             <div className="main">
               <b className="small">{ACT[h.action] || h.action}{h.target && h.target !== 'profil' && h.target !== 'modul' ? `: ${name(h.target)}` : ''}</b>
@@ -91,11 +93,11 @@ export default function Konfigurasi() {
             </div>
             <div style={{ textAlign: 'right' }}>{h.risk && <span className={'chip ' + (RISK[h.risk]?.[1] || '')}>{h.risk}</span>}<br /><span className="small muted" style={{ whiteSpace: 'nowrap' }}>{when(h.created_at)}</span></div>
           </div>
-        ))}</div></section>
+        ))}</div></ModuleSection>
       ))}
 
       {open && <ModuleSheet m={open} owner={owner} kosId={kosId} onClose={() => setOpen(null)} onDone={() => { setOpen(null); refresh(); }} />}
-    </div>
+    </ModulePage>
   );
 }
 

@@ -1,0 +1,51 @@
+/* Kerangka halaman modul PRASARA (lihat components/ModulePage.jsx). Hero/aksi/metrik = EventPage.module.css. */
+.page { --mp-mint: color-mix(in srgb, var(--brand-2) 12%, var(--surface)); }
+.page :global(.panel) { border-radius: 14px; }
+.hero h1 { margin-bottom: 6px; }
+
+.tabs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px; margin: 0 -2px; -webkit-overflow-scrolling: touch; }
+.tabs::-webkit-scrollbar { display: none; }
+.tabs button { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 7px 13px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--surface); color: var(--muted); font: inherit; font-size: 14px; font-weight: 650; white-space: nowrap; cursor: pointer; }
+.tabs button svg { flex: none; color: var(--brand-2); }
+.tabs button.on { background: #08762e; border-color: transparent; color: #fff; }
+.tabs button.on svg { color: #fff; }
+.count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; font-size: 11.5px;
+  background: color-mix(in srgb, var(--brand-2) 14%, var(--surface)); color: var(--brand-2); }
+.tabs button.on .count { background: rgb(255 255 255 / 22%); color: #fff; }
+
+.section { display: grid; gap: 10px; min-width: 0; padding: clamp(12px, 3vw, 18px); border: 1px solid var(--line); border-radius: 14px;
+  background: var(--surface); box-shadow: 0 2px 8px rgb(8 38 28 / 5%); }
+.section[data-tone=att] { border-color: color-mix(in srgb, var(--att, #d97706) 35%, var(--line)); }
+.sectionHead { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.sectionIcon { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 11px; background: var(--mp-mint); color: var(--brand-2); }
+.sectionTitle { flex: 1; min-width: 0; }
+.sectionTitle h2 { margin: 0; font-size: clamp(16px, 3.6vw, 19px); line-height: 1.25; letter-spacing: -.015em; overflow-wrap: anywhere; }
+.sectionTitle p { margin: 2px 0 0; color: var(--muted); font-size: 13px; line-height: 1.4; }
+.sectionAction { flex: none; display: flex; gap: 6px; align-items: center; }
+.section :global(.list) { margin: 0; }
+
+.note { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: 12px; background: var(--mp-mint);
+  color: var(--fg); font-size: 13px; line-height: 1.45; }
+.note > svg { flex: none; margin-top: 1px; color: var(--brand-2); }
+.note > div { min-width: 0; overflow-wrap: anywhere; }
+.note[data-tone=att] { background: color-mix(in srgb, #f3c94f 18%, var(--surface)); }
+.note[data-tone=att] > svg { color: #9b6100; }
+
+.filter { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 6px 8px 6px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.filter > svg { flex: none; color: var(--brand-2); }
+.filterLabel { flex: none; color: var(--muted); font-size: 14px; padding-right: 10px; border-right: 1px solid var(--line); }
+.filterBody { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.filterBody > input, .filterBody > select { flex: 1; min-width: 0; border: 0; background: transparent; padding-inline: 0; font-weight: 650; }
+.filterBody > input:focus, .filterBody > select:focus { outline: none; }
+.filter:focus-within { outline: 2px solid var(--brand-2); outline-offset: 2px; }
+
+/* Laptop: dua kolom untuk bagian yang ditandai .split */
+.split { display: grid; gap: clamp(12px, 3vw, 18px); min-width: 0; }
+@media (min-width: 1024px) {
+  .split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+  .tabs button { min-height: 42px; }
+}
+
+.heroBtn :global(button) { background: rgb(255 255 255 / 14%); color: #fff; border: 1px solid rgb(255 255 255 / 45%); }
+.page button:disabled { cursor: not-allowed; }

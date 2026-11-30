@@ -1,4 +1,5 @@
 'use client';
+import TransactionWhatsApp from '@/components/TransactionWhatsApp';
 import IsianTambahan from '@/components/IsianTambahan';
 import KontakBisnis from '@/components/KontakBisnis';
 import { useBaru } from '@/lib/useBaru';
@@ -12,11 +13,12 @@ import { supabase } from '@/lib/supabase';
 import { useKos } from '@/components/KosProvider';
 import PageHelp from '@/components/PageHelp';
 import { DataTable, FilterToolbar } from '@/components/Page';
+import { SheetEmpty } from '@/components/SmartDetailSheet';
 import { Sheet, Field, Loading, Empty, run, toast } from '@/components/ui';
 import CrmTimeline from '@/components/CrmTimeline';
 import { rp, tgl, errMsg, waLink, angka, parseRp, today } from '@/lib/format';
 import { diffText } from '@/lib/riwayat';
-import { canArea, moduleOn } from '@/lib/business';
+import { canArea, moduleOn, isEvent } from '@/lib/business';
 
 const KIND = { pelanggan: 'Pelanggan', supplier: 'Supplier' };
 const TIPE = { umum: 'Umum', reseller: 'Reseller', distributor: 'Distributor', institusi: 'Institusi' };
@@ -24,22 +26,25 @@ const phoneKey = (phone) => String(phone || '').replace(/\D/g, '').replace(/^(62
 const initials = (name) => name.trim().split(/\s+/).map((word) => word[0]).filter(Boolean).slice(0, 2).join('').toUpperCase();
 const ST = { batal: 'Batal', dipesan: 'Dipesan', sebagian: 'Sebagian' };
 
-// Pelanggan & supplier: daftar, saldo kasbon/utang, riwayat transaksi, ubah nama & nomor
-export default function Kontak() {
+// Pelanggan & supplier: daftar, saldo kasbon/utang, riwayat transaksi, ubah nama & nomor.
+// Bisnis event (workspace Event): menu "Pelanggan (Client)" = hanya pelanggan, menu "Vendor" (mode='vendor') = hanya supplier
+// — data kontak yang SAMA (tanpa tabel vendor terpisah).
+export default function Kontak({ mode }) {
   const { kosId, kos, ver, user, bump } = useKos();
   if (!kosId || !kos || !user) return <Loading />;
   const fin = canArea(kos, 'finance');
-  return <ContactsWorkspace key={`${kosId}:${user.id}:${fin}`} {...{ kosId, kos, ver, fin, bump }} />;
+  const only = mode === 'vendor' ? 'supplier' : isEvent(kos) ? 'pelanggan' : null;
+  return <ContactsWorkspace key={`${kosId}:${user.id}:${fin}:${only}`} {...{ kosId, kos, ver, fin, bump, only }} />;
 }
 
-function ContactsWorkspace({ kosId, kos, ver, fin, bump }) {
+function ContactsWorkspace({ kosId, kos, ver, fin, bump, only }) {
   const [rows, setRows] = useState(null);
   const [err, setErr] = useState(null);
-  const [tab, setTab] = useState(fin ? 'pelanggan' : 'supplier');
-  useEffect(() => { if (new URLSearchParams(window.location.search).get('tab') === 'supplier') setTab('supplier'); }, []);
+  const [tab, setTab] = useState(only || (fin ? 'pelanggan' : 'supplier'));
+  useEffect(() => { if (!only && new URLSearchParams(window.location.search).get('tab') === 'supplier') setTab('supplier'); }, [only]);
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(null);
-  useBaru(() => setOpen({ kind: !fin || new URLSearchParams(window.location.search).get('tab') === 'supplier' ? 'supplier' : 'pelanggan' }));
+  useBaru(() => setOpen({ kind: only || (!fin || new URLSearchParams(window.location.search).get('tab') === 'supplier' ? 'supplier' : 'pelanggan') }));
   const viewedLink = useRef(null);
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get('kontak');
@@ -95,19 +100,19 @@ function ContactsWorkspace({ kosId, kos, ver, fin, bump }) {
     <div className={styles.page}>
       <section className={styles.hero} aria-label="Customer & Supplier Management Center">
         <div className={styles.heroCopy}>
-          <h1>Pelanggan &amp; Supplier</h1>
-          <p>Kelola data kontak, sisa kasbon dan utang, serta riwayat transaksi.</p>
+          <h1>{only === 'supplier' && isEvent(kos) ? 'Vendor' : only === 'supplier' ? 'Supplier' : only ? 'Pelanggan (Client)' : <>Pelanggan &amp; Supplier</>}</h1>
+          <p>{only === 'supplier' ? 'Vendor & pemasok: kontak, utang, dan riwayat belanja. Biaya vendor ditandai ke event di halaman setiap event.'
+            : only ? 'Klien event: kontak, piutang, dan riwayat transaksi.' : 'Kelola data kontak, sisa kasbon dan utang, serta riwayat transaksi.'}</p>
           <PageHelp page="kontak" label={<><NavIcon name="/buku-besar" size={17} /> Panduan Kontak <NavIcon name="next" size={14} /></>} />
         </div>
-        <span className={styles.heroArt}><Image src="/pelanggan-supplier.webp" alt="" fill sizes="(max-width: 600px) 36vw, 300px" priority /></span>
+        <span className={styles.heroArt}><Image src={only === 'supplier' && isEvent(kos) ? '/event/vendor.webp' : '/pelanggan-supplier.webp'} alt="" fill sizes="(max-width: 600px) 36vw, 300px" priority /></span>
       </section>
       <div className={styles.actions}>
-        {fin && <button onClick={() => setOpen({ kind: 'pelanggan' })}><NavIcon name="/penghuni" />＋ Pelanggan</button>}
-        <button onClick={() => setOpen({ kind: 'supplier' })}><NavIcon name="/barang" />＋ Supplier</button>
-        <button onClick={() => setMenu('import')}><NavIcon name="upload" />Import Kontak</button>
+        {fin && only !== 'supplier' && <button onClick={() => setOpen({ kind: 'pelanggan' })}><NavIcon name="/penghuni" />＋ Pelanggan</button>}
+        {only !== 'pelanggan' && <button onClick={() => setOpen({ kind: 'supplier' })}><NavIcon name="/barang" />＋ {only && isEvent(kos) ? 'Vendor' : 'Supplier'}</button>}
         <button onClick={() => setMenu('more')}><NavIcon name="more" />Lainnya</button>
       </div>
-      {fin && <div className={styles.tabs} aria-label="Jenis kontak">{['pelanggan', 'supplier'].map((kind) => (
+      {fin && !only && <div className={styles.tabs} aria-label="Jenis kontak">{['pelanggan', 'supplier'].map((kind) => (
         <button key={kind} onClick={() => changeTab(kind)} aria-pressed={tab === kind}>{KIND[kind]} ({angka(counts[kind])})</button>
       ))}</div>}
       <div className={styles.metrics}>
@@ -157,18 +162,19 @@ function ContactsWorkspace({ kosId, kos, ver, fin, bump }) {
       {menu === 'more' && <Sheet title="Lainnya" onClose={() => setMenu(null)}>
         {fin && <button onClick={() => setMenu('duplicates')}>Tinjau Duplikasi Pelanggan</button>}
         <button onClick={() => { setArsip(!arsip); setFilter('all'); setMenu(null); }}>{arsip ? 'Kembali ke daftar aktif' : 'Lihat Arsip Kontak'}</button>
-        <button onClick={() => setMenu('import')}>Import Kontak</button>
       </Sheet>}
       {menu === 'duplicates' && fin && <Sheet title="Kemungkinan Duplikasi Pelanggan" onClose={() => setMenu(null)}>
-        <p>Nomor yang sama dapat dipakai oleh lebih dari satu orang. Periksa detail identitas, riwayat, dan saldo setiap kontak.</p>
+        {duplicateGroups.length > 0 && <p>Nomor yang sama dapat dipakai oleh lebih dari satu orang. Periksa detail identitas, riwayat, dan saldo setiap kontak.</p>}
         {duplicateGroups.length ? duplicateGroups.map((group) => <section className="panel" key={group[0].id}>
           <b>{group[0].phone}</b>
           {group.map((row) => <button key={row.id} onClick={() => { setMenu(null); setOpen(row); }}>{row.name} · {angka(row.trx || 0)} transaksi · {rp(row.balance)}</button>)}
-        </section>) : <p>Tidak ada nomor yang sama pada pelanggan aktif.</p>}
+        </section>) : <SheetEmpty icon="/penghuni" title="Tidak ada nomor yang sama"
+          text="Kontak pelanggan aktif tidak memiliki nomor WhatsApp yang tercatat lebih dari sekali.">
+          <button className="primary" onClick={() => setMenu(null)}>Kembali ke daftar kontak</button>
+        </SheetEmpty>}
         {duplicateGroups.length > 0 && <button onClick={viewDuplicates}>Tampilkan di Daftar</button>}
-        <p className="small muted">Penggabungan kontak masih berupa usulan. Peninjauan ini tidak memindahkan transaksi atau saldo.</p>
+        {duplicateGroups.length > 0 && <p className="small muted">Peninjauan hanya menampilkan kontak dan saldo masing-masing.</p>}
       </Sheet>}
-      {menu === 'import' && <Sheet title="Import Kontak" onClose={() => setMenu(null)}><p>Import kontak masih berupa usulan pengembangan.</p></Sheet>}
       {open && <Detail c={open} fin={fin} kosId={kosId} kos={kos} onTasksChanged={bump} onClose={() => setOpen(null)} onSaved={() => { setOpen(null); load(); }} onReload={load} />}
     </div>
   );
@@ -208,7 +214,7 @@ function Detail({ c, fin, kosId, kos, onTasksChanged, onClose, onSaved, onReload
       {!isNew && phoneKey(c.phone) && <a className={styles.whatsapp} href={waLink(c.phone, '')} target="_blank" rel="noreferrer">Buka WhatsApp</a>}
       {!isNew && bal > 0 && <div className="row">
         <Link href="/kas"><button className="sm primary">{c.kind === 'pelanggan' ? 'Terima bayar di Kas' : 'Bayar di Kas'}</button></Link>
-        {c.kind === 'pelanggan' && c.phone && <a href={waLink(c.phone, `Halo ${c.name}, ini pengingat dari ${kos.name}. Sisa kasbon Anda ${rp(bal)}. Terima kasih.`)} target="_blank" rel="noreferrer"><button className="sm">Ingatkan WA</button></a>}
+        {c.kind === 'pelanggan' && c.phone && <TransactionWhatsApp kind="sale" receivables={{kosId,contact:c.id}} phone={c.phone} text={`Halo ${c.name}, ini pengingat dari ${kos.name}. Sisa kasbon Anda ${rp(bal)}. Terima kasih.`} className="sm">Ingatkan WA</TransactionWhatsApp>}
       </div>}
       <Field label="Nama"><input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} /></Field>
       <Field label="No. WhatsApp"><input inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="08…" /></Field>

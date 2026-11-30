@@ -2,8 +2,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useKos } from '@/components/KosProvider';
-import PageHelp from '@/components/PageHelp';
-import { PageHeader, DataTable } from '@/components/Page';
+import { DataTable } from '@/components/Page';
+import { ModulePage, ModuleHero, ModuleActions, ModuleMetrics, ModuleSection, ModuleNote } from '@/components/ModulePage';
 import { Field, Loading, Sheet, toast } from '@/components/ui';
 import FiturUpgrade from '@/components/FiturUpgrade';
 import { GrowthSheet } from '@/components/GrowthOffer';
@@ -68,22 +68,37 @@ export default function Karyawan() {
   const full = d.used >= d.limit;
   const ajak = `Halo, Anda saya tambahkan sebagai karyawan di ${kos.name} (PRASARA).\n1. Buka ${SITE_URL}/masuk\n2. Pilih Daftar, pakai email ini, buat kata sandi, lalu konfirmasi lewat email.\n3. Masuk — menu kerja Anda langsung muncul.\nUndangan berlaku 14 hari.`;
 
+  const lim = d.limit >= 1000 ? null : d.limit;
   return (
-    <div className="stack">
-      <PageHeader title="Karyawan" help={<PageHelp page="karyawan" />} desc={<>Karyawan masuk dengan email & kata sandinya sendiri dan hanya melihat menu sesuai perannya. Terpakai {d.used} dari {d.limit >= 1000 ? 'tanpa batas' : `${d.limit} (paket ini)`}.</>} />
+    <ModulePage>
+      <ModuleHero title="Karyawan" art="karyawan" help="karyawan"
+        desc="Karyawan masuk dengan email & kata sandinya sendiri dan hanya melihat menu sesuai perannya. Izin diperiksa di database." />
+      <ModuleActions items={[
+        { key: 'inv', label: 'Undang Karyawan', icon: 'plus', primary: true, onClick: () => { emailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); emailRef.current?.focus(); } },
+        { key: 'sdm', label: 'SDM & Gaji', icon: '/sdm', href: '/sdm' },
+        { key: 'ok', label: 'Persetujuan', icon: '/persetujuan', href: '/persetujuan' },
+        { key: 'plan', label: 'Langganan', icon: '/langganan', href: '/langganan' },
+      ]} />
+      <ModuleMetrics label="Ringkasan karyawan" items={[
+        { key: 'used', tone: full ? 'red' : 'green', icon: '/karyawan', label: 'Kuota terpakai', value: lim ? `${d.used} / ${lim}` : d.used, caption: lim ? 'batas paket ini' : 'tanpa batas' },
+        { key: 'act', tone: 'blue', icon: 'done', label: 'Karyawan aktif', value: staff.filter((m) => m.active).length },
+        { key: 'inv', tone: 'gold', icon: 'clock', label: 'Menunggu masuk', value: d.invites.filter((i) => !i.expired).length },
+        { key: 'off', tone: inactive ? 'red' : 'green', icon: 'lock', label: 'Nonaktif / kedaluwarsa', value: inactive },
+      ]} />
 
-      <form className="panel" onSubmit={invite}>
-        <h3>Undang karyawan</h3>
+      <ModuleSection icon="plus" title="Undang karyawan" sub="Karyawan mendaftar dengan email ini, lalu menu kerjanya langsung muncul">
+      <form className="stack" onSubmit={invite}>
         <Field label="Email karyawan"><input ref={emailRef} type="email" inputMode="email" autoCapitalize="none" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="nama@gmail.com" /></Field>
         <Field label="Peran"><select value={role} onChange={(e) => setRole(e.target.value)}>{d.roles.map((r) => <option key={r} value={r}>{ROLES[r]?.name || r}</option>)}</select></Field>
         <span className="small muted">{ROLES[role]?.desc}</span>
         {full && <div className="notice">Batas karyawan paket ini sudah tercapai. Hapus yang tidak dipakai atau upgrade paket di Langganan.</div>}
         <button className="primary" disabled={busy || !email.trim()}>Undang</button>
       </form>
+      </ModuleSection>
+
 
       {d.invites.length > 0 && (
-        <section className="panel">
-          <h3>Menunggu masuk</h3>
+        <ModuleSection icon="clock" title="Menunggu masuk" sub="Undangan berlaku 14 hari">
           <div className="list">{d.invites.map((i) => (
             <div className="li" key={i.id} style={{ alignItems: 'flex-start' }}>
               <div className="main"><b className="small">{i.email}</b><span className="small muted">{ROLES[i.role]?.name} · diundang {tgl(String(i.created_at).slice(0, 10))}</span>
@@ -94,17 +109,16 @@ export default function Karyawan() {
               <button className="sm ghost danger" disabled={busy} onClick={() => call('team_invite_delete', { p_id: i.id }, 'Undangan dihapus', `Hapus undangan ${i.email}?`)}>Hapus</button>
             </div>
           ))}</div>
-        </section>
+        </ModuleSection>
       )}
 
-      <section className="panel">
-        <h3>Daftar karyawan</h3>
+      <ModuleSection icon="/karyawan" title="Daftar karyawan" sub={`${staff.length} orang`}>
         {staff.length === 0 ? <span className="small muted">Belum ada karyawan.</span> : (() => {
-          const chipsOf = (m) => {(m.areas || Object.keys(m.perms || {}).length > 0 || m.can_approve) && <div className="row small">
+          const chipsOf = (m) => ((m.areas || Object.keys(m.perms || {}).length > 0 || m.can_approve) && <div className="row small">
               {m.areas && <span className="chip">{d.fitur?.modul ? 'Modul: ' : 'Modul (tidak berlaku di paket ini): '}{m.areas.map((a) => AREA_NAMES[a]?.[0] || a).join(', ')}</span>}
               {Object.keys(m.perms || {}).length > 0 && <span className="chip">{Object.keys(m.perms).length} izin khusus{d.fitur?.granular ? '' : ' (tidak berlaku)'}</span>}
               {m.can_approve && <span className="chip good">Penyetuju tingkat 1{d.fitur?.bertingkat ? '' : ' (tidak berlaku)'}</span>}
-            </div>};
+            </div>);
           const roleSel = (m) => <select value={m.role} disabled={busy} onChange={(e) => call('team_update', { p_kos: kosId, p_user: m.user_id, p_role: e.target.value, p_active: m.active }, 'Peran diubah')} aria-label={`Peran ${m.email}`} style={{ flex: 1 }}>
                 {d.roles.map((r) => <option key={r} value={r}>{ROLES[r]?.name || r}</option>)}
               </select>;
@@ -133,20 +147,19 @@ export default function Karyawan() {
               {multi && <label className="row small" style={{ flexWrap: 'nowrap' }}><span style={{ whiteSpace: 'nowrap' }}>📍 Lokasi kerja</span>{locSel(m)}</label>}
             </>} />;
         })()}
-        {multi && <span className="small muted">Lokasi kerja yang ditetapkan tidak bisa diganti sendiri oleh karyawan: penjualan, belanja, dan perubahan stoknya selalu tercatat di lokasi itu.</span>}
+        {multi && <ModuleNote>Lokasi kerja yang ditetapkan tidak bisa diganti sendiri oleh karyawan: penjualan, belanja, dan perubahan stoknya selalu tercatat di lokasi itu.</ModuleNote>}
         {inactive > 0 && <button className="ghost" disabled={busy} onClick={() => call('team_cleanup', { p_kos: kosId }, 'Daftar dibersihkan', `Hapus ${inactive} email nonaktif/kedaluwarsa sekaligus?`)}>Bersihkan {inactive} email nonaktif / kedaluwarsa</button>}
-      </section>
+      </ModuleSection>
 
-      <section className="panel">
-        <h3>Hak akses tiap peran</h3>
+      <ModuleSection icon="/persetujuan" title="Hak akses tiap peran">
         <div className="list">{d.roles.map((r) => <div className="li" key={r} style={{ flexDirection: 'column', alignItems: 'flex-start' }}><b className="small">{ROLES[r].name}</b><span className="small muted">{ROLES[r].desc}</span></div>)}</div>
         <span className="small muted">Batasan ini diperiksa di database, bukan hanya disembunyikan dari menu. Ketuk <b>Atur akses</b> pada karyawan untuk memilih modul sendiri (Paket Bisnis), izin per tindakan, dan penyetuju tingkat 1 (Paket Pro).</span>
-      </section>
+      </ModuleSection>
 
       {akses && <AksesSheet m={akses} d={d} kosId={kosId} onClose={() => setAkses(null)} onDone={() => { setAkses(null); load(); }} />}
 
       {offer && <GrowthSheet offer={offer} kosId={kosId} onDone={() => setOffer(null)} />}
-    </div>
+    </ModulePage>
   );
 }
 

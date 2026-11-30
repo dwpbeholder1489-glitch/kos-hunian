@@ -1,4 +1,6 @@
 'use client';
+import ReceiptLinkShare from '@/components/ReceiptLinkShare';
+import TransactionWhatsApp from '@/components/TransactionWhatsApp';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -6,7 +8,7 @@ import { supabase } from '@/lib/supabase';
 import { useKos } from '@/components/KosProvider';
 import { Loading, Empty, Sheet, toast } from '@/components/ui';
 import NavIcon from '@/components/NavIcon';
-import { waLink, errMsg } from '@/lib/format';
+import { errMsg } from '@/lib/format';
 import { PrintReceiptButton, PrinterSettingsForm } from '@/components/PrinterManager';
 import { printerSettings } from '@/lib/printer';
 import { printLines } from '@/lib/printer-format.mjs';
@@ -128,10 +130,9 @@ function Receipt({ kos, sale, lines, contact }) {
       </div>}
     </div>
     <div className="receipt-actions noprint">
+      <ReceiptLinkShare id={sale.id} number={sale.number} />
       <PrintReceiptButton kosId={kos.id} renderText={renderText} portal={portal}><NavIcon name="print" size={20} />Cetak ulang</PrintReceiptButton>
-      <a href={contact?.phone ? waLink(contact.phone, whatsapp) : `https://wa.me/?text=${encodeURIComponent(whatsapp)}`} target="_blank" rel="noreferrer">
-        <NavIcon name="message" size={20} />Kirim via WhatsApp
-      </a>
+      <TransactionWhatsApp kind="sale" id={sale.id} phone={contact?.phone} text={whatsapp}><NavIcon name="message" size={20} />Kirim via WhatsApp</TransactionWhatsApp>
       <button type="button" onClick={() => setSharing(true)}><NavIcon name="upload" size={20} />Bagikan</button>
     </div>
     <details className="receipt-settings noprint" open>

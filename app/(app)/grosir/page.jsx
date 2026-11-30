@@ -1,6 +1,10 @@
 'use client';
+import TransactionWhatsApp from '@/components/TransactionWhatsApp';
 // Grosir & B2B: penawaran → pesanan (cek batas kredit) → surat jalan bertahap → faktur (penjualan grosir) → piutang.
 // Server: so_save / so_confirm / so_deliver / so_delivery_status / so_cancel, price_list_*, customer_credit, receivable_open.
+import { useSearchParams } from 'next/navigation';
+import ChatButton from '@/components/chat/ChatButton';
+import TrackingControls from '@/components/chat/TrackingControls';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -11,11 +15,14 @@ import NavIcon from '@/components/NavIcon';
 import styles from './grosir.module.css';
 import PageHelp from '@/components/PageHelp';
 import { DataTable } from '@/components/Page';
+import { SheetEmpty } from '@/components/SmartDetailSheet';
 import { Sheet, Field, Loading, Empty, toast } from '@/components/ui';
 import { rp, angka, parseRp, tgl, today, errMsg, waLink } from '@/lib/format';
 import { qtyNum, unitsOf, uid } from '@/lib/retail';
 import { canArea, pathAllowed } from '@/lib/business';
 import FiturUpgrade from '@/components/FiturUpgrade';
+import OnlineChecklist from './OnlineChecklist';
+import WholesaleInvoices from './WholesaleInvoices';
 import OrderProcurement from './OrderProcurement';
 
 const SO_ST = { penawaran: ['Penawaran', 'gold'], dikonfirmasi: ['Pesanan · belum dikirim', 'info'], sebagian: ['Dikirim sebagian', 'info'], selesai: ['Selesai', 'good'], batal: ['Batal', 'void'] };
@@ -32,6 +39,9 @@ export default function Grosir() {
 
 function GrosirWorkspace({ kosId, kos, ver }) {
   const { bump } = useKos();
+  const query = useSearchParams();
+  const requestedOrder = query.get('pesanan');
+  const requestedFocus = query.get('fokus');
   const [tab, setTab] = useState('jalan');
   useEffect(() => { try { const t = new URLSearchParams(window.location.search).get('tab'); if (['harga', 'portal', 'penawaran'].includes(t)) setTab(t); } catch {} }, []);
   const [d, setD] = useState(null);
@@ -42,12 +52,13 @@ function GrosirWorkspace({ kosId, kos, ver }) {
   const [detailMode, setDetailMode] = useState(null);
   const [linkedOrder, setLinkedOrder] = useState(undefined);
   useEffect(() => {
-    const id = new URLSearchParams(window.location.search).get('pesanan');
+    const id = requestedOrder;
     const linked = id && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id) ? id : null;
     setLinkedOrder(linked);
     setOpen(linked);
-  }, []);
-  useBaru(() => setForm({}));
+    setDetailMode(['supplier','stok','checklist'].includes(requestedFocus) ? requestedFocus : null);
+  }, [requestedOrder, requestedFocus]);
+  useBaru((value) => setForm({ online: value === 'online' }));
   const load = async () => {
     const [o, l, dv, p, u, c, pl, ro, linked, linkedLines, linkedDeliveries] = await Promise.all([
       supabase.from('so_orders').select('*').eq('kos_id', kosId).order('created_at', { ascending: false }).limit(200),
@@ -90,7 +101,7 @@ function GrosirWorkspace({ kosId, kos, ver }) {
 
   const canStock = pathAllowed(kos, '/barang');
   const contentTab = !['harga', 'portal'].includes(tab);
-  const documents = d.deliveries.filter((delivery) => delivery.status !== 'gagal');
+  const shortcutOrders = shortcut === 'order' ? quotes : running;
   const selectOrder = (id, mode = null) => {
     setShortcut(null);
     setDetailMode(mode);
@@ -112,6 +123,7 @@ function GrosirWorkspace({ kosId, kos, ver }) {
         <button className={styles.primary} onClick={() => setForm({})} disabled={!d.products.length}><span aria-hidden="true">+</span> Penawaran</button>
         <button onClick={() => setShortcut('order')}><NavIcon name="/penjualan" />Buat Pesanan</button>
         <button onClick={() => setShortcut('delivery')}><NavIcon name="/grosir" />Buat Surat Jalan</button>
+        <Link href="/pesanan-online"><NavIcon name="cart" />Pesanan Online</Link>
         <button onClick={() => setShortcut('more')}><NavIcon name="/beranda" />Lainnya</button>
       </div>
 
@@ -179,20 +191,25 @@ function GrosirWorkspace({ kosId, kos, ver }) {
         <button onClick={() => { setShortcut(null); setTab('harga'); }}>Daftar Harga</button>
         <button onClick={() => { setShortcut(null); setTab('portal'); }}>Portal Pelanggan</button>
       </Sheet>}
-      {['order', 'delivery'].includes(shortcut) && <Sheet title={shortcut === 'order' ? 'Buat Pesanan' : 'Buat Surat Jalan'} onClose={() => setShortcut(null)}>
-        <p>{shortcut === 'order' ? 'Pilih penawaran yang sudah disetujui pelanggan.' : 'Pilih pesanan yang akan dikirim.'}</p>
-        {(shortcut === 'order' ? quotes : running).map((order) => <button key={order.id} onClick={() => selectOrder(order.id, shortcut === 'order' ? 'konfirmasi' : 'kirim')}>
-          {order.number} · {cust.get(order.contact_id)?.name || 'Pelanggan'}
-        </button>)}
-        {shortcut === 'order' && !quotes.length && <p>Belum ada penawaran untuk dikonfirmasi.</p>}
-        {shortcut === 'delivery' && !running.length && <p>Belum ada pesanan yang siap dikirim.</p>}
+      {['order', 'delivery'].includes(shortcut) && <Sheet title={shortcut === 'order' ? 'Buat Pesanan' : 'Buat Surat Jalan'}
+        icon={shortcut === 'order' ? '/penjualan' : '/grosir'} onClose={() => setShortcut(null)}>
+        {shortcutOrders.length > 0 ? <>
+          <p className="small muted">{shortcut === 'order' ? 'Pilih penawaran yang sudah disetujui pelanggan.' : 'Pilih pesanan yang akan dikirim.'}</p>
+          {shortcutOrders.map((order) => <button key={order.id} onClick={() => selectOrder(order.id, shortcut === 'order' ? 'konfirmasi' : 'kirim')}>
+            {order.number} · {cust.get(order.contact_id)?.name || 'Pelanggan'}
+          </button>)}
+        </> : shortcut === 'order' ? <SheetEmpty icon="/penjualan" title="Belum ada penawaran"
+          text={d.products.length ? 'Buat penawaran terlebih dahulu, lalu konfirmasi setelah pelanggan menyetujuinya.' : 'Tambahkan barang ke katalog sebelum membuat penawaran.'}>
+          {d.products.length > 0 && <button className="primary" onClick={() => { setShortcut(null); setForm({}); }}>Buat penawaran</button>}
+          {!d.products.length && pathAllowed(kos, '/barang') && <Link href="/barang">Buka katalog barang</Link>}
+        </SheetEmpty> : <SheetEmpty icon="/grosir" title="Belum ada pesanan siap dikirim"
+          text="Konfirmasi penawaran menjadi pesanan. Setelah itu, pesanan dapat dipilih untuk dibuatkan surat jalan.">
+          <button className="primary" onClick={() => { setShortcut(null); setTab('penawaran'); }}>Lihat penawaran</button>
+        </SheetEmpty>}
       </Sheet>}
-      {shortcut === 'invoice' && <Sheet title="Faktur Grosir" onClose={() => setShortcut(null)}>
-        {documents.length ? documents.map((delivery) => <Link key={delivery.id} href={`/dokumen/grosir/${delivery.order_id}?faktur=${delivery.id}`}>
-          Faktur · {delivery.number} · {tgl(delivery.ship_date)}
-        </Link>) : <p>Faktur terbit setelah surat jalan dibuat.</p>}
-      </Sheet>}
-      {form && <OrderForm kosId={kosId} kos={kos} d={d} order={form.order} onClose={() => setForm(null)} onSaved={(id) => { setForm(null); load(); selectOrder(id); }} />}
+       {shortcut === 'invoice' && <WholesaleInvoices kosId={kosId} onClose={() => setShortcut(null)}
+        canCreate={canArea(kos,'sell')} onCreate={() => setShortcut('delivery')} onChanged={bump} />}
+      {form && <OrderForm kosId={kosId} kos={kos} d={d} online={form.online} order={form.order} onClose={() => setForm(null)} onSaved={(id) => { setForm(null); load(); selectOrder(id); }} />}
       {open && d.orders.find((o) => o.id === open) && <OrderDetail key={open} initialMode={detailMode} reloadKey={ver} kos={kos} d={d} order={d.orders.find((o) => o.id === open)} onClose={() => setOpen(null)} onEdit={(o) => { setOpen(null); setForm({ order: o }); }} onChanged={bump} />}
     </div>
   );
@@ -231,7 +248,7 @@ function CreditBox({ cr, extra = 0 }) {
   );
 }
 
-function OrderForm({ kosId, kos, d, order, onClose, onSaved }) {
+function OrderForm({ kosId, kos, d, online, order, onClose, onSaved }) {
   const old = order ? d.lines.filter((l) => l.order_id === order.id) : [];
   const [contact, setContact] = useState(order?.contact_id || '');
   const [cr, setCr] = useState(null);
@@ -281,7 +298,7 @@ function OrderForm({ kosId, kos, d, order, onClose, onSaved }) {
     if (bad) return toast(`Isi jumlah dan harga ${prodById.get(bad.product_id)?.name}.`);
     if (confirm && over && owner && reason.trim().length < 3) return toast('Tulis alasan melewati batas kredit.');
     setBusy(true);
-    const { data, error } = await supabase.rpc('so_save', { p_id: id, p_kos: kosId, p: { contact_id: contact, confirm,
+    const { data, error } = await supabase.rpc('so_save', { p_id: id, p_kos: kosId, p: { contact_id: contact, confirm, ...(online ? { online: true } : {}),
       override_reason: confirm && over ? reason : null, ...f, terms_days: f.terms_days === '' ? null : f.terms_days,
       lines: lines.map((l) => ({ id: l.id || null, product_id: l.product_id, unit: l.unit, qty: qtyNum(l.qty), price: parseRp(l.price) })) } });
     setBusy(false);
@@ -292,7 +309,7 @@ function OrderForm({ kosId, kos, d, order, onClose, onSaved }) {
   };
 
   return (
-    <Sheet title={order ? `Ubah ${order.number}` : 'Penawaran / pesanan baru'} onClose={onClose}>
+    <Sheet title={order ? `Ubah ${order.number}` : online ? 'Buat Pesanan Online' : 'Penawaran / pesanan baru'} onClose={onClose}>
       <Field label="Pelanggan"><select value={contact} onChange={(e) => setContact(e.target.value)} disabled={order && order.status !== 'penawaran' && d.deliveries.some((x) => x.order_id === order.id)}>
         <option value="">— pilih pelanggan —</option>{d.customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
       {!d.customers.length && <span className="small muted">Belum ada pelanggan. Tambahkan dulu di <Link href="/kontak?baru=1">Pelanggan & supplier</Link>.</span>}
@@ -402,6 +419,8 @@ function OrderDetail({ initialMode, kos, reloadKey, d, order: o, onClose, onEdit
       : '\n\nBalas pesan ini untuk konfirmasi. Terima kasih.');
   return (
     <Sheet title={`${o.number} · ${c?.name || ''}`} onClose={onClose}>
+      <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}><ChatButton kosId={kos.id} type="so_order" id={o.id} /></div>
+      {o.status !== 'batal' && <TrackingControls track={{ type: 'so_order', id: o.id, status: o.status, prepared_at: o.prepared_at, deliveries: dvs }} onChanged={onChanged} />}
       <div className="row" style={{ gap: 6 }}><span className={'chip ' + SO_ST[o.status][1]}>{SO_ST[o.status][0]}</span>{o.source === 'portal' && <span className="chip">{o.portal_guest_hash ? 'Dari portal bisnis publik' : 'Dari portal pelanggan'}{o.portal_kind === 'penawaran' ? ' · minta penawaran' : ''}</span>}{o.customer_ref && <span className="chip">{/^po/i.test(o.customer_ref) ? '' : 'PO '}{o.customer_ref}</span>}</div>
       {o.portal_fulfillment && <div className="unitbox small">
         <b>{o.portal_fulfillment === 'antar' ? 'Kirim ke alamat' : 'Ambil di toko'}</b>
@@ -433,6 +452,10 @@ function OrderDetail({ initialMode, kos, reloadKey, d, order: o, onClose, onEdit
           : <span className="small" style={{ color: 'var(--good)' }}>Stok tersedia cukup.</span>)}
       </section>
 
+      {(o.source === 'portal' || o.online_manual) && ['dikonfirmasi','sebagian'].includes(o.status) &&
+        <OnlineChecklist key={o.updated_at} order={o} lines={lines} progress={procurement} canEdit={canArea(kos,'sell')}
+          onChanged={onChanged} focus={mode === 'checklist'} />}
+      {mode === 'stok' && <p className="notice small">Reservasi tercatat otomatis setelah konfirmasi. Lihat stok siap, kekurangan, dan pesanan supplier di Pemenuhan pesanan.</p>}
       {o.status !== 'penawaran' && <OrderProcurement order={o} reloadKey={reloadKey} editingPurchase={mode === 'supplier'}
         onEditPurchase={(edit) => setMode(edit ? 'supplier' : null)} onSaved={onChanged} onProgress={setProcurement} />}
 
@@ -458,7 +481,7 @@ function OrderDetail({ initialMode, kos, reloadKey, d, order: o, onClose, onEdit
         {['dikonfirmasi', 'sebagian'].includes(o.status) && mode !== 'kirim' && mode !== 'supplier' && <button className="primary" onClick={() => setMode('kirim')}>Buat surat jalan</button>}
         {!['selesai', 'batal'].includes(o.status) && mode !== 'supplier' && <button onClick={() => onEdit(o)}>Ubah</button>}
         <Link href={`/dokumen/grosir/${o.id}`}><button>{o.status === 'penawaran' ? 'Cetak penawaran' : 'Cetak pesanan'}</button></Link>
-        {c?.phone && <a href={waLink(c.phone, waText)} target="_blank" rel="noreferrer"><button>Kirim WA</button></a>}
+        {c?.phone && <TransactionWhatsApp kind="order" id={o.id} phone={c.phone} text={waText}>Kirim WA</TransactionWhatsApp>}
         {!['selesai', 'batal'].includes(o.status) && mode !== 'batal' && mode !== 'supplier' && <button className="ghost danger" onClick={() => setMode('batal')}>{dvs.some((x) => x.status !== 'gagal') ? 'Tutup sisa' : 'Batalkan'}</button>}
       </div>
     </Sheet>

@@ -1,4 +1,5 @@
 'use client';
+import { download } from '@/lib/zip';
 // Analisis Bisnis (Business Intelligence Center) — tata letak mengikuti gambar acuan pemilik 27 Nov 2026.
 // Data: biz_intel (jurnal + transaksi; rentang/pembanding/cabang/kategori; batas paket di server), retail_kpi & stock_health (toko).
 // Skor kesehatan, insight, dan proyeksi = aturan tertulis di lib/bizIntel.js (tanpa AI generatif, tanpa angka contoh).
@@ -14,7 +15,7 @@ import FiturUpgrade from '@/components/FiturUpgrade';
 import { PageHeader, useMedia } from '@/components/Page';
 import { Empty, Loading, Sheet, toast } from '@/components/ui';
 import { BLN, angka, errMsg, rp, tgl, today } from '@/lib/format';
-import { canArea, isKuliner } from '@/lib/business';
+import { canArea, isKuliner, pathAllowed } from '@/lib/business';
 import { useKuotaEkspor } from '@/lib/ekspor';
 import { COMPARE, HARI, HEALTH_RULES, PRESETS, compareRange, dasarFloor, daysBetween, healthScore, insights, kpis, monthName, presetRange, projection, terms } from '@/lib/bizIntel';
 import { C, Donut, Gauge, GroupBars, Heatmap, NetBars, TrendChart, Waterfall } from './Charts';
@@ -22,6 +23,7 @@ import { DetailSheet, JournalLines } from './Details';
 import { BudgetModule, CashModule, FinancialsModule, InvestModule, MapModule, ReportsModule, TaxModule } from './Modules';
 import ScenarioModule from './Scenario';
 import IndustryModule from './Industry';
+import ProfitModule from './Profit';
 import styles from './analisis.module.css';
 
 const n = (v) => Number(v || 0);
@@ -53,7 +55,7 @@ export default function Analisis() {
 
 // Filter universal: di URL (bertahan saat pindah halaman & kembali) + cadangan per perangkat
 // Modul pusat analisis (Master Blueprint BI V2.0) — lapisan presentasi atas mesin yang sudah ada
-const MODS = [['ringkasan', 'Ringkasan'], ['keuangan', 'Laporan Keuangan'], ['kas', 'Arus Kas'], ['pajak', 'Pajak'], ['anggaran', 'Anggaran'], ['skenario', 'Skenario'], ['industri', 'KPI Industri'], ['investasi', 'Investasi & Valuasi'], ['laporan', 'Laporan & Portofolio'], ['peta', 'Peta Modul']];
+const MODS = [['ringkasan', 'Ringkasan'], ['profit', 'Profitabilitas'], ['keuangan', 'Laporan Keuangan'], ['kas', 'Arus Kas'], ['pajak', 'Pajak'], ['anggaran', 'Anggaran'], ['skenario', 'Skenario'], ['industri', 'KPI Industri'], ['investasi', 'Investasi & Valuasi'], ['laporan', 'Laporan & Portofolio'], ['peta', 'Peta Modul']];
 
 function readFilter(search, kosId) {
   const get = (k) => search.get(k) || '';
@@ -232,7 +234,7 @@ function Center({ kos, kosId, ver }) {
   ];
   const topicCard = <section className={`${styles.card} ${styles.topics}`} aria-labelledby="atl">
     <h2 id="atl" className={styles.cardT}><span className={styles.tIco}><NavIcon name="/layers" size={20} /></span>Analisis &amp; Tindak Lanjut</h2>
-    <ul>{TOPICS.map(([key, t, s, ico]) => <li key={key}><button type="button" onClick={() => open({ type: 'topic', key })}>
+    <ul>{TOPICS.map(([key, t, s, ico]) => <li key={key}><button type="button" onClick={() => (key === 'profit' ? set({ m: 'profit' }) : open({ type: 'topic', key }))}>
       <span className={styles.topIco}>{ico}</span>
       <span><b>{t}</b><small>{s}</small></span><NavIcon name="next" size={16} /></button></li>)}</ul>
   </section>;
@@ -319,7 +321,6 @@ function Center({ kos, kosId, ver }) {
     if (d.per_lokasi) s.push({ name: 'Per lokasi', cols: ['Lokasi', T.omzet, 'Laba bersih', T.trx, 'Pembanding'], types: ['t', 'r', 'r', 'n', 'r'], rows: d.per_lokasi.map((l) => [l.lokasi, N(l.cur.pendapatan), N(l.cur.laba), l.cur.transaksi, l.cmp ? N(l.cmp.pendapatan) : null]) });
     return s;
   }
-  function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
   async function doExport(fmt) {
     if (ek.habis) return toast(ek.q?.message || 'Kuota ekspor bulan ini sudah habis.');
     const base = `Analisis-bisnis-${range.from}-${range.to}`;
@@ -327,13 +328,13 @@ function Center({ kos, kosId, ver }) {
       if (fmt === 'xlsx') {
         const { makeXlsx } = await import('@/lib/xlsx');
         const blob = makeXlsx(sheetsFor());
-        ek.jalankan('analisis_xlsx', () => download(blob, base + '.xlsx'));
+        await ek.jalankan('analisis_xlsx', () => download(blob, base + '.xlsx'));
       } else {
         const { makePdf } = await import('@/lib/pdfExport');
         const blob = await makePdf({ title: 'Analisis Bisnis', business: kos.name, type: d.jenis, subtitle: `${kos.name} · ${fmtRange(d.from, d.to)}${d.branch_name ? ' · ' + d.branch_name : ''}`,
           exported_at: new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' }), sheets: sheetsFor(),
           note: 'Angka aktual dari jurnal Pembukuan dan transaksi tercatat. Skor kesehatan & insight dihitung dengan aturan tertulis; proyeksi bukan angka aktual.' });
-        ek.jalankan('analisis_pdf', () => download(blob, base + '.pdf'));
+        await ek.jalankan('analisis_pdf', () => download(blob, base + '.pdf'));
       }
     } catch (e) { toast(errMsg(e)); }
   }
@@ -355,6 +356,7 @@ function Center({ kos, kosId, ver }) {
   const modProps = { kosId, range, cmp, ver, owner, jenis: d.jenis, retail: kasRetail };
   if (f.m !== 'ringkasan') return <div className={styles.page}>
     {header}{filterSheet}{modNav}{notes}
+    {f.m === 'profit' && <ProfitModule {...modProps} branch={f.cabang} category={f.kat} />}
     {f.m === 'keuangan' && <FinancialsModule {...modProps} />}
     {f.m === 'kas' && <CashModule {...modProps} />}
     {f.m === 'pajak' && <TaxModule {...modProps} />}
@@ -371,6 +373,11 @@ function Center({ kos, kosId, ver }) {
     {header}{filterSheet}
     {modNav}
     {notes}
+    {retail && canArea(kos, 'stock') && pathAllowed(kos, '/belanja') && <section className={styles.card}>
+      <div className={styles.cardH}><h2 className={styles.cardT}><span className={styles.tIco}><NavIcon name="/grosir" size={20} /></span>Saran Belanja Stok</h2></div>
+      <p className={styles.note}>Periksa prioritas stok lokasi kerja dan susun pesanan pemasok.</p>
+      <Link className={styles.link} href="/belanja/saran">Buka Saran Belanja Stok <NavIcon name="next" size={14} /></Link>
+    </section>}
     {kosong && <div className="notice">Belum ada transaksi tercatat pada {fmtRange(d.from, d.to)}. Angka akan muncul setelah ada penjualan, pembayaran, atau pengeluaran.</div>}
     {mobile ? <>
       {healthCard}
@@ -614,9 +621,9 @@ function BranchCard({ d, onPick }) {
 // ---------- Lembar rincian ----------
 function DetailView({ detail, d, k, T, health, ins, proj, extra, kosId, kas, range, retail, branchNote, reportHref, pembukuan, metric, open, onClose, lanjut, lock, vs }) {
   const common = { onClose };
-  if (detail.type === 'metric') return <DetailSheet {...common} title={detail.title} value={detail.value} formula={detail.formula} rows={detail.rows}
+  if (detail.type === 'metric') return <DetailSheet {...common} title={detail.title} period={fmtRange(range.from, range.to)} value={detail.value} formula={detail.formula} rows={detail.rows}
     links={[[reportHref, 'Buka laporan'], [pembukuan('laporan'), 'Laba rugi di Pembukuan']]}>
-    <h3 className={styles.sh}>Transaksi sumber ({fmtRange(range.from, range.to)})</h3>
+    <h3 className={styles.sh}>Transaksi sumber</h3>
     <JournalLines kosId={kosId} from={range.from} to={range.to} kinds={detail.kinds} retail={retail} branchNote={branchNote} />
   </DetailSheet>;
 
@@ -662,7 +669,7 @@ function DetailView({ detail, d, k, T, health, ins, proj, extra, kosId, kas, ran
   }
 
   if (detail.type === 'point') { const p = detail.p; const from = p.mulai; const to = p.grain === 'harian' ? p.mulai : monthEndOf(p.mulai);
-    return <DetailSheet {...common} title={p.label} rows={[[T.omzet, rp(p.pendapatan)], ['HPP', rp(p.hpp)], ['Biaya operasional', rp(p.biaya)], ['Laba bersih', rp(p.laba)], [T.trx, angka(p.transaksi)], [`${T.pelanggan} bertransaksi`, angka(p.pelanggan)]]}
+    return <DetailSheet {...common} title={p.label} period={fmtRange(from, to)} rows={[[T.omzet, rp(p.pendapatan)], ['HPP', rp(p.hpp)], ['Biaya operasional', rp(p.biaya)], ['Laba bersih', rp(p.laba)], [T.trx, angka(p.transaksi)], [`${T.pelanggan} bertransaksi`, angka(p.pelanggan)]]}
       links={[[`/pembukuan?tab=jurnal&bulan=${from.slice(0, 7)}`, 'Jurnal bulan ini'], [reportHref, 'Buka laporan']]}>
       <h3 className={styles.sh}>Transaksi sumber</h3><JournalLines kosId={kosId} from={from} to={to} kinds={['pendapatan', 'hpp', 'biaya']} retail={retail} branchNote={branchNote} />
     </DetailSheet>; }

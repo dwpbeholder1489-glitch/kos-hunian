@@ -98,9 +98,9 @@ function Dashboard({ kos, kosId, ver }) {
   const toolbar = <div className={styles.toolbar + ' noprint'}>
     <button onClick={() => setEditPeriod(true)}><NavIcon name="calendar" /><b>{label}</b><NavIcon name="down" size={17} /></button>
     {d?.key === requestKey && !d.error && canExport && <div className={styles.controls}>
-      <button disabled={ek.habis || exporting} onClick={() => exportReport('xlsx')}><NavIcon name="/pengeluaran" />Unduh Excel</button>
-      <button disabled={ek.habis || exporting} onClick={() => exportReport('pdf')}><NavIcon name="/resep" />Unduh PDF</button>
-      <button disabled={ek.habis || exporting} onClick={() => ek.jalankan('cetak_laporan_toko', () => window.print())}><NavIcon name="print" />Cetak</button>
+      <button disabled={ek.habis || ek.sibuk || exporting} onClick={() => exportReport('xlsx')}><NavIcon name="/pengeluaran" />Unduh Excel</button>
+      <button disabled={ek.habis || ek.sibuk || exporting} onClick={() => exportReport('pdf')}><NavIcon name="/resep" />Unduh PDF</button>
+      <button disabled={ek.habis || ek.sibuk || exporting} onClick={() => ek.jalankan('cetak_laporan_toko', () => window.print())}><NavIcon name="print" />Cetak</button>
     </div>}
   </div>;
   const periodSheet = editPeriod && <PeriodPicker period={period} range={range} onClose={() => setEditPeriod(false)}
@@ -139,12 +139,17 @@ function Dashboard({ kos, kosId, ver }) {
 
   async function exportReport(format) {
     if (ek.habis || exporting) return;
+    const prior = [
+      N(prev.diskon), -N(prev.retur), b.omzet, -b.hpp, b.kotor,
+      -N(prev.biaya), N(prev.selisih_stok), N(prev.pendapatan_lain), b.bersih,
+    ];
+    const metrics = lines.map(([name, value], index) => [name, value, prior[index], value - prior[index]]);
     const sheets = [
-      { name: 'Laba rugi', cols: ['Indikator', 'Nilai', 'Pembanding'], types: ['t', 'r', 'r'], rows: [
-        ...lines.map(([name, value]) => [name, value, ({ 'Penjualan bersih': b.omzet, HPP: -b.hpp, 'Laba kotor': b.kotor, 'Laba bersih': b.bersih })[name]]),
-        ['Selisih laba bersih dan laba kotor', a.bridge, b.bridge], ['Margin kotor', percent(a.margin), percent(b.margin)],
+      { name: 'Laba rugi', cols: ['Indikator', 'Periode ini', 'Pembanding', 'Perubahan'], types: ['t', 'r', 'r', 'r'], rows: [
+        ...metrics,
+        ['Selisih laba bersih dan laba kotor', a.bridge, b.bridge, a.bridge - b.bridge], ['Margin kotor', percent(a.margin), percent(b.margin)],
         ['Belanja barang setelah retur supplier', N(r.belanja), N(prev.belanja)], ['Pengeluaran di luar operasional', N(r.belanja_modal), N(prev.belanja_modal)],
-      ] },
+      ], totalRows: [2, 4, 8] },
       { name: 'Biaya per kategori', cols: ['Kategori', 'Biaya'], types: ['t', 'r'], rows: r.biaya_rinci.map((row) => [row.name, N(row.total)]) },
       { name: 'Produk', cols: ['Produk', 'Unit bersih', 'Penjualan', 'HPP', 'Laba kotor'], types: ['t', 'n', 'r', 'r', 'r'], rows: r.produk.map((row) => [row.name, N(row.qty), N(row.omzet), N(row.hpp), N(row.laba)]) },
       { name: 'Harian', cols: ['Tanggal', 'Transaksi', 'Penjualan bersih', 'Laba kotor'], types: ['d', 'n', 'r', 'r'], rows: r.harian.map((row) => [row.d, N(row.trx), N(row.omzet), N(row.laba)]) },
@@ -153,11 +158,11 @@ function Dashboard({ kos, kosId, ver }) {
     setExporting(true);
     try {
       if (format === 'xlsx') {
-        ek.jalankan('laporan_toko_xlsx', () => download(makeXlsx([{ name: 'Periode', cols: ['Keterangan', 'Nilai'], types: ['t', 't'], rows: [['Bisnis', kos.name], ['Periode', label], ['Pembanding', labelRange(prevRange)]] }, ...sheets]), base + '.xlsx'));
+        await ek.jalankan('laporan_toko_xlsx', () => download(makeXlsx([{ name: 'Periode', cols: ['Keterangan', 'Nilai'], types: ['t', 't'], rows: [['Bisnis', kos.name], ['Periode', label], ['Pembanding', labelRange(prevRange)]] }, ...sheets]), base + '.xlsx'));
       } else {
         const { makePdf } = await import('@/lib/pdfExport');
-        const file = await makePdf({ title: 'Laporan toko', business: kos.name, type: 'retail', subtitle: `${kos.name} · ${label}`, exported_at: today(), sheets, note: 'Laporan operasional toko berdasarkan transaksi yang tercatat.' });
-        ek.jalankan('laporan_toko_pdf', () => download(file, base + '.pdf'));
+        const file = await makePdf({ title: 'Laporan Kinerja Toko', business: kos.name, type: 'retail', subtitle: `${label} · Pembanding ${labelRange(prevRange)} · IDR`, exported_at: new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' }), sheets, note: 'Laporan operasional toko berdasarkan transaksi yang tercatat.' });
+        await ek.jalankan('laporan_toko_pdf', () => download(file, base + '.pdf'));
       }
     } catch (error) { toast(errMsg(error)); }
     finally { setExporting(false); }
@@ -173,7 +178,7 @@ function Dashboard({ kos, kosId, ver }) {
     <p className={styles.muted}>Dibandingkan dengan {labelRange(prevRange)}</p>
     <div className={styles.metrics}>
       <Metric icon="coins" label="Penjualan bersih" value={rp(a.omzet)} note={`${angka(r.trx)} transaksi`} change={delta(a.omzet, b.omzet)} primary onClick={drill('Penjualan bersih', a.omzet, grossSource, { explanation: 'Nota selesai setelah diskon dan retur, tanpa PPN.', ...comparison('Penjualan periode pembanding', b.omzet, grossSource) })} />
-      <Metric icon="/barang" label="Laba kotor" value={rp(a.kotor)} note={`Margin ${percent(a.margin)}`} change={delta(a.kotor, b.kotor)} onClick={drill('Laba kotor dan margin', a.kotor, grossSource, { explanation: 'Laba kotor = penjualan bersih − HPP. Margin kotor = laba kotor ÷ penjualan bersih.', measure: 'gross', ...comparison('Laba kotor periode pembanding', b.kotor, grossSource, { measure: 'gross' }) })} />
+      <Metric icon="/barang" label="Laba kotor" value={rp(a.kotor)} note={`Margin ${percent(a.margin)}`} change={delta(a.kotor, b.kotor)} onClick={drill('Laba kotor dan margin', a.kotor, grossSource, { explanation: 'Laba kotor = penjualan bersih − HPP. Margin kotor = laba kotor ÷ penjualan bersih.', measure: 'gross', margin: percent(a.margin), ...comparison('Laba kotor periode pembanding', b.kotor, grossSource, { measure: 'gross', margin: percent(b.margin), explanation: 'Laba kotor = penjualan bersih − HPP. Margin kotor = laba kotor ÷ penjualan bersih.' }) })} />
       <Metric icon="/analisis" label="Laba bersih" value={rp(a.bersih)} note="Setelah biaya dan penyesuaian" change={delta(a.bersih, b.bersih)} onClick={drill('Laba bersih', a.bersih, netSource, { ...reconciliation, ...comparison('Laba bersih periode pembanding', b.bersih, netSource, { bridge: [['Biaya operasional', -N(prev.biaya), 'expenses'], ['Selisih persediaan', N(prev.selisih_stok), 'stock'], ['Pemasukan lain', N(prev.pendapatan_lain), 'other']], reconcile: { net: b.bersih }, explanation: reconciliation.explanation }) })} />
       <Metric icon="/laporan" label="Laba rugi" note="Rincian penjualan, retur, biaya, dan laba" onClick={() => document.getElementById('laba-rugi-toko')?.scrollIntoView({ block: 'start' })} />
     </div>

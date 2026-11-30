@@ -1,4 +1,5 @@
 'use client';
+import TransactionWhatsApp from '@/components/TransactionWhatsApp';
 // Dokumen tagihan termin proyek: cetak (PDF) & kirim WA, berisi cara bayar bisnis. Data dari prj_invoice_get (izin finance di server).
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -6,7 +7,7 @@ import { useParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { useKos } from '@/components/KosProvider';
 import { Loading, Empty } from '@/components/ui';
-import { rp, angka, tgl, waLink, errMsg } from '@/lib/format';
+import { rp, angka, tgl, errMsg } from '@/lib/format';
 import { terbilang } from '@/lib/terbilang';
 import { logoUrl } from '@/lib/logo';
 import { invChip } from '@/components/ProyekTagihan';
@@ -35,7 +36,7 @@ export default function DokumenTagihanProyek() {
       <div className="row between noprint" style={{ flexWrap: 'wrap', gap: 8 }}>
         <Link href={`/proyek/${d.project.id}`}><button className="ghost">← Proyek</button></Link>
         <div className="row" style={{ flexWrap: 'wrap' }}>
-          {c?.phone && d.status === 'terbit' && <a href={waLink(c.phone, msg)} target="_blank" rel="noreferrer"><button>Kirim WA</button></a>}
+          {c?.phone && d.status === 'terbit' && <TransactionWhatsApp kind="project-invoice" id={id} phone={c.phone} text={msg}>Kirim WA</TransactionWhatsApp>}
           <button className="primary" onClick={() => window.print()}>Cetak / PDF</button>
         </div>
       </div>

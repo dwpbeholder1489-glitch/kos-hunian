@@ -1,13 +1,13 @@
 'use client';
 import Link from 'next/link';
 import PrinterManager from '@/components/PrinterManager';
-import PageHelp from '@/components/PageHelp';
-import { PageHeader } from '@/components/Page';
+import { ModulePage, ModuleHero, ModuleActions, ModuleSection, moduleStyles } from '@/components/ModulePage';
 import { useEffect, useRef, useState } from 'react';
 import { TPL, MAX_TPL, fill } from '@/lib/templates';
 import { compressImage } from '@/lib/image';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
+import { notifSignOut } from '@/lib/notif';
 import { useKos } from '@/components/KosProvider';
 import { useData } from '@/lib/useData';
 import { Field, Loading, run, toast } from '@/components/ui';
@@ -66,17 +66,21 @@ export default function Pengaturan() {
     if (!confirm(`Hapus kategori "${c.name}"? Pengeluaran lama tetap ada, tapi tanpa kategori.`)) return;
     if (await run(() => supabase.from('expense_categories').delete().eq('id', c.id), 'Kategori dihapus', errMsg)) bump();
   }
-  async function logout() { await supabase.auth.signOut(); router.replace('/masuk'); }
+  async function logout() { await notifSignOut(); await supabase.auth.signOut(); router.replace('/masuk'); }
 
   return (
-    <div className="stack">
-      <PageHeader title="Pengaturan" help={<PageHelp page="pengaturan" />} actions={<PrinterManager kosId={kos.id} />} />
-      {canEdit && <section className="panel">
-        <h3>Tampilan Berbagi Link</h3>
-        <p className="small muted" style={{ margin: 0 }}>Atur dan tinjau banner yang tampil saat tautan bisnis dibagikan.</p>
-        <Link href="/pengaturan/tampilan-link">Buka Tampilan Link →</Link>
-      </section>}
-      <section className="panel"><h3>Profil {noun}</h3>
+    <ModulePage>
+      <ModuleHero title="Pengaturan" art="pengaturan" help="pengaturan"
+        desc={`Profil ${noun}, cara bayar, struk & pesan, jenis biaya, serta akun Anda.`}>
+        <span className={moduleStyles.heroBtn}><PrinterManager kosId={kos.id} /></span>
+      </ModuleHero>
+      <ModuleActions items={[
+        canEdit && { key: 'link', label: 'Tampilan Link', icon: 'share', href: '/pengaturan/tampilan-link', primary: true },
+        canArea(kos, 'settings') && { key: 'konf', label: 'Konfigurasi', icon: '/konfigurasi', href: '/konfigurasi' },
+        canArea(kos, 'settings') && { key: 'exp', label: 'Pusat Pengalaman', icon: '/pengalaman', href: '/pengalaman' },
+        { key: 'akun', label: 'Akun & tampilan', icon: '/akun', href: '/akun' },
+      ]} />
+      <ModuleSection icon="/toko" title={<>Profil {noun}</>}>
         <Field label={`Nama ${noun}`}><input value={name} onChange={(e) => setName(e.target.value)} disabled={!canEdit} /></Field>
         <Field label="Alamat"><input value={addr} onChange={(e) => setAddr(e.target.value)} disabled={!canEdit} /></Field>
         {retail && <>
@@ -85,8 +89,8 @@ export default function Pengaturan() {
           {!jasa && <pre className="struk" style={{ margin: 0 }}>{strukPreview({ ...kos, name: name || kos.name, address: addr, contact_phone: phone, receipt_footer: footer })}</pre>}
         </>}
         {canEdit && <button className="primary" onClick={saveKos}>Simpan</button>}
-      </section>
-      {canEdit && !retail && <section className="panel"><h3>Info untuk penghuni</h3>
+      </ModuleSection>
+      {canEdit && !retail && <ModuleSection icon="/penghuni" title="Info untuk penghuni">
         <p className="small muted" style={{ margin: 0 }}>Tampil di portal penghuni dan dipakai asisten untuk menjawab pertanyaan. Kosongkan jika belum ada.</p>
         <Field label="No. WhatsApp pengelola"><input inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="08…" /></Field>
         <div id="cara-bayar" />
@@ -98,19 +102,19 @@ export default function Pengaturan() {
         <button className="primary" onClick={saveInfo}>Simpan info</button>
         <a href="/notifikasi" className="small">Atur ringkasan mingguan & bulanan di menu Notifikasi (lonceng) →</a>
         {kos.daily_digest !== undefined && <button onClick={sendNow} disabled={sending}>{sending ? 'Mengirim…' : 'Kirim daftar tagih sekarang (uji)'}</button>}
-      </section>}
-      {canEdit && retail && <section className="panel" id="cara-bayar"><h3>Cara bayar pelanggan</h3>
+      </ModuleSection>}
+      {canEdit && retail && <ModuleSection icon="wallet" title="Cara bayar pelanggan" id="cara-bayar">
         <p className="small muted" style={{ margin: 0 }}>Nomor rekening/e-wallet yang boleh dilihat pelanggan. Tampil di halaman bisnis hanya bila saklar di bawah dinyalakan.</p>
         <Field label="Cara bayar" hint="Nomor rekening, e-wallet, dan ketentuan bayar"><textarea value={payInfo} onChange={(e) => setPayInfo(e.target.value)} maxLength={600} placeholder={'Transfer ke BRI 1234-5678 a.n. Nama Pemilik\nKirim bukti transfer lewat WhatsApp'} /></Field>
         <button className="primary" onClick={async () => { if (await run(() => supabase.from('kos').update({ payment_info: payInfo.trim() || null }).eq('id', kos.id), 'Cara bayar disimpan', errMsg)) loadKos(); }}>Simpan cara bayar</button>
         <CaraBayarToggle kos={kos} owner={canEdit} ver={kos.payment_info} />
-      </section>}
+      </ModuleSection>}
       {canEdit && kos.business_type === 'retail' && <PajakBox kos={kos} onSaved={loadKos} />}
       {canEdit && kos.business_type === 'retail' && <StokMinusBox kos={kos} onSaved={loadKos} />}
       {canEdit && kos.business_type === 'retail' && <BatasHargaBox kos={kos} onSaved={loadKos} />}
       {canEdit && <QrisBox kosId={kos.id} noun={noun} />}
       {canEdit && !retail && kos.wa_reminder_tpl !== undefined && <TemplateBox kos={kos} onSaved={loadKos} />}
-      <section className="panel"><h3>{retail ? 'Jenis biaya' : 'Kategori pengeluaran'}</h3>
+      <ModuleSection icon="/pengeluaran" title={retail ? 'Jenis biaya' : 'Kategori pengeluaran'}>
         <div className="list">{d.categories.map((c) => (
           <div className="li" key={c.id}><div className="main"><b>{c.name}</b><span className="small muted">{KIND[c.kind]}</span></div><button className="sm ghost danger" onClick={() => delCat(c)}>Hapus</button></div>
         ))}</div>
@@ -119,9 +123,9 @@ export default function Pengaturan() {
           <Field label="Jenis"><select value={cKind} onChange={(e) => setCKind(e.target.value)}>{Object.entries(KIND).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
         </div>
         <button onClick={addCat}>Tambah kategori</button>
-      </section>
+      </ModuleSection>
       {canArea(kos, 'team') && <DataTutup />}
-      <section className="panel"><h3>Akun</h3>
+      <ModuleSection icon="/akun" title="Akun">
         <p className="small muted" style={{ margin: 0 }}>Masuk sebagai {user?.email}</p>
         {isOwner && kos.onboarding_emails !== undefined && <label className="row small" style={{ fontWeight: 700 }}><input type="checkbox" style={{ width: 22, minHeight: 22 }} checked={kos.onboarding_emails}
           onChange={async (e) => { const v = e.target.checked; if (await run(() => supabase.from('kos').update({ onboarding_emails: v }).eq('id', kos.id), v ? 'Email arahan dinyalakan' : 'Email arahan dimatikan', errMsg)) loadKos(); }} /> Email arahan dari PRASARA selama masa coba (paling banyak 1 email tiap 2 hari)</label>}
@@ -129,8 +133,8 @@ export default function Pengaturan() {
           <button onClick={() => router.push('/mulai')}>+ Tambah bisnis lain</button>
           <button className="danger" onClick={logout}>Keluar</button>
         </div>
-      </section>
-    </div>
+      </ModuleSection>
+    </ModulePage>
   );
 }
 
@@ -153,7 +157,7 @@ function QrisBox({ kosId, noun }) {
     try { await save(await compressImage(f, 1100, 0.9)); } catch (er) { toast(er.message); }
   }
   return (
-    <section className="panel"><h3>QRIS {noun}</h3>
+    <ModuleSection icon="barcode" title={<>QRIS {noun}</>}>
       <p className="small muted" style={{ margin: 0 }}>{noun === 'kos' ? 'Tampil di portal penghuni (dan formulir pendaftaran bila diizinkan) agar mereka bisa langsung scan dan bayar.' : 'Tampil di halaman bisnis bila saklar "Tampilkan rekening/QRIS" dinyalakan, agar pelanggan bisa langsung scan dan bayar.'} Pakai screenshot atau foto QRIS dari aplikasi bank / merchant Anda yang tajam dan tidak terpotong.</p>
       {img === undefined ? <p className="small muted" style={{ margin: 0 }}>Memuat…</p> : img ? (
         <img src={img} alt={`QRIS ${noun}`} className="qris" />
@@ -161,7 +165,7 @@ function QrisBox({ kosId, noun }) {
       <label className="f">{img ? 'Ganti gambar QRIS' : 'Unggah gambar QRIS'}<input type="file" accept="image/*" onChange={pick} disabled={busy} /></label>
       {img && <button className="sm ghost danger" onClick={() => confirm('Hapus gambar QRIS?') && save(null)} disabled={busy}>Hapus QRIS</button>}
       <p className="small muted" style={{ margin: 0 }}>Setelah mengganti QRIS, uji dengan satu pembayaran kecil.</p>
-    </section>
+    </ModuleSection>
   );
 }
 
@@ -193,7 +197,7 @@ function TemplateBox({ kos, onSaved }) {
   }
 
   return (
-    <section className="panel" id="pesan"><h3>Teks pesan WhatsApp</h3>
+    <ModuleSection icon="message" title="Teks pesan WhatsApp" id="pesan">
       <p className="small muted" style={{ margin: 0 }}>Sesuaikan kata-kata pesan yang dikirim ke penghuni. Ketuk kata berwarna untuk menyisipkannya; saat dikirim, kata itu otomatis diganti dengan data penghuni.</p>
       {['reminder', 'portal'].map((k) => {
         const t = TPL[k];
@@ -215,7 +219,7 @@ function TemplateBox({ kos, onSaved }) {
         );
       })}
       <button className="primary" onClick={save} disabled={busy}>{busy ? 'Menyimpan…' : 'Simpan teks pesan'}</button>
-    </section>
+    </ModuleSection>
   );
 }
 
@@ -229,8 +233,7 @@ function StokMinusBox({ kos, onSaved }) {
     ['peringatkan', 'Izinkan + peringatan', 'Kasir melihat peringatan jelas saat stok tidak cukup, tetapi tetap bisa menjual.'],
     ['tolak', 'Tolak', 'Penjualan ditolak bila stok di lokasi itu tidak cukup. Catat dulu barang masuk/mutasi. Cocok bila stok selalu dicatat rapi.']];
   return (
-    <section className="panel">
-      <h3>Stok minus di Kasir</h3>
+    <ModuleSection icon="/barang" title="Stok minus di Kasir">
       <span className="small muted">Bagaimana Kasir bersikap bila barang yang dijual melebihi stok tercatat. Berlaku untuk penjualan (Kasir & surat jalan grosir), bukan untuk penyesuaian stok.</span>
       {opts.map(([k, l, h]) => (
         <label key={k} className="row small" style={{ alignItems: 'flex-start', flexWrap: 'nowrap' }}>
@@ -239,7 +242,7 @@ function StokMinusBox({ kos, onSaved }) {
         </label>
       ))}
       <button className="primary" onClick={save}>Simpan aturan stok</button>
-    </section>
+    </ModuleSection>
   );
 }
 
@@ -256,8 +259,7 @@ function BatasHargaBox({ kos, onSaved }) {
     if (await run(() => supabase.rpc('price_policy_set', { p_kos: kos.id, p_max_disc: a, p_min_margin: b }), 'Batas diskon & margin disimpan', errMsg)) onSaved();
   };
   return (
-    <section className="panel">
-      <h3>Batas diskon & margin di Kasir</h3>
+    <ModuleSection icon="/promo" title="Batas diskon & margin di Kasir">
       <span className="small muted">Kosongkan bila tidak ingin dibatasi. Bila diisi, penjualan dengan diskon manual di atas batas atau margin di bawah minimum hanya bisa disimpan bila pemilik/pengelola mengizinkan dengan alasan (tercatat). Diskon promo otomatis tidak dihitung.</span>
       <div className="row">
         <Field label="Diskon manual maks. (%)"><input inputMode="decimal" value={maxDisc} onChange={(e) => setMaxDisc(e.target.value)} placeholder="tanpa batas" /></Field>
@@ -265,7 +267,7 @@ function BatasHargaBox({ kos, onSaved }) {
       </div>
       <span className="small muted">Margin = (total jual − modal barang) ÷ total jual, dari harga yang sudah termasuk PPN. Contoh: jual Rp10.000, modal Rp8.000 → margin 20%.</span>
       <button className="primary" onClick={save}>Simpan batas</button>
-    </section>
+    </ModuleSection>
   );
 }
 
@@ -280,8 +282,7 @@ function PajakBox({ kos, onSaved }) {
     if (await run(() => supabase.rpc('tax_settings_set', { p_kos: kos.id, p_active: on, p_rate: on ? r : null, p_npwp: npwp }), on ? 'PPN aktif untuk penjualan berikutnya' : 'PPN dinonaktifkan', errMsg)) onSaved();
   };
   return (
-    <section className="panel">
-      <h3>Pajak (PPN)</h3>
+    <ModuleSection icon="coins" title="Pajak (PPN)">
       <span className="small muted">Untuk toko yang sudah Pengusaha Kena Pajak (PKP). Harga jual di kasir dianggap <b>sudah termasuk PPN</b>; sistem memisahkan bagian PPN di struk, jurnal (PPN keluaran), dan laporan PPN bulanan. Barang yang tidak dikenai PPN ditandai di menu Barang (Bebas PPN).</span>
       <label className="row small"><input type="checkbox" style={{ width: 22, minHeight: 22 }} checked={on} onChange={(e) => setOn(e.target.checked)} />Toko saya memungut PPN</label>
       {on && <div className="row">
@@ -290,6 +291,6 @@ function PajakBox({ kos, onSaved }) {
       </div>}
       <span className="small muted">Perubahan berlaku untuk penjualan berikutnya; transaksi lama tidak diubah. Pastikan tarif sesuai aturan pajak yang berlaku untuk usaha Anda — tanyakan konsultan pajak bila ragu.</span>
       <button className="primary" onClick={save}>Simpan pajak</button>
-    </section>
+    </ModuleSection>
   );
 }

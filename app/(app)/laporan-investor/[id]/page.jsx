@@ -6,10 +6,11 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { useKos } from '@/components/KosProvider';
+import DocumentFile from '@/components/DocumentFile';
 import InvestorDoc from '@/components/InvestorDoc';
 import { Loading, Empty, Sheet, Field, toast } from '@/components/ui';
 import { errMsg, tgl } from '@/lib/format';
-import { SECTION_KEYS, TOGGLES, REPORT_STATUS as STATUS, periodIssue } from '@/lib/investorReport';
+import { SECTION_KEYS, TOGGLES, REPORT_STATUS as STATUS, periodIssue, investorReportExport } from '@/lib/investorReport';
 
 const TEXTS = [['ringkasan', 'Ringkasan eksekutif', 'Pesan utama untuk investor: kinerja periode ini, pencapaian, hal penting.'],
   ['mdna', 'Pembahasan & analisis manajemen', 'Mengapa angka naik/turun, keputusan yang diambil, tantangan.'],
@@ -35,7 +36,7 @@ export default function LaporanInvestorDetail() {
   };
   useEffect(() => { if (kosId) { load(); supabase.rpc('investor_report_list', { p_kos: kosId }).then(({ data }) => setOpts(data)); } }, [kosId, id, ver]); // eslint-disable-line react-hooks/exhaustive-deps
   if (err) return <p className="notice bad">{/tidak ditemukan/i.test(err.message) ? 'Laporan tidak ditemukan.' : /investor_report/.test(err.message || '') ? 'Database sedang diperbarui. Coba lagi beberapa menit lagi.' : errMsg(err)}</p>;
-  if (!r) return <Loading />;
+  if (!r || r.id !== id) return <Loading />;
   const editable = ['draf', 'ditolak', 'diajukan'].includes(r.status);
   const call = async (fn, args, ok, after) => {
     if (busy) return; setBusy(true);
@@ -57,7 +58,8 @@ export default function LaporanInvestorDetail() {
       {r.status === 'final' ? <p className="notice">Laporan final — angka dibekukan pada {tgl(String(r.finalized_at).slice(0, 10))} dan tidak berubah walau transaksi lama dikoreksi. Untuk perubahan, buat revisi.</p>
         : <p className="notice">Pratinjau memakai angka terkini dari Pembukuan. Angka dibekukan saat pemilik memfinalkan.</p>}
       <div className="row">
-        <button className="primary" onClick={() => window.print()}>Cetak / Simpan PDF</button>
+        <DocumentFile document={investorReportExport(r, r.data)} filename={`${r.number}-${r.status === 'final' ? 'FINAL' : 'DRAF'}.pdf`} />
+        <button onClick={() => window.print()}>Cetak</button>
         {editable && <button onClick={openEdit}>Ubah isi</button>}
         {['draf', 'ditolak'].includes(r.status) && !r.boleh_final && <button onClick={() => setSheet('submit')}>Ajukan ke pemilik</button>}
         {r.boleh_final && ['draf', 'diajukan'].includes(r.status) && <button onClick={() => setSheet('final')}>Finalkan</button>}
@@ -65,7 +67,7 @@ export default function LaporanInvestorDetail() {
         {r.status === 'final' && <button onClick={() => call('investor_report_revise', {}, 'Revisi dibuat', (x) => router.push(`/laporan-investor/${x.id}`))}>Buat revisi</button>}
         {['draf', 'ditolak'].includes(r.status) && <button className="ghost" onClick={() => setSheet('delete')}>Hapus draf</button>}
       </div>
-      <p className="small muted">Di HP: Cetak / Simpan PDF → pilih “Simpan sebagai PDF”. Ukuran kertas A4.</p>
+      <p className="small muted">PDF berukuran A4 dan mengikuti status laporan yang tampil.</p>
       {r.log?.length > 0 && <details><summary className="small muted">Riwayat ({r.log.length})</summary>
         <ul className="small">{[...r.log].reverse().map((l, i) => <li key={i}>{EV[l.ev] || l.ev} · {l.by || 'Sistem'} · {tgl(String(l.at).slice(0, 10))}{l.catatan ? ` — ${l.catatan}` : ''}{l.revisi_dari ? ` (revisi dari ${l.revisi_dari})` : ''}</li>)}</ul></details>}
     </div>

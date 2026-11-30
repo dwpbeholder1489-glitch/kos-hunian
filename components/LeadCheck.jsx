@@ -1,4 +1,5 @@
 'use client';
+import TransactionWhatsApp from '@/components/TransactionWhatsApp';
 // Permintaan dari Halaman bisnis: hasil cek otomatis (server: lead_check) + Konfirmasi satu ketukan (lead_confirm).
 // Kos → booking kamar · Jasa → pesanan · Toko → keranjang Kasir terisi (prospek Jadi setelah dibayar).
 import { useEffect, useState } from 'react';
@@ -7,7 +8,7 @@ import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import { Field, toast } from '@/components/ui';
 import { FirstDue, plusDays } from '@/components/LeaseForms';
-import { rp, tgl, angka, parseRp, errMsg, waLink, today } from '@/lib/format';
+import { rp, tgl, angka, parseRp, errMsg, today } from '@/lib/format';
 
 const ICON = { ok: '✓', warn: '!', bad: '✕' };
 const COLOR = { ok: 'var(--good)', warn: 'var(--warn)', bad: 'var(--bad)' };
@@ -34,7 +35,7 @@ export default function LeadCheck({ lead, kos, onChanged }) {
   const set = (k, v) => setF({ ...f, [k]: v });
   const p = c.proposal || {};
   const [tone, title] = VERDICT[c.verdict] || VERDICT.perlu_cek;
-  const wa = (text) => lead.phone && <a href={waLink(lead.phone, text)} target="_blank" rel="noreferrer"><button className="primary" style={{ width: '100%' }}>Kabari {lead.name} via WhatsApp</button></a>;
+  const wa = (text) => lead.phone && <TransactionWhatsApp kind={res.kind === 'svc_order' ? 'service' : res.kind} id={res.id} phone={lead.phone} text={text} className="primary">Kabari {lead.name} via WhatsApp</TransactionWhatsApp>;
 
   const confirm = async () => {
     let payload = {};

@@ -1,4 +1,5 @@
 'use client';
+import { download } from '@/lib/zip';
 // Rekap Bisnis (Business Recap Center) — tata letak mengikuti gambar acuan pemilik 27 Nov 2026.
 // Fokus: APA yang terjadi, BERAPA hasilnya, dan perubahannya dibanding periode sebelumnya (Analisis Bisnis = penyebab, risiko, proyeksi).
 // Data: biz_recap (jurnal + transaksi; sumber sama dengan Pembukuan, Laporan, Analisis Bisnis), recap_docs (transaksi sumber),
@@ -87,7 +88,9 @@ function Center({ kos, kosId, ver }) {
   const [detail, setDetail] = useState(null);
   const [filterOpen, setFilterOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
-  const [exportOpen, setExportOpen] = useState(false);
+  const format = search.get('ekspor');
+  const [exportOpen, setExportOpen] = useState(() => ['pdf', 'xlsx'].includes(format));
+  const [exportFormat] = useState(() => ['pdf', 'xlsx'].includes(format) ? format : null);
   const [trendKey, setTrendKey] = useState('pendapatan');
   const [trendMode, setTrendMode] = useState('periode');
   const ek = useKuotaEkspor(kosId);
@@ -151,8 +154,8 @@ function Center({ kos, kosId, ver }) {
       <div className={styles.menuWrap}>
         <button type="button" className={`${styles.btn} ${styles.primary}`} disabled={!src} onClick={() => setExportOpen((x) => !x)} aria-expanded={exportOpen}><Ico d={I.down} size={18} /><span>Ekspor PDF / Excel</span></button>
         {exportOpen && src && <div className={styles.menu} role="menu">
-          <button role="menuitem" onClick={() => { setExportOpen(false); doExport('pdf'); }}>PDF</button>
-          <button role="menuitem" onClick={() => { setExportOpen(false); doExport('xlsx'); }}>Excel (.xlsx)</button>
+          <button role="menuitem" onClick={() => { setExportOpen(false); doExport('pdf'); }} autoFocus={exportFormat === 'pdf'}>PDF</button>
+          <button role="menuitem" onClick={() => { setExportOpen(false); doExport('xlsx'); }} autoFocus={exportFormat === 'xlsx'}>Excel (.xlsx)</button>
           <button role="menuitem" onClick={() => { setExportOpen(false); window.print(); }}>Cetak halaman</button>
           <button role="menuitem" onClick={() => { setExportOpen(false); shareText(); }}>Bagikan ringkasan</button>
           {ek.info && <small>{ek.info}</small>}
@@ -220,6 +223,7 @@ function Center({ kos, kosId, ver }) {
   const currentArchive = d?.arsip_per_jenis?.[per.kind] || (d?.arsip?.kind === per.kind ? d.arsip : null);
   const R = { from: c.from, to: c.to, branch: viewing ? viewing.branch_id : f.cabang || null };
   const ym = c.to.slice(0, 7);
+  const scopeNote = 'Kas, utang-piutang, persediaan, pajak, modal, rekonsiliasi, tutup harian, tutup buku, verifikasi pembayaran dan antrean offline mencakup semua lokasi. HPP mengikuti lokasi terpilih.';
   const branchNote = R.branch ? 'Rincian jurnal mencakup semua lokasi; angka utama hanya lokasi terpilih.' : null;
   const reportHref = { retail: `/laporan-toko?dari=${c.from}&sampai=${c.to}`, jasa: `/laporan-jasa?bulan=${ym}`, properti: `/laporan?bulan=${ym}`, kustom: '/laporan-kustom' }[c.jenis] || '/laporan';
   const open = (x) => setDetail(x);
@@ -448,7 +452,7 @@ function Center({ kos, kosId, ver }) {
     {status.flags.map(([k, t]) => <span key={k} className={styles.flag}>⚠ {t}{!viewing && <> · {k === 'tanpa_modal'
       ? <button type="button" className={styles.link} onClick={() => open(['hpp'])}>Lihat penjualan</button>
       : <Link href={k === 'menunggu' ? `/pembayaran?bulan=${ym}` : '/penjualan?tab=offline'}>{k === 'menunggu' ? 'Buka verifikasi pembayaran' : 'Tinjau antrean offline'}</Link>}</>}</span>)}
-    {R.branch && <span className={styles.flag}>Lokasi: {location} — kas, utang-piutang, persediaan, pajak & modal tetap semua lokasi</span>}
+    {R.branch && <span className={styles.flag}>Lokasi: {location} — {scopeNote}</span>}
   </div>;
   const waiting = !viewing && d?.jadwal_arsip?.kind === per.kind ? d.jadwal_arsip : null;
   const archiveBar = viewing ? <div className={`notice ${viewing.berubah ? 'warn' : ''}`} role="status">
@@ -534,7 +538,7 @@ function Center({ kos, kosId, ver }) {
     }
     if (key === 'titik') {
       const x = arg;
-      return <DetailSheet title={x.label} value={rp(x.v.pendapatan)} onClose={close} formula="Pendapatan, HPP, dan biaya dari jurnal; transaksi dari dokumen selesai (sama dengan angka di atas)."
+      return <DetailSheet title={x.label} period={x.from === x.to ? tgl(x.from) : `${tgl(x.from)} – ${tgl(x.to)}`} value={rp(x.v.pendapatan)} onClose={close} formula="Pendapatan, HPP, dan biaya dari jurnal; transaksi dari dokumen selesai (sama dengan angka di atas)."
         rows={[['Pendapatan', rp(x.v.pendapatan)], ['HPP', rp(x.v.hpp)], ['Biaya', rp(x.v.biaya)], ['Laba bersih', rp(x.v.laba)], [T.trx, angka(x.v.transaksi)]]}
         links={[c.jenis === 'retail' && x.from === x.to && [`/penjualan?tanggal=${x.from}`, 'Penjualan hari itu']].filter(Boolean)}>
         <JournalLines kosId={kosId} from={x.from} to={x.to} kinds={['pendapatan', 'hpp', 'biaya']} retail={retailLike} branchNote={branchNote} />
@@ -543,7 +547,7 @@ function Center({ kos, kosId, ver }) {
     const spec = D2[key]?.(arg);
     if (!spec) return null;
     const [docKind, docKey] = spec.docs || [];
-    return <DetailSheet title={spec.title} value={spec.value} formula={spec.formula} rows={spec.rows} links={spec.links?.filter(Boolean)} onClose={close}>
+    return <DetailSheet title={spec.title} period={c.from === c.to ? tgl(c.from) : `${tgl(c.from)} – ${tgl(c.to)}`} value={spec.value} formula={spec.formula} rows={spec.rows} links={spec.links?.filter(Boolean)} onClose={close}>
       {spec.table && <>{spec.table.title && <h3 className={styles.sh}>{spec.table.title}</h3>}<div className={styles.tblWrap}><table className={styles.tbl}><thead><tr>{spec.table.cols.map((x, i) => <th key={i} className={i ? styles.num : undefined}>{x}</th>)}</tr></thead>
         <tbody>{spec.table.rows.map((r, i) => <tr key={i}>{r.map((x, j) => <td key={j} className={j ? styles.num : undefined}>{x}</td>)}</tr>)}</tbody></table></div></>}
       {docKind && <Docs kosId={kosId} kind={docKind} k={docKey} R={R} retail={retailLike} extra={spec.extraDocs} />}
@@ -581,10 +585,9 @@ function Center({ kos, kosId, ver }) {
       version: viewing?.version, createdAt: wib(viewing?.created_at || new Date()),
       status: periodStatus?.berjalan ? 'Periode berjalan' : 'Periode selesai',
       reconciliation: status?.bank, closed: periodStatus?.ditutup ? 'Sudah ditutup' : 'Belum ditutup', completeness: status?.data[1],
-      flags: [...(status?.flags.map(([, text]) => text) || []), ...(cmpHppIncomplete ? ['HPP dan laba pembanding belum lengkap.'] : []), ...(R.branch ? ['Kas, utang-piutang, persediaan, pajak & modal mencakup semua lokasi.'] : [])],
+      flags: [...(status?.flags.map(([, text]) => text) || []), ...(cmpHppIncomplete ? ['HPP dan laba pembanding belum lengkap.'] : []), ...(R.branch ? [scopeNote] : [])],
     };
   }
-  function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
   async function doExport(fmt) {
     if (ek.habis) return toast(ek.q?.message || 'Kuota ekspor bulan ini sudah habis.');
     const base = `Rekap-bisnis-${c.from}-${c.to}${viewing ? '-arsip-v' + viewing.version : ''}`;
@@ -594,13 +597,13 @@ function Center({ kos, kosId, ver }) {
       if (fmt === 'xlsx') {
         const { makeXlsx } = await import('@/lib/xlsx');
         const blob = makeXlsx(sheets);
-        ek.jalankan('rekap_xlsx', () => download(blob, base + '.xlsx'));
+        await ek.jalankan('rekap_xlsx', () => download(blob, base + '.xlsx'));
       } else {
         const { makePdf } = await import('@/lib/pdfExport');
         const blob = await makePdf({ title: 'Rekap Bisnis', business: kosName, type: c.jenis, subtitle: `${kosName} · ${context.periodLabel} · ${location}${viewing ? ' · Versi ' + viewing.version : ''}`,
           exported_at: new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' }), sheets,
           note: `Angka dari jurnal Pembukuan dan transaksi tercatat (${status ? status.main[1].toLowerCase() : ''}). Kas masuk bukan pendapatan; setoran modal & prive mengubah modal, bukan laba.` });
-        ek.jalankan('rekap_pdf', () => download(blob, base + '.pdf'));
+        await ek.jalankan('rekap_pdf', () => download(blob, base + '.pdf'));
       }
     } catch (e) { toast(errMsg(e)); }
   }

@@ -1,4 +1,5 @@
 'use client';
+import TransactionWhatsApp from '@/components/TransactionWhatsApp';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
@@ -7,7 +8,7 @@ import RekapNotice from '@/components/RekapNotice';
 import PageHelp from '@/components/PageHelp';
 import { PageHeader } from '@/components/Page';
 import { Loading, Empty, run } from '@/components/ui';
-import { rp, angka, tgl, today, errMsg, waLink } from '@/lib/format';
+import { rp, angka, tgl, today, errMsg } from '@/lib/format';
 import { canArea } from '@/lib/business';
 import { alertCount } from '@/components/RetailBell';
 import { PortalInboxList, usePortalInbox } from '@/components/PortalInbox';
@@ -57,7 +58,7 @@ export default function Pengingat() {
       <Sec title="💰 Kasbon pelanggan jatuh tempo" list={a.kasbon}>{a.kasbon.map((c) => (
         <div className="li" key={c.id}>
           <div className="main"><b className="small">{c.name}</b><span className="small muted">{rp(c.sisa)} · {due(c.due)}</span></div>
-          {c.phone && <a href={waLink(c.phone, `Halo ${c.name}, ini pengingat dari ${kos.name}. Sisa kasbon Anda ${rp(c.sisa)}, janji bayar ${tgl(c.due)}. Terima kasih.`)} target="_blank" rel="noreferrer"><button className="sm">Ingatkan WA</button></a>}
+          {c.phone && <TransactionWhatsApp kind="sale" receivables={{kosId,contact:c.id}} phone={c.phone} text={`Halo ${c.name}, ini pengingat dari ${kos.name}. Sisa kasbon Anda ${rp(c.sisa)}, janji bayar ${tgl(c.due)}. Terima kasih.`} className="sm">Ingatkan WA</TransactionWhatsApp>}
         </div>
       ))}</Sec>
       <Sec title="🧾 Utang ke supplier jatuh tempo" list={a.utang}>{a.utang.map((c) => <div className="li" key={c.id}><span className="small"><b>{c.name}</b> · {rp(c.sisa)}</span><span className="small">{due(c.due)}</span></div>)}</Sec>

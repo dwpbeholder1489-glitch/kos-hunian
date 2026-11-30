@@ -1,6 +1,6 @@
 'use client';
 import { withApproval } from '@/lib/approval';
-import { useBaru } from '@/lib/useBaru';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -12,17 +12,20 @@ import PageHelp from '@/components/PageHelp';
 import { DataTable } from '@/components/Page';
 import LokasiBar from '@/components/LokasiBar';
 import { canArea, multiLoc, pathAllowed } from '@/lib/business';
+import { SheetEmpty } from '@/components/SmartDetailSheet';
 import { Sheet, Field, Loading, Empty, run, toast } from '@/components/ui';
-import { rp, angka, parseRp, tgl, today, errMsg, bulan, monthEnd } from '@/lib/format';
-import { qtyNum, unitsOf, uid } from '@/lib/retail';
-import { toBase } from '@/lib/units';
+import { rp, angka, tgl, today, errMsg, bulan, monthEnd } from '@/lib/format';
+import { qtyNum, uid } from '@/lib/retail';
 import { Permintaan, Faktur, FakturSheet, KinerjaSupplier } from '@/components/Pengadaan';
-import RestockGuidance from './RestockGuidance';
+import PurchaseExport from './PurchaseExport';
+import PurchaseDrafts from './PurchaseDrafts';
+import PurchasePriceHistory from './PurchasePriceHistory';
+import { ReceiptHistory, ReceiptMatching } from './ReceiptMatching';
 
-const BUY = { tunai: 'Tunai', transfer: 'Transfer', utang: 'Utang ke supplier' };
+import { BUY, loadPurchaseCatalog, purchasePath, storePurchasePrefill } from './purchase-data';
 const REFUND = { potong_utang: 'Potong utang ke supplier', tunai: 'Uang kembali tunai', transfer: 'Uang kembali transfer' };
-const TABS = [['belanja', 'Belanja'], ['permintaan', 'Permintaan'], ['faktur', 'Faktur supplier'], ['supplier', 'Kinerja supplier']];
-const ST = { dipesan: ['Dipesan', 'gold'], sebagian: ['Diterima sebagian', 'info'], batal: ['Batal', 'void'] };
+const TABS = [['belanja', 'Belanja'], ['permintaan', 'Permintaan'], ['faktur', 'Faktur supplier'], ['supplier', 'Kinerja supplier'], ['harga', 'Riwayat Harga']];
+const ST = { selesai:['Selesai','good'], dipesan: ['Dipesan', 'gold'], sebagian: ['Diterima sebagian', 'info'], batal: ['Batal', 'void'] };
 
 async function readAll(makeQuery, signal) {
   const rows = [];
@@ -44,19 +47,22 @@ export default function Belanja() {
 function BelanjaWorkspace({ kosId, kos, ver }) {
   const [d, setD] = useState(null);
   const [err, setErr] = useState(null);
-  const [form, setForm] = useState(false); // false | true | {init}
   const [saran, setSaran] = useState(false);
   // ?bulan=YYYY-MM dari tautan halaman lain (mis. drill-down Rekap Bisnis)
   const [month, setMonth] = useState(() => { try { const b = new URLSearchParams(window.location.search).get('bulan'); return /^\d{4}-\d{2}$/.test(b || '') && b <= today().slice(0, 7) ? b : today().slice(0, 7); } catch { return today().slice(0, 7); } });
   const [dashboard, setDashboard] = useState(null);
   const [summaryError, setSummaryError] = useState(null);
-  const [status, setStatus] = useState('all');
+  const [status, setStatus] = useState(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('status')==='draf' ? 'draf':'all');
+  const [search,setSearch]=useState('');
   const [supplierFilter, setSupplierFilter] = useState('');
   const [history, setHistory] = useState(false);
   const [menu, setMenu] = useState(null);
   const [revision, setRevision] = useState(0);
-  useBaru(() => setForm(true));
+  const router = useRouter();
+  const legacyNew = useSearchParams().has('baru');
+  useEffect(() => { if (legacyNew) router.replace(purchasePath({ month })); }, [legacyNew, router, month]);
   const [open, setOpen] = useState(null);
+  const [matchOnOpen, setMatchOnOpen] = useState(null);
   const [linkedPurchase, setLinkedPurchase] = useState(null);
   const [linkError, setLinkError] = useState(false);
   const [tab, setTab] = useState('belanja');
@@ -67,7 +73,7 @@ function BelanjaWorkspace({ kosId, kos, ver }) {
     const id = params.get('pesanan');
     const linked = id && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id) ? id : null;
     setLinkedPurchase(linked);
-    if (!linked && TABS.some(([k]) => k === t)) setTab(t);
+    if (!linked && (t !== 'harga' || canArea(kos, 'finance')) && TABS.some(([k]) => k === t)) setTab(t);
   }, []);
   useEffect(() => {
     if (!linkedPurchase) return;
@@ -81,18 +87,10 @@ function BelanjaWorkspace({ kosId, kos, ver }) {
     return () => controller.abort();
   }, [kosId, linkedPurchase]);
   const load = async () => {
-    const [b, p, u, c, pl, si] = await Promise.all([
-      supabase.from('purchases').select('*').eq('kos_id', kosId).order('purchase_date', { ascending: false }).order('created_at', { ascending: false }).limit(60),
-      supabase.from('products').select('*').eq('kos_id', kosId).eq('active', true).order('name'),
-      supabase.from('product_units').select('*').eq('kos_id', kosId),
-      supabase.from('contacts').select('*').eq('kos_id', kosId).eq('kind', 'supplier').order('name'),
-      supabase.from('purchase_lines').select('product_id,unit,price,purchase_id').eq('kos_id', kosId).limit(2000),
-      supabase.from('supplier_items').select('contact_id,product_id,unit,price,moq,preferred,lead_days').eq('kos_id', kosId),
-    ]);
-    const e = b.error || p.error || u.error || c.error || pl.error;
-    if (e) return setErr(errMsg(e));
-    setErr(null);
-    setD({ purchases: b.data, products: (p.data || []).filter((x) => !x.is_kit), units: u.data, suppliers: c.data, lines: pl.data, supItems: si.data || [] });
+    try {
+      const data = await loadPurchaseCatalog(kosId);
+      setErr(null); setD(data);
+    } catch (error) { setErr(errMsg(error)); }
   };
   useEffect(() => { load(); }, [kosId, ver, revision]);
   useEffect(() => {
@@ -129,7 +127,8 @@ function BelanjaWorkspace({ kosId, kos, ver }) {
   for (const item of returns) returnsByPurchase.set(item.purchase_id, (returnsByPurchase.get(item.purchase_id) || 0) + Number(item.total));
   const retOf = (id) => returnsByPurchase.get(id) || 0;
   const selectedPurchases = purchases.filter((item) => (
-    (status === 'all' || item.status === status) && (!supplierFilter || item.contact_id === supplierFilter)
+    (status === 'all' || item.status === status) && (!supplierFilter || item.contact_id === supplierFilter) &&
+    [item.number,sup.get(item.contact_id)].join(' ').toLowerCase().includes(search.trim().toLowerCase())
   ));
   const canReport = pathAllowed(kos, '/laporan-toko');
   const canContact = pathAllowed(kos, '/kontak');
@@ -140,15 +139,15 @@ function BelanjaWorkspace({ kosId, kos, ver }) {
     setMonth(value);
   };
   const locName = (id) => kos.locs?.list?.find((x) => x.id === id)?.name;
-  const fromSuggestion = (init) => { setSaran(false); setForm({ init }); };
-  const reviewPurchase = async (id) => {
-    const { data, error } = await supabase.from('purchases').select('*').eq('kos_id', kosId).eq('id', id).maybeSingle();
-    if (error || !data) return toast(error ? errMsg(error) : 'Pesanan supplier tidak ditemukan.');
-    setSaran(false);
-    setTab('belanja');
-    setOpen(data);
+  const newHref = purchasePath({ month });
+  const canReceive = canArea(kos, 'stock');
+  const fromSuggestion = (init) => {
+    try {
+      const draft = storePurchasePrefill(kosId, init);
+      setSaran(false);
+      router.push(purchasePath({ month, draft }));
+    } catch { toast('Formulir belum bisa dibuka. Penyimpanan sesi browser tidak tersedia.'); }
   };
-
   return (
     <div className={styles.page}>
       <section className={styles.hero} aria-label="Procurement Management Center">
@@ -160,17 +159,20 @@ function BelanjaWorkspace({ kosId, kos, ver }) {
         <span className={styles.heroArt}><Image src="/belanja-pembelian.webp" alt="" fill sizes="(max-width: 600px) 37vw, 310px" priority /></span>
       </section>
       <div className={styles.actions}>
-        <button className={styles.primary} onClick={() => setForm(true)} disabled={!d.products.length}><NavIcon name="/penjualan" />＋ Belanja</button>
-        <button onClick={() => setSaran(true)} disabled={!d.products.length}><NavIcon name="/konfirmasi" />Saran Belanja</button>
-        <button onClick={() => setMenu('import')}><NavIcon name="upload" />Import</button>
+        <Link className={styles.primary} href={newHref}><NavIcon name="/penjualan" />＋ Belanja</Link>
+        {kos.business_type === 'retail' && canReceive
+          ? <Link href="/belanja/saran"><NavIcon name="/konfirmasi" />Saran Belanja</Link>
+          : <button onClick={() => setSaran(true)} disabled={!d.products.length}><NavIcon name="/konfirmasi" />Saran Belanja</button>}
+        <button onClick={() => setMenu('receive')}><NavIcon name="/grosir" />Penerimaan Barang</button>
         <button onClick={() => setMenu('more')}><NavIcon name="more" />Lainnya</button>
       </div>
       {linkError && <div className="notice bad">Pesanan supplier rujukan tidak bisa dibuka di bisnis aktif.</div>}
-      <div className={styles.tabs} aria-label="Menu pembelian">{TABS.map(([key, label]) => (
+      <div className={styles.tabs} aria-label="Menu pembelian">{TABS.filter(([key]) => key !== 'harga' || canArea(kos, 'finance')).map(([key, label]) => (
         <button key={key} onClick={() => setTab(key)} aria-pressed={tab === key}>{label}</button>
       ))}</div>
-      {tab === 'permintaan' && <Permintaan kosId={kosId} d={d} onOrder={(init) => setForm({ init })} />}
+      {tab === 'permintaan' && <Permintaan kosId={kosId} d={d} onOrder={fromSuggestion} />}
       {tab === 'faktur' && <Faktur kosId={kosId} />}
+      {tab === 'harga' && canArea(kos, 'finance') && <PurchasePriceHistory kosId={kosId} version={`${ver}:${revision}`} />}
       {tab === 'supplier' && <KinerjaSupplier kosId={kosId} />}
       {tab === 'belanja' && <>
         <LokasiBar note="Belanja baru dicatat untuk lokasi ini; barang masuk ke stok lokasi tempat belanja dicatat." />
@@ -187,7 +189,14 @@ function BelanjaWorkspace({ kosId, kos, ver }) {
             <PurchaseMetric icon="/grosir" label="Pesanan Belum Datang" value={angka(waiting.length)} note={waiting.length ? `Sisa ${rp(waiting.reduce((total, item) => total + Number(item.order_total ?? item.total) - Number(item.total), 0))}` : 'Tidak ada'} />
             <PurchaseMetric icon="/barang" label="Jumlah Supplier" value={dashboard.supplierCount == null ? '—' : angka(dashboard.supplierCount)} note={dashboard.supplierCount == null ? 'Data belum tersedia' : 'Supplier aktif tercatat'} />
           </div>
-          <div className={styles.content} data-history={history}>
+          <div className={styles.statusToolbar} role="group" aria-label="Status pembelian">
+            <input type="search" placeholder="Cari pembelian…" aria-label="Cari pembelian" value={search} onChange={e=>setSearch(e.target.value)} />
+            {[['all','Semua'],['draf','Draf'],['dipesan','Dipesan'],['sebagian','Diterima Sebagian'],['selesai','Selesai']].map(([key,label])=>
+              (key!=='draf'||canReceive)&&<button type="button" key={key} aria-pressed={status===key} className={status===key?'primary':undefined} onClick={()=>setStatus(key)}>{label}</button>)}
+          </div>
+          {canReceive && ['all','draf'].includes(status) && <PurchaseDrafts kos={kos} kosId={kosId} month={month} suppliers={d.suppliers}
+            supplierFilter={supplierFilter} search={search} version={ver}/>}
+          {status!=='draf' && <div className={styles.content} data-history={history}>
             <section className={styles.panel}>
               <div className={styles.panelHead}><h2>{history ? 'Riwayat Belanja' : 'Transaksi Terbaru'}</h2>
                 {selectedPurchases.length > 0 && <button onClick={() => setHistory(!history)}>{history ? 'Ringkas' : 'Lihat Semua'}<NavIcon name={history ? 'prev' : 'next'} size={15} /></button>}
@@ -224,16 +233,14 @@ function BelanjaWorkspace({ kosId, kos, ver }) {
                 <button onClick={() => setMenu('scan')}><NavIcon name="barcode" />Scan Nota Supplier</button>
                 {canReport && <Link href="/laporan-toko"><NavIcon name="/laporan" />Laporan Belanja</Link>}
                 {canContact && <Link href="/kontak?tab=supplier"><NavIcon name="/penghuni" />Supplier</Link>}
-                <button onClick={() => setMenu('frequent')}><NavIcon name="/layers" />Produk Sering Dibeli</button>
-                <button onClick={() => setMenu('settings')}><NavIcon name="/pengaturan" />Pengaturan Pembelian</button>
               </div>
             </section>
-          </div>
+          </div>}
         </>}
       </>}
       {menu === 'filter' && <Sheet title="Filter Belanja" onClose={() => setMenu(null)}>
         <Field label="Status"><select value={status} onChange={(event) => setStatus(event.target.value)}>
-          <option value="all">Semua status</option><option value="selesai">Diterima</option>
+          <option value="all">Semua status</option>{canReceive && <option value="draf">Draf</option>}
           {Object.entries(ST).map(([key, [label]]) => <option key={key} value={key}>{label}</option>)}
         </select></Field>
         <Field label="Supplier"><select value={supplierFilter} onChange={(event) => setSupplierFilter(event.target.value)}>
@@ -245,24 +252,34 @@ function BelanjaWorkspace({ kosId, kos, ver }) {
       {menu === 'more' && <Sheet title="Lainnya" onClose={() => setMenu(null)}>
         <button onClick={() => setMenu('receive')}>Penerimaan Barang</button>
         <button onClick={() => setMenu('scan')}>Scan Nota Supplier</button>
-        <button onClick={() => setMenu('frequent')}>Produk Sering Dibeli</button>
-        <button onClick={() => setMenu('settings')}>Pengaturan Pembelian</button>
+        <button onClick={() => { setMenu(null); setTab('faktur'); }}>Faktur Supplier</button>
+        {canContact && <Link href="/kontak?tab=supplier">Daftar Supplier</Link>}
       </Sheet>}
-      {menu === 'receive' && <Sheet title="Penerimaan Barang" onClose={() => setMenu(null)}>
-        {!ready ? <p>Daftar pesanan belum tersedia.</p> : waiting.length ? waiting.map((item) => (
-          <button key={item.id} onClick={() => { setMenu(null); setOpen(item); }}>{item.number} · {sup.get(item.contact_id) || 'Tanpa supplier'}{item.expected_date ? ` · ${tgl(item.expected_date)}` : ''}</button>
-        )) : <p>Tidak ada pesanan yang menunggu penerimaan.</p>}
+      {menu === 'receive' && <Sheet title="Penerimaan Barang" icon="/grosir" onClose={() => setMenu(null)}>
+        {summaryError ? <SheetEmpty title="Pesanan gagal dimuat" text="Muat ulang daftar pesanan untuk melanjutkan.">
+          <button className="primary" onClick={() => { setSummaryError(null); setRevision((value) => value + 1); }}>Coba lagi</button>
+        </SheetEmpty> : !ready ? <Loading rows={2} /> : waiting.length ? <>
+          <p className="small muted">{canReceive ? 'Pilih pesanan yang barangnya sudah datang.' : 'Pilih pesanan untuk melihat rinciannya.'}</p>
+          <div className={styles.recent}>{waiting.map((item) => (
+            <button key={item.id} onClick={() => { setMenu(null); setMatchOnOpen(item.id); setOpen(item); }}>
+              <span className={styles.recentIcon}><NavIcon name="/grosir" size={19} /></span>
+              <span className={styles.recentCopy}>
+                <b>{sup.get(item.contact_id) || 'Tanpa supplier'}</b>
+                <small>{item.number} · {ST[item.status][0]}{item.expected_date ? ` · Perkiraan ${tgl(item.expected_date)}` : ''}</small>
+              </span>
+              <NavIcon name="next" size={16} />
+            </button>
+          ))}</div>
+        </> : <SheetEmpty icon="/grosir" title="Belum ada pesanan untuk diterima"
+          text={canReceive ? 'Pesanan yang disimpan dengan pilihan Pesan dulu akan muncul di sini saat menunggu kedatangan barang.' : 'Pesanan pemasok yang masih menunggu barang akan muncul di sini.'}>
+          {canReceive && <Link href={purchasePath({ month, order: true })}>Buat pesanan pemasok</Link>}
+        </SheetEmpty>}
       </Sheet>}
       {menu === 'scan' && <SupplierReceiptScan onClose={() => setMenu(null)} onInvoices={() => { setMenu(null); setTab('faktur'); }} />}
-      {['import', 'frequent', 'settings'].includes(menu) && <Sheet title={{ import: 'Import Belanja', frequent: 'Produk Sering Dibeli', settings: 'Pengaturan Pembelian' }[menu]} onClose={() => setMenu(null)}>
-        <p>Fitur ini masih berupa usulan pengembangan.</p>
-      </Sheet>}
-      {saran && (kos.business_type === 'retail'
-        ? <RestockGuidance kosId={kosId} version={ver} onClose={() => setSaran(false)} onPick={fromSuggestion} onReview={reviewPurchase} />
-        : <SaranBelanja kosId={kosId} d={d} onClose={() => setSaran(false)} onPick={fromSuggestion} />)}
-      {form && <PurchaseForm kosId={kosId} d={d} init={form.init} onClose={() => setForm(false)} onSaved={(r) => { setForm(false); if (r.request) setTab('belanja'); toast(r.order_total != null ? `Pesanan ${r.number} tersimpan · stok bertambah saat barang diterima` : `${r.number} tersimpan · ${rp(r.total)}`); setRevision((value) => value + 1); }} />}
-      {open && <Detail key={open.id} tracked={new Set(d.products.filter((p) => p.track_expiry).map((p) => p.id))} b={open} supplier={sup.get(open.contact_id)} loc={multiLoc(kos) ? locName(open.branch_id) : null}
-        canOpenOrder={canArea(kos, 'sell') || canArea(kos, 'finance')} onClose={() => setOpen(null)} onChanged={() => { setOpen(null); setRevision((value) => value + 1); }} onFaktur={() => { setFk(open.id); setOpen(null); }} />}
+      {saran && <SaranBelanja kosId={kosId} d={d} onClose={() => setSaran(false)} onPick={fromSuggestion} />}
+
+      {open && <Detail key={open.id} units={d.units} canReceive={canReceive} matchOnOpen={matchOnOpen === open.id} b={open} supplier={sup.get(open.contact_id)} supplierPhone={d.suppliers.find(s=>s.id===open.contact_id)?.phone} loc={multiLoc(kos) ? locName(open.branch_id) : null}
+        canOpenOrder={canArea(kos, 'sell') || canArea(kos, 'finance')} onClose={() => { setMatchOnOpen(null); setOpen(null); }} onChanged={() => { setMatchOnOpen(null); setOpen(null); setRevision((value) => value + 1); }} onFaktur={() => { setFk(open.id); setMatchOnOpen(null); setOpen(null); }} />}
       {fk && <FakturSheet purchaseId={fk} onClose={() => { setFk(null); setRevision((value) => value + 1); }} />}
     </div>
   );
@@ -309,146 +326,9 @@ function SupplierReceiptScan({ onClose, onInvoices }) {
   </Sheet>;
 }
 
-function PurchaseForm({ kosId, d, init, onClose, onSaved }) {
-  const [date, setDate] = useState(today());
-  const [supplier, setSupplier] = useState(init?.supplier || '');
-  const [newSup, setNewSup] = useState('');
-  const [q, setQ] = useState('');
-  const [lines, setLines] = useState(() => (init?.lines || []).map((l) => ({ key: uid(), expiry: '', lot: '', ...l })));
-  const [method, setMethod] = useState('tunai');
-  const [due, setDue] = useState('');
-  const [note, setNote] = useState('');
-  const [mode, setMode] = useState(init ? 'pesan' : 'terima');
-  const [expected, setExpected] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [txId] = useState(uid);
-
-  const prodById = new Map(d.products.map((p) => [p.id, p]));
-  // Harga beli terakhir untuk barang + satuan (dari belanja yang tidak batal)
-  const rank = new Map(d.purchases.filter((b) => b.status === 'selesai').map((b, i) => [b.id, i])); // 0 = paling baru
-  const lastPrice = (pid, unit) => {
-    let best = null;
-    for (const l of d.lines) if (l.product_id === pid && l.unit === unit && rank.has(l.purchase_id) && (!best || rank.get(l.purchase_id) < rank.get(best.purchase_id))) best = l;
-    return best ? Number(best.price) : null;
-  };
-  // Harga sepakat supplier terpilih (Barang › Harga dari supplier) didahulukan, lalu harga beli terakhir, lalu modal
-  const agreed = (sid, pid, unit) => (d.supItems || []).find((x) => x.contact_id === sid && x.product_id === pid && x.unit === unit);
-  const suggest = (p, u, sid = supplier) => { const a = sid ? agreed(sid, p.id, u.name) : null; return a?.price != null ? Number(a.price) : lastPrice(p.id, u.name) ?? Math.round(Number(p.cost) * Number(u.qty)); };
-  const cheaper = (p, unitCost, sid) => (d.supItems || []).filter((x) => x.product_id === p.id && x.contact_id !== sid && x.price != null).map((x) => { const uu = d.units.find((y) => y.product_id === p.id && y.name === x.unit); return uu ? { ...x, uc: Number(x.price) / Number(uu.qty) } : null; })
-    .filter((x) => x && x.uc < unitCost - 0.5).sort((a, b) => a.uc - b.uc)[0];
-  const pickSupplier = (sid) => {
-    setSupplier(sid);
-    if (sid) setLines(lines.map((l) => { const p = prodById.get(l.product_id); const a = agreed(sid, l.product_id, l.unit); return a?.price != null && p ? { ...l, price: angka(a.price) } : l; }));
-  };
-
-  const w = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const found = w.length ? d.products.filter((p) => w.every((x) => p.name.toLowerCase().includes(x))).slice(0, 6) : [];
-  const addProduct = (p) => {
-    const us = unitsOf(p, d.units);
-    const pref = supplier ? (d.supItems || []).find((x) => x.contact_id === supplier && x.product_id === p.id) : null;
-    const u = (pref && us.find((x) => x.name === pref.unit)) || [...us].sort((a, b) => b.qty - a.qty)[0];
-    const price = suggest(p, u);
-    setLines([...lines, { key: uid(), product_id: p.id, unit: u.name, qty: '1', price: price > 0 ? angka(price) : '' }]);
-    setQ('');
-  };
-  const set = (key, patch) => setLines(lines.map((l) => (l.key === key ? { ...l, ...patch } : l)));
-  const total = lines.reduce((s, l) => s + (qtyNum(l.qty) || 0) * parseRp(l.price), 0);
-
-  const save = async () => {
-    if (!lines.length) return toast('Tambahkan barang yang dibeli.');
-    const bad = lines.find((l) => !(qtyNum(l.qty) > 0) || l.price.trim() === '');
-    if (bad) return toast(`Isi jumlah dan harga beli untuk ${prodById.get(bad.product_id)?.name}.`);
-    setBusy(true);
-    try {
-      let sid = supplier || null;
-      if (!sid && newSup.trim()) {
-        const { data, error } = await supabase.rpc('contact_save', { p_kos: kosId, p_id: null, p_kind: 'supplier', p_name: newSup, p_phone: null });
-        if (error) throw error;
-        sid = data; setSupplier(data);
-      }
-      if (method === 'utang' && !sid) { toast('Pilih supplier atau isi nama supplier baru untuk belanja utang.'); setBusy(false); return; }
-      if (init?.request && !sid) { toast('Pilih supplier atau isi nama supplier baru untuk pesanan ini.'); setBusy(false); return; }
-      const args = {
-        p_id: txId, p_kos: kosId, p_date: date, p_contact: sid,
-        p_lines: lines.map((l) => ({ product_id: l.product_id, unit: l.unit, qty: qtyNum(l.qty), price: parseRp(l.price), expiry: l.expiry || null, lot: l.lot || null })),
-        p_method: method, p_due: method === 'utang' && due ? due : null, p_note: note,
-      };
-      const { data, error } = init?.request
-        ? await supabase.rpc('preq_to_order', { p_request: init.request, p_id: txId, p_contact: sid, p_lines: args.p_lines, p_method: method, p_due: args.p_due, p_expected: expected || null, p_note: note || null })
-        : mode === 'pesan'
-        ? await supabase.rpc('purchase_order_create', { ...args, p_expected: expected || null })
-        : await supabase.rpc('purchase_create', args);
-      if (error) throw error;
-      onSaved(data);
-    } catch (e) { toast(errMsg(e)); }
-    setBusy(false);
-  };
-
-  return (
-    <Sheet title={mode === 'pesan' ? 'Buat pesanan ke supplier' : 'Catat belanja'} onClose={onClose}>
-      {init?.request ? <div className="notice">Dari permintaan <b>{init.requestNo}</b>. Pilih supplier, lalu sesuaikan jumlah dan harga bila perlu.</div> : <div className="seg">{[['terima', 'Barang sudah diterima'], ['pesan', 'Pesan dulu (belum datang)']].map(([k, l]) => <button key={k} className={mode === k ? 'on' : ''} onClick={() => setMode(k)} aria-pressed={mode === k}>{l}</button>)}</div>}
-      {mode === 'pesan' && <p className="small muted" style={{ margin: 0 }}>Stok belum bertambah. Saat barang datang, buka pesanan ini lalu tekan <b>Terima barang</b>.</p>}
-      <div className="row">
-        {!init?.request && <Field label={mode === 'pesan' ? 'Tanggal pesan' : 'Tanggal'}><input type="date" max={today()} value={date} onChange={(e) => setDate(e.target.value)} /></Field>}
-        <Field label="Supplier"><select value={supplier} onChange={(e) => pickSupplier(e.target.value)}><option value="">— tanpa / baru —</option>{d.suppliers.filter((s) => !s.archived_at).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
-      </div>
-      {!supplier && <Field label="Nama supplier baru (opsional)"><input value={newSup} onChange={(e) => setNewSup(e.target.value)} placeholder="mis. CV Sumber Rejeki" /></Field>}
-
-      <span className="label">Barang yang dibeli</span>
-      {lines.map((l) => {
-        const p = prodById.get(l.product_id);
-        const us = unitsOf(p, d.units);
-        const u = us.find((x) => x.name === l.unit) || us[0];
-        const qn = qtyNum(l.qty) || 0, pr = parseRp(l.price);
-        const base = toBase(qn, u.qty);
-        const unitCost = u.qty > 0 ? pr / Number(u.qty) : 0;
-        const newCost = Number(p.stock) > 0 ? (Number(p.stock) * Number(p.cost) + base * unitCost) / (Number(p.stock) + base) : unitCost;
-        return (
-          <div className="unitbox" key={l.key}>
-            <div className="row between" style={{ flexWrap: 'nowrap' }}><b className="small">{p.name}</b><button className="sm ghost" onClick={() => setLines(lines.filter((x) => x.key !== l.key))}>Hapus</button></div>
-            <div className="row">
-              <Field label="Jumlah"><input inputMode="decimal" value={l.qty} onChange={(e) => set(l.key, { qty: e.target.value })} /></Field>
-              <Field label="Satuan"><select value={l.unit} onChange={(e) => { const nu = us.find((x) => x.name === e.target.value); const s = suggest(p, nu); set(l.key, { unit: e.target.value, price: s > 0 ? angka(s) : '' }); }}>{us.map((x) => <option key={x.name} value={x.name}>{x.name}{Number(x.qty) !== 1 ? ` (${angka(x.qty)} ${p.base_unit})` : ''}</option>)}</select></Field>
-              <Field label={`Harga beli per ${l.unit}`}><input inputMode="numeric" value={l.price} onChange={(e) => set(l.key, { price: e.target.value })} /></Field>
-            </div>
-            {(() => {
-              const a = supplier ? agreed(supplier, p.id, l.unit) : null;
-              const ch = pr > 0 ? cheaper(p, unitCost, supplier) : null;
-              return <>
-                {a?.moq != null && qn > 0 && qn < Number(a.moq) && <span className="small" style={{ color: 'var(--warn)' }}>Minimal pesan di supplier ini {angka(a.moq)} {l.unit}. Tetap bisa disimpan bila memang disepakati lain.</span>}
-                {a?.price != null && pr === Number(a.price) && <span className="small" style={{ color: 'var(--good)' }}>Harga sepakat dengan supplier ini{a.lead_days != null ? ` · kirim ± ${a.lead_days} hari` : ''}</span>}
-                {ch && <span className="small muted">Lebih murah di {d.suppliers.find((x) => x.id === ch.contact_id)?.name}: {rp(ch.price)}/{ch.unit} ({rp(ch.uc)}/{p.base_unit})</span>}
-              </>;
-            })()}
-            {p.track_expiry && <div className="row">
-              <Field label={mode === 'pesan' ? 'Kedaluwarsa (bila sudah tahu)' : 'Tanggal kedaluwarsa'}><input type="date" value={l.expiry || ''} onChange={(e) => set(l.key, { expiry: e.target.value })} /></Field>
-              <Field label="No. batch (opsional)"><input value={l.lot || ''} maxLength={40} onChange={(e) => set(l.key, { lot: e.target.value })} /></Field>
-            </div>}
-            {p.track_expiry && mode !== 'pesan' && !l.expiry && <span className="small" style={{ color: 'var(--warn)' }}>Tanggal kedaluwarsa belum diisi — boleh, tapi barang ini tidak masuk peringatan kedaluwarsa sampai tanggalnya diisi (Barang › Kedaluwarsa). Beda tanggal? Tambahkan barang yang sama sekali lagi.</span>}
-            {qn > 0 && pr > 0 && (mode === 'pesan' ? <span className="small muted">{rp(qn * pr)} · stok bertambah saat diterima</span> : <span className="small muted">{rp(qn * pr)} · stok +{angka(base)} {p.base_unit} · modal {rp(p.cost)} → <b>{rp(newCost)}</b>/{p.base_unit}</span>)}
-          </div>
-        );
-      })}
-      <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="+ Cari barang untuk ditambahkan" aria-label="Cari barang" />
-      {found.length > 0 && <div className="list">{found.map((p) => (
-        <button key={p.id} className="li click" onClick={() => addProduct(p)} style={{ background: 'none', border: 0, borderTop: '1px solid var(--line)', borderRadius: 0, textAlign: 'left', width: '100%', font: 'inherit', color: 'inherit' }}>
-          <span>{p.name}</span><span className="small muted">tambah ›</span>
-        </button>
-      ))}</div>}
-      {w.length > 0 && found.length === 0 && <p className="small muted" style={{ margin: 0 }}>Tidak ditemukan. Barang baru ditambahkan dulu di <Link href="/barang">Barang & stok</Link>.</p>}
-
-      <div className="row between" style={{ fontSize: 20 }}><b>Total</b><b>{rp(total)}</b></div>
-      <div className="seg">{Object.entries(BUY).map(([k, l]) => <button key={k} className={method === k ? 'on' : ''} onClick={() => setMethod(k)} aria-pressed={method === k}>{l}</button>)}</div>
-      {mode === 'pesan' && <Field label="Perkiraan datang (opsional)"><input type="date" min={date} value={expected} onChange={(e) => setExpected(e.target.value)} /></Field>}
-      {mode === 'pesan' && method !== 'utang' && <p className="small muted" style={{ margin: 0 }}>Uang keluar dari {method === 'tunai' ? 'kas' : 'bank'} sesuai nilai barang yang diterima.</p>}
-      {method === 'utang' && <Field label="Jatuh tempo (opsional)"><input type="date" value={due} onChange={(e) => setDue(e.target.value)} /></Field>}
-      <Field label="Catatan (opsional)"><input value={note} onChange={(e) => setNote(e.target.value)} placeholder="mis. no. nota supplier" /></Field>
-      <button className="cta" onClick={save} disabled={busy}>{busy ? 'Menyimpan…' : mode === 'pesan' ? `Simpan pesanan · ${rp(total)}` : `Simpan belanja · ${rp(total)}`}</button>
-    </Sheet>
-  );
-}
-
-function Detail({ b, supplier, loc, tracked, canOpenOrder, onClose, onChanged, onFaktur }) {
+function Detail({ b, supplier, supplierPhone, loc, units, canReceive, matchOnOpen, canOpenOrder, onClose, onChanged, onFaktur }) {
+  const {kos}=useKos();
+  const [exporting,setExporting]=useState(false);
   const [editingExpected, setEditingExpected] = useState(false);
   const [expected, setExpected] = useState(b.expected_date || '');
   const [lines, setLines] = useState(null);
@@ -456,12 +336,25 @@ function Detail({ b, supplier, loc, tracked, canOpenOrder, onClose, onChanged, o
   const [ret, setRet] = useState(null);   // form retur: {qty: {line_id: '...'}, refund, reason}
   const [voiding, setVoiding] = useState(false);
   const [reason, setReason] = useState('');
-  const [recv, setRecv] = useState(null);   // {line_id: {qty, price}}
+  const [recv, setRecv] = useState(canReceive && matchOnOpen);
+  const [receipts, setReceipts] = useState([]);
+  const [detailError, setDetailError] = useState(null);
+  const [receiptError, setReceiptError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [by, setBy] = useState(null);
   useEffect(() => {
-    supabase.from('purchase_lines').select('*').eq('purchase_id', b.id).then(({ data }) => setLines(data || []));
+    const controller = new AbortController();
+    supabase.from('purchase_lines').select('*, products(base_unit, track_expiry)').eq('purchase_id', b.id).order('id')
+      .abortSignal(controller.signal).then(({ data, error }) => {
+        if (controller.signal.aborted) return;
+        if (error) setDetailError(errMsg(error));
+        else setLines(data);
+      });
+    readAll(() => supabase.from('purchase_receipts').select('id, created_at, lines').eq('purchase_id', b.id)
+      .order('created_at', { ascending: false }).order('id'), controller.signal)
+      .then(setReceipts).catch((error) => { if (!controller.signal.aborted) setReceiptError(errMsg(error)); });
     supabase.from('purchase_returns').select('*, purchase_return_lines(*)').eq('purchase_id', b.id).order('created_at').then(({ data }) => setRets(data || []));
+    return () => controller.abort();
   }, [b.id]);
   const returned = (l) => rets.reduce((a, r) => a + (r.purchase_return_lines || []).filter((x) => x.purchase_line_id === l.id).reduce((s, x) => s + Number(x.qty), 0), 0);
   const canRet = (l) => Math.max(0, Number(l.qty_received) - returned(l));
@@ -487,21 +380,27 @@ function Detail({ b, supplier, loc, tracked, canOpenOrder, onClose, onChanged, o
     if (ok) onChanged();
   };
   const left = (l) => Math.max(0, Number(l.qty) - Number(l.qty_received));
-  const startRecv = () => setRecv(Object.fromEntries(lines.map((l) => [l.id, { qty: String(left(l)).replace('.', ','), price: angka(l.price), expiry: l.expiry || '', lot: l.lot || '' }])));
   const doVoid = async () => {
     if (await withApproval(() => supabase.rpc('purchase_void', { p_purchase: b.id, p_reason: reason }), Number(b.total) > 0 ? 'Belanja dibatalkan, stok dikurangi lagi' : 'Pesanan dibatalkan',
       { kos: b.kos_id, action: 'batal_belanja', payload: { purchase_id: b.id }, reason })) onChanged();
   };
-  const receive = async (close) => {
-    const items = recv ? lines.map((l) => ({ line_id: l.id, qty: qtyNum(recv[l.id].qty) || 0, price: parseRp(recv[l.id].price), expiry: recv[l.id].expiry || null, lot: recv[l.id].lot || null })).filter((x) => x.qty > 0) : [];
-    if (!close && !items.length) return toast('Isi jumlah barang yang diterima.');
+  const closeOrder = async () => {
+    if (!window.confirm('Tutup pesanan? Sisa barang tidak akan ditunggu.')) return;
     setBusy(true);
-    const ok = await run(() => supabase.rpc('purchase_receive', { p_purchase: b.id, p_lines: items, p_date: null, p_close: close }), close && !items.length ? 'Pesanan ditutup' : 'Barang diterima, stok bertambah', errMsg);
+    const ok = await run(() => supabase.rpc('purchase_receive', { p_purchase: b.id, p_lines: [], p_date: null, p_close: true }), 'Pesanan ditutup', errMsg);
     setBusy(false);
     if (ok) onChanged();
   };
+  const exportLines = (lines || []).map(l=>({name:l.name,unit:l.unit,
+    qty:b.status==='selesai' ? l.qty_received : l.qty,
+    price:b.status==='selesai' ? Number(l.line_total) : Math.round(Number(l.qty)*Number(l.price)*100)/100}));
   return (
-    <Sheet title={b.number} onClose={onClose}>
+    <Sheet title={b.number} onClose={() => { if (!busy) onClose(); }}>
+      {lines?.length>0 && b.status!=='batal' && <button type="button" className="sm" onClick={()=>setExporting(true)}>Ekspor Catatan Belanja</button>}
+      {exporting && <PurchaseExport kos={kos} supplier={{name:supplier,phone:supplierPhone}} onClose={()=>setExporting(false)} draft={{
+        reference:b.number,status:ST[b.status]?.[0] || 'Selesai',
+        snapshot:{resume:{date:b.purchase_date,note:b.note},exportLines,estimate:exportLines.reduce((sum,l)=>sum+l.price,0)}
+      }}/>}
       <span className="small muted">{tgl(b.purchase_date)} · {supplier || 'Tanpa supplier'} · {BUY[b.pay_method]}{b.due_date ? ` · jatuh tempo ${tgl(b.due_date)}` : ''}{b.expected_date && open ? ` · perkiraan datang ${tgl(b.expected_date)}` : ''}</span>
       {ST[b.status] && <span className={'chip ' + ST[b.status][1]} style={{ alignSelf: 'flex-start' }}>{ST[b.status][0]}</span>}
       {b.note && <span className="small">Catatan: {b.note}</span>}
@@ -518,32 +417,26 @@ function Detail({ b, supplier, loc, tracked, canOpenOrder, onClose, onChanged, o
       {b.so_order_id && canOpenOrder && <Link href={`/grosir?pesanan=${b.so_order_id}`} className="small">Buka pesanan pelanggan</Link>}
       {by && <span className="small muted">Dicatat oleh {by}{loc ? ` · ${loc}` : ''}</span>}
       {b.status === 'batal' && <div className="notice bad">Dibatalkan: {b.void_reason}</div>}
-      {!lines ? <Loading /> : <div className="list">{lines.map((l) => (
+      {detailError ? <p role="alert">{detailError}</p> : !lines ? <Loading /> : <div className="list">{lines.map((l) => (
         <div className="li" key={l.id} style={{ flexDirection: 'column', alignItems: 'stretch', gap: 6 }}>
-          <div className="row between" style={{ flexWrap: 'nowrap' }}><b className="small">{l.name}</b><b className="small">{rp(Number(l.line_total) || Number(l.qty) * Number(l.price))}</b></div>
-          <span className="small muted">dipesan {angka(l.qty)} {l.unit} × {rp(l.price)}{Number(l.qty_received) !== Number(l.qty) || open ? ` · diterima ${angka(l.qty_received)}` : ''}{open && left(l) > 0 ? ` · kurang ${angka(left(l))}` : ''}{returned(l) > 0 ? ` · diretur ${angka(returned(l))}` : ''}</span>
+          <Link href={`/belanja/produk/${l.id}`} className={styles.productDetailLink}>
+            <b>{l.name}</b><span>{rp(Number(l.qty_received) > 0 ? l.line_total : Number(l.qty) * Number(l.order_price ?? l.price))} <span aria-hidden="true">›</span></span>
+          </Link>
+          <span className="small muted">dipesan {angka(l.qty)} {l.unit} × {rp(l.order_price ?? l.price)}{Number(l.qty_received) !== Number(l.qty) || open ? ` · diterima ${angka(l.qty_received)}` : ''}{open && left(l) > 0 ? ` · Belum Diterima ${angka(left(l))} ${l.unit}` : ''}{returned(l) > 0 ? ` · diretur ${angka(returned(l))}` : ''}</span>
           {ret && canRet(l) > 0 && <Field label={`Dikembalikan (${l.unit}, maks ${angka(canRet(l))})`}><input inputMode="decimal" value={ret.qty[l.id] || ''} onChange={(e) => setRet({ ...ret, qty: { ...ret.qty, [l.id]: e.target.value } })} placeholder="0" /></Field>}
-          {recv && <div className="row">
-            <Field label={`Diterima sekarang (${l.unit})`}><input inputMode="decimal" value={recv[l.id].qty} onChange={(e) => setRecv({ ...recv, [l.id]: { ...recv[l.id], qty: e.target.value } })} /></Field>
-            <Field label={`Harga per ${l.unit}`}><input inputMode="numeric" value={recv[l.id].price} onChange={(e) => setRecv({ ...recv, [l.id]: { ...recv[l.id], price: e.target.value } })} /></Field>
-          </div>}
-          {recv && tracked?.has(l.product_id) && <div className="row">
-            <Field label="Tanggal kedaluwarsa"><input type="date" value={recv[l.id].expiry} onChange={(e) => setRecv({ ...recv, [l.id]: { ...recv[l.id], expiry: e.target.value } })} /></Field>
-            <Field label="No. batch (opsional)"><input value={recv[l.id].lot} maxLength={40} onChange={(e) => setRecv({ ...recv, [l.id]: { ...recv[l.id], lot: e.target.value } })} /></Field>
-          </div>}
           {!recv && (l.expiry || l.lot) && <span className="small muted">{l.expiry ? `Exp ${tgl(l.expiry)}` : ''}{l.lot ? ` · batch ${l.lot}` : ''}</span>}
         </div>
       ))}</div>}
       <div className="row between"><b>{open ? 'Sudah diterima' : 'Total'}</b><b>{rp(b.total)}</b></div>
       {open && <div className="row between small muted"><span>Nilai pesanan</span><span>{rp(b.order_total)}</span></div>}
-      {open && lines && (!recv ? <>
-        <button className="cta" onClick={startRecv}>Terima barang</button>
-        <button className="ghost" onClick={() => receive(true)} disabled={busy}>{Number(b.total) > 0 ? 'Tutup pesanan (sisa tidak dikirim)' : 'Batalkan pesanan (tidak jadi)'}</button>
-      </> : <>
-        <p className="small muted" style={{ margin: 0 }}>Isi jumlah yang benar-benar datang. Kosongkan atau isi 0 untuk barang yang belum datang.</p>
-        <button className="cta" onClick={() => receive(false)} disabled={busy}>{busy ? 'Menyimpan…' : 'Simpan penerimaan'}</button>
-        <button className="ghost" onClick={() => receive(true)} disabled={busy}>Simpan & tutup pesanan</button>
+      {open && canReceive && lines?.length > 0 && (recv ? <ReceiptMatching
+        purchase={b} lines={lines} units={units} onBusy={setBusy} onCancel={() => setRecv(false)} onSaved={onChanged}
+      /> : <>
+        <button className="cta" onClick={() => { setRet(null); setRecv(true); }} disabled={busy}>Cocokkan Pesanan dengan Barang Datang</button>
+        <button className="ghost" onClick={closeOrder} disabled={busy}>{lines.some((line) => Number(line.qty_received) > 0) ? 'Tutup pesanan (sisa tidak dikirim)' : 'Batalkan pesanan (tidak jadi)'}</button>
       </>)}
+      {receiptError && <p className="small muted" role="status">Riwayat penerimaan belum dapat dimuat. {receiptError}</p>}
+      <ReceiptHistory receipts={receipts} />
       {b.contact_id && b.status !== 'batal' && !recv && !ret && <button onClick={onFaktur}>Faktur supplier</button>}
       {rets.length > 0 && <>
         <span className="label">Retur ke supplier</span>

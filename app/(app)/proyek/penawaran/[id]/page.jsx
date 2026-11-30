@@ -1,4 +1,5 @@
 'use client';
+import TransactionWhatsApp from '@/components/TransactionWhatsApp';
 // Dokumen penawaran proyek / perubahan scope: cetak (PDF), kirim WA, dan tindakan (ubah/revisi, tandai terkirim, keputusan klien, batal).
 // Data dari prj_quote_get (izin settings/finance di server).
 import { useEffect, useState } from 'react';
@@ -7,7 +8,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { useKos } from '@/components/KosProvider';
 import { Loading, Empty, run } from '@/components/ui';
-import { rp, angka, tgl, waLink, errMsg } from '@/lib/format';
+import { rp, angka, tgl, errMsg } from '@/lib/format';
 import { terbilang } from '@/lib/terbilang';
 import { logoUrl } from '@/lib/logo';
 import { QuoteForm, DecideSheet, qStatus } from '@/components/Penawaran';
@@ -45,7 +46,7 @@ export default function DokumenPenawaran() {
       <div className="row between noprint" style={{ flexWrap: 'wrap', gap: 8 }}>
         <Link href={q.project_id ? `/proyek/${q.project_id}` : '/proyek?tab=penawaran'}><button className="ghost">← {q.project_id ? 'Proyek' : 'Penawaran'}</button></Link>
         <div className="row" style={{ flexWrap: 'wrap' }}>
-          {c?.phone && <a href={waLink(c.phone, msg)} target="_blank" rel="noreferrer" onClick={() => { if (q.status === 'draf' && q.allowed) send(); }}><button>Kirim WA</button></a>}
+          {c?.phone && <TransactionWhatsApp kind="quote" id={id} phone={c.phone} text={msg} onOpen={() => { if (q.status === 'draf' && q.allowed) send(); }}>Kirim WA</TransactionWhatsApp>}
           <button className="primary" onClick={() => window.print()}>Cetak / PDF</button>
         </div>
       </div>

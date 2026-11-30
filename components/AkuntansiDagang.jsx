@@ -9,7 +9,9 @@ import { DataTable } from '@/components/Page';
 import { Field, Loading, Empty, Tile, Sheet } from '@/components/ui';
 import { rp, angka, tgl, errMsg, today } from '@/lib/format';
 import { hasFeature } from '@/lib/plan';
-import { useKuotaEkspor, downloadCsv } from '@/lib/ekspor';
+import { useKuotaEkspor } from '@/lib/ekspor';
+import { makeXlsx } from '@/lib/xlsx';
+import { download } from '@/lib/zip';
 import FiturUpgrade from '@/components/FiturUpgrade';
 
 const N = (v) => Number(v) || 0;
@@ -23,7 +25,7 @@ function Unduh({ kos, kosId, jenis, make }) {
   if (!hasFeature(kos, 'ekspor')) return null;
   return (
     <div className="row noprint" style={{ gap: 8 }}>
-      <button className="sm" disabled={ek.habis} onClick={() => ek.jalankan(jenis, make)}>Unduh Excel</button>
+      <button className="sm" disabled={ek.habis || ek.sibuk} onClick={() => ek.jalankan(jenis, make)}>Unduh Excel</button>
       {ek.habis ? <span className="small" style={{ color: 'var(--bad)' }}>{ek.q?.message}</span> : ek.info && <span className="small muted">{ek.info}</span>}
     </div>
   );
@@ -41,12 +43,15 @@ export function NeracaSaldo({ kos, kosId, from, to, period, owner, ver }) {
   if (err) return <div className="notice bad">{updating(err, 'acct_trial_balance')}</div>;
   if (!d) return <Loading />;
   const t = d.total || {};
-  const make = () => downloadCsv(`neraca-saldo-${kos.name}-${from}-${to}.csv`, [
-    ['Neraca saldo', kos.name, `${from} s.d. ${to}`], [],
-    ['Kode', 'Akun', 'Jenis', 'Saldo awal', 'Debit periode', 'Kredit periode', 'Saldo akhir debit', 'Saldo akhir kredit'],
-    ...d.rows.map((r) => [r.code, r.name, TYPE[r.type] || r.type, r.awal, r.debit, r.kredit, r.akhir_debit, r.akhir_kredit]),
-    ['', 'Jumlah', '', '', t.debit, t.kredit, t.akhir_debit, t.akhir_kredit],
-  ]);
+  const make = () => download(makeXlsx([
+    { name: 'Informasi laporan', cols: ['Keterangan', 'Nilai'], types: ['t', 't'],
+      rows: [['Bisnis', kos.name], ['Periode', `${from} s.d. ${to}`], ['Mata uang', 'IDR']] },
+    { name: 'Neraca saldo', cols: ['Kode', 'Akun', 'Jenis', 'Saldo awal', 'Debit periode', 'Kredit periode', 'Saldo akhir debit', 'Saldo akhir kredit'],
+      types: ['t', 't', 't', 'r', 'r', 'r', 'r', 'r'], rows: [
+        ...d.rows.map((r) => [r.code, r.name, TYPE[r.type] || r.type, r.awal, r.debit, r.kredit, r.akhir_debit, r.akhir_kredit]),
+        ['', 'Jumlah', '', '', t.debit, t.kredit, t.akhir_debit, t.akhir_kredit],
+      ], totalRows: [d.rows.length] },
+  ]), `neraca-saldo-${from}-${to}.xlsx`);
   const cols = [
     { key: 'name', label: 'Akun', main: true, render: (r) => <span style={{ overflowWrap: 'anywhere' }}><span className="muted">{r.ringkas ? '' : r.code + ' · '}</span>{r.name}{r.ringkas && <span className="chip" style={{ marginLeft: 6 }}>ringkas</span>}</span> },
     { key: 'type', label: 'Jenis', hide: 'tablet', render: (r) => TYPE[r.type] || r.type },
@@ -101,12 +106,15 @@ export function UmurPiutangUtang({ kos, kosId, ver }) {
   const e = EDGES[ed];
   const B = [['belum', 'Belum jatuh tempo'], ['b1', `1–${e[0]} hari`], ['b2', `${e[0] + 1}–${e[1]} hari`], ['b3', `${e[1] + 1}–${e[2]} hari`], ['b4', `> ${e[2]} hari`], ...(kind === 'utang' ? [['tanpa', 'Titipan (tanpa tempo)']] : [])];
   const who = kind === 'piutang' ? 'pelanggan' : 'pemasok';
-  const make = () => downloadCsv(`umur-${kind}-${kos.name}-${today()}.csv`, [
-    [`Umur ${kind}`, kos.name, `per ${today()}`], [],
-    [who === 'pelanggan' ? 'Pelanggan' : 'Pemasok', 'Total', ...B.map((b) => b[1]), 'Terlambat terlama (hari)'],
-    ...(d?.rows || []).map((r) => [r.name, r.total, ...B.map((b) => r[b[0]]), r.max_late ?? '']),
-    ['Jumlah', d?.total?.total, ...B.map((b) => d?.total?.[b[0]])],
-  ]);
+  const make = () => download(makeXlsx([
+    { name: 'Informasi laporan', cols: ['Keterangan', 'Nilai'], types: ['t', 't'],
+      rows: [['Bisnis', kos.name], ['Posisi per tanggal', today()], ['Mata uang', 'IDR']] },
+    { name: `Umur ${kind}`, cols: [who === 'pelanggan' ? 'Pelanggan' : 'Pemasok', 'Total', ...B.map(([, label]) => label), 'Terlambat terlama (hari)'],
+      types: ['t', 'r', ...B.map(() => 'r'), 'n'], rows: [
+        ...(d?.rows || []).map((r) => [r.name, r.total, ...B.map(([key]) => r[key]), r.max_late]),
+        ['Jumlah', d?.total?.total, ...B.map(([key]) => d?.total?.[key])],
+      ], totalRows: [d?.rows?.length || 0] },
+  ]), `umur-${kind}-${today()}.xlsx`);
   const cols = [
     { key: 'name', label: who === 'pelanggan' ? 'Pelanggan' : 'Pemasok', main: true, render: (r) => <span style={{ overflowWrap: 'anywhere' }}>{r.name}</span> },
     { key: 'total', label: 'Sisa', align: 'right', sort: (r) => N(r.total), render: (r) => <b>{rp(r.total)}</b> },
@@ -171,12 +179,15 @@ export function NilaiPersediaan({ kos, kosId, ver }) {
     setD(null); setErr(null);
     supabase.rpc('inventory_valuation', { p_kos: kosId, p_asof: asof || null }).then(({ data, error }) => (error ? setErr(errMsg(error)) : setD(data)));
   }, [kosId, asof, ver]);
-  const make = () => downloadCsv(`nilai-persediaan-${kos.name}-${d?.asof}.csv`, [
-    ['Nilai persediaan', kos.name, `per ${d?.asof}`], [],
-    ['Barang', 'Kategori', 'Titipan', 'Jumlah', 'Satuan', 'Modal rata-rata', 'Nilai'],
-    ...(d?.rows || []).map((r) => [r.name, r.category, r.consign ? 'ya' : '', r.qty, r.unit, r.avg_cost ?? '', r.value]),
-    ['Milik toko', '', '', '', '', '', d?.total?.own], ['Titipan', '', '', '', '', '', d?.total?.consign],
-  ]);
+  const make = () => download(makeXlsx([
+    { name: 'Informasi laporan', cols: ['Keterangan', 'Nilai'], types: ['t', 't'],
+      rows: [['Bisnis', kos.name], ['Posisi per tanggal', d.asof], ['Mata uang', 'IDR']] },
+    { name: 'Nilai persediaan', cols: ['Barang', 'Kategori', 'Titipan', 'Jumlah', 'Satuan', 'Modal rata-rata', 'Nilai'],
+      types: ['t', 't', 't', 'n', 't', 'r', 'r'], rows: [
+        ...d.rows.map((r) => [r.name, r.category, r.consign ? 'Ya' : '', r.qty, r.unit, r.avg_cost, r.value]),
+        ['Milik toko', '', '', '', '', '', d.total?.own], ['Titipan', '', '', '', '', '', d.total?.consign],
+      ], totalRows: [d.rows.length, d.rows.length + 1] },
+  ]), `nilai-persediaan-${d.asof}.xlsx`);
   const cols = [
     { key: 'name', label: 'Barang', main: true, render: (r) => <span style={{ overflowWrap: 'anywhere' }}>{r.name}{r.consign && <span className="chip" style={{ marginLeft: 6 }}>Titipan</span>}{N(r.qty) < 0 && <span className="chip bad" style={{ marginLeft: 6 }}>Minus</span>}</span> },
     { key: 'category', label: 'Kategori', hide: 'tablet' },

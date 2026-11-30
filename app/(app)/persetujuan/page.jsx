@@ -2,8 +2,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useKos } from '@/components/KosProvider';
-import PageHelp from '@/components/PageHelp';
-import { PageHeader } from '@/components/Page';
+import { ModulePage, ModuleHero, ModuleTabs, ModuleMetrics, ModuleSection } from '@/components/ModulePage';
 import { Sheet, Field, Loading, Empty, toast, run } from '@/components/ui';
 import { rp, tgl, errMsg, angka } from '@/lib/format';
 import { canArea } from '@/lib/business';
@@ -49,29 +48,33 @@ export default function Persetujuan() {
   const pending = rows.filter((r) => r.status === 'menunggu');
   const shown = tab === 'menunggu' ? pending : rows.filter((r) => r.status !== 'menunggu');
 
+  const decided = rows.filter((r) => r.status !== 'menunggu');
   return (
-    <div className="stack">
-      <PageHeader title="Persetujuan" help={<PageHelp page="persetujuan" />} desc={<>{owner ? 'Tindakan berisiko dari karyawan dan otomatisasi menunggu keputusan Anda di sini. Setelah disetujui, sistem langsung menjalankannya dan mencatat hasilnya.' : approver ? 'Anda ditunjuk sebagai penyetuju tingkat 1: putuskan permintaan karyawan lain di modul Anda. Permintaan bernilai besar diteruskan ke pemilik.' : 'Permintaan Anda ke pemilik dan statusnya.'}</>} />
-      <div className="seg">
-        <button className={tab === 'menunggu' ? 'on' : ''} onClick={() => setTab('menunggu')}>Menunggu ({pending.length})</button>
-        <button className={tab === 'riwayat' ? 'on' : ''} onClick={() => setTab('riwayat')}>Riwayat</button>
-        {owner && <button className={tab === 'aturan' ? 'on' : ''} onClick={() => setTab('aturan')}>Aturan</button>}
-      </div>
+    <ModulePage>
+      <ModuleHero title="Persetujuan" art="persetujuan" help="persetujuan"
+        desc={owner ? 'Tindakan berisiko dari karyawan & otomatisasi menunggu keputusan Anda. Setelah disetujui, sistem langsung menjalankannya.' : approver ? 'Anda penyetuju tingkat 1: putuskan permintaan karyawan lain di modul Anda. Permintaan bernilai besar diteruskan ke pemilik.' : 'Permintaan Anda ke pemilik dan statusnya.'} />
+      <ModuleMetrics label="Ringkasan persetujuan" items={[
+        { key: 'wait', tone: pending.length ? 'gold' : 'green', icon: 'clock', label: 'Menunggu keputusan', value: pending.length },
+        { key: 'ok', tone: 'green', icon: 'done', label: 'Disetujui & dijalankan', value: decided.filter((r) => r.status === 'dijalankan').length, caption: 'dari 100 terakhir' },
+        { key: 'no', tone: 'red', icon: 'return', label: 'Ditolak / gagal', value: decided.filter((r) => r.status === 'ditolak' || r.status === 'gagal').length },
+        owner && { key: 'rule', tone: 'blue', icon: '/pengaturan', label: 'Aturan aktif', value: rules.filter((x) => x.required).length, caption: `dari ${rules.length}` },
+      ]} />
+      <ModuleTabs label="Bagian persetujuan" value={tab} onChange={setTab} tabs={[
+        ['menunggu', 'Menunggu', 'clock', pending.length], ['riwayat', 'Riwayat', '/aktivitas'], owner && ['aturan', 'Aturan', '/pengaturan']]} />
 
       {tab !== 'aturan' && (shown.length === 0 ? <Empty title={tab === 'menunggu' ? 'Tidak ada yang menunggu' : 'Belum ada riwayat'} /> : (
-        <section className="panel"><div className="list">{shown.map((r) => (
+        <ModuleSection icon={tab === 'menunggu' ? 'clock' : '/aktivitas'} title={tab === 'menunggu' ? 'Menunggu keputusan' : 'Riwayat keputusan'} sub="Ketuk untuk melihat rincian & dampaknya"><div className="list">{shown.map((r) => (
           <button key={r.id} className="li click" onClick={() => setOpen(r)} style={{ background: 'none', border: 0, borderTop: '1px solid var(--line)', borderRadius: 0, width: '100%', textAlign: 'left', font: 'inherit', color: 'inherit', alignItems: 'flex-start' }}>
             <div className="main"><b className="small">{r.summary}</b>
               <span className="small muted">{r.number} · {r.requested_via === 'otomatisasi' ? '⚙ otomatisasi' : r.requested_email} · {when(r.created_at)}</span></div>
             <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}><span className={'chip ' + ST[r.status][1]}>{ST[r.status][0]}</span>
               {r.status === 'menunggu' && r.levels_needed > 1 && <span className="chip">Tingkat {r.level} dari {r.levels_needed}</span>}</span>
           </button>
-        ))}</div></section>
+        ))}</div></ModuleSection>
       ))}
 
       {tab === 'aturan' && owner && (
-        <section className="panel">
-          <h3>Wajib persetujuan pemilik</h3>
+        <ModuleSection icon="/persetujuan" title="Wajib persetujuan pemilik">
           <span className="small muted">Berlaku untuk karyawan (pengelola, kasir, gudang). Pemilik selalu bisa langsung menjalankan.</span>
           {!fitur && <FiturUpgrade kosId={kosId} event="TRANSACTION.APPROVAL_REQUESTED" title="Mengatur aturan persetujuan tersedia mulai Paket Bisnis" text="Pengaman bawaan di bawah tetap berlaku di paket ini. Di Paket Bisnis Anda bisa menyalakan atau mematikan setiap aturan sendiri." />}
           {rules.map((x) => (
@@ -84,18 +87,17 @@ export default function Persetujuan() {
               {multi && x.code !== 'ubah_modul' && <Tingkat x={x} kosId={kosId} onDone={load} />}
             </div>
           ))}
-        </section>
+        </ModuleSection>
       )}
       {tab === 'aturan' && owner && (
-        <section className="panel">
-          <h3>Persetujuan bertingkat</h3>
+        <ModuleSection icon="/layers" title="Persetujuan bertingkat">
           {multi ? <span className="small muted">Tunjuk penyetuju tingkat 1 di menu Karyawan › Atur akses. Untuk tindakan bertingkat 2, permintaan yang disetujui penyetuju diteruskan ke Anda (bisa hanya di atas nominal tertentu). Anda selalu bisa langsung memutuskan di tingkat mana pun.</span>
             : <FiturUpgrade kosId={kosId} plan="pro" event="APPROVAL.MULTILEVEL.REQUESTED" title="Persetujuan bertingkat tersedia di Paket Pro" text="Pengelola menyetujui tingkat pertama; transaksi bernilai besar tetap menunggu keputusan Anda." />}
-        </section>
+        </ModuleSection>
       )}
 
       {open && <Detail r={open} owner={owner} approver={approver} onClose={() => setOpen(null)} onDone={() => { setOpen(null); load(); loadKos(); }} />}
-    </div>
+    </ModulePage>
   );
 }
 
