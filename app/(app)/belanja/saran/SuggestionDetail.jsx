@@ -4,108 +4,83 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { SheetStats } from '@/components/SmartDetailSheet';
 import { Loading, Sheet } from '@/components/ui';
-import { angka, errMsg, rp, tgl } from '@/lib/format';
-import { PRIORITIES, suggestedQuantity } from '@/lib/stockSuggestion.mjs';
+import { STATUS, lineResult } from '@/lib/buyPlan.mjs';
+import { angka, errMsg, tgl } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
+import { LEAD_SRC, PRICE_SRC, basisLine, hari, lastsLine, lineMoney, packLine, qty, timingLine } from './text';
 import styles from './workbench.module.css';
 
-const SOURCE = {
-  supplier: 'pengaturan pemasok',
-  catalog: 'pengaturan barang',
-  receipts: 'rata-rata penerimaan terdokumentasi, dibulatkan ke atas',
-};
-const PRICE = { supplier: 'harga sepakat pemasok', purchase: 'pembelian terakhir yang memakai satuan ini', cost: 'harga modal katalog × isi satuan' };
-
-export function StockReason({ item }) {
-  if (item.reason === 'customer') return `Stok belum cukup untuk ${angka(item.reserved)} ${item.base_unit} pesanan pelanggan.`;
-  if (item.reason === 'minimum') return `Saldo hari ini ${angka(item.todayBalance)} ${item.base_unit}, di bawah minimum ${angka(item.minimum)}.`;
-  if (item.reason === 'lead') return 'Waktu kirim pemasok belum memiliki dasar yang cukup.';
-  if (item.reason === 'capacity') return 'Kemasan atau minimum pemasok melebihi ruang hingga batas stok maksimum.';
-  if (item.reason === 'history') return 'Penjualan masih jarang dan belum ada stok minimum atau pesanan pelanggan sebagai dasar.';
-  if (item.reason === 'eta') return 'Cek pesanan atau mutasi yang belum memiliki tanggal tiba yang pasti.';
-  if (item.reason === 'expedite') return 'Stok bisa kurang sebelum barang tiba. Cek apakah pesanan berjalan bisa dipercepat.';
-  if (item.reason === 'soon') return 'Stok bisa turun di bawah kebutuhan dalam 7 hari setelah waktu kirim.';
-  if (item.reason === 'coverage') {
-    return item.minimum > 0 && item.onArrival >= 0
-      ? `Stok diperkirakan turun di bawah minimum sebelum atau saat pemasok tiba.`
-      : `Stok saat ini cukup ${angka(item.daysLeft)} hari, pemasok butuh ${angka(item.lead)} hari.`;
-  }
-  return 'Stok dan kedatangan terjadwal mencukupi dalam periode proyeksi.';
-}
-
-export default function SuggestionDetail({ kosId, data, item, unit, onClose }) {
-  const [sources, setSources] = useState(null);
-  const [load, setLoad] = useState(0);
-  const [window, setWindow] = useState('selected');
-  const [limit, setLimit] = useState(30);
-  const units = (value) => `${angka(value)} ${item.base_unit}`;
-
+// "Kenapa disarankan?" — dasar angka, riwayat penjualan harian, stok, pesanan pemasok berjalan, dan dasar jumlah beli.
+export default function SuggestionDetail({ kosId, data, p, ctx, cartLine, onClose, onAdd, onRemove, onLead }) {
+  const [src, setSrc] = useState(null);
+  const [lead, setLead] = useState('');
+  const u = p.base_unit;
+  const q = (v) => qty(v, u);
   useEffect(() => {
-    if (!load) return;
-    const controller = new AbortController();
-    setSources(null);
-    supabase.rpc('stock_suggestion_data', { p_kos: kosId, p_days: data.days, p_product: item.id }).abortSignal(controller.signal)
-      .then(({ data: response, error }) => {
-        if (!controller.signal.aborted) setSources(error ? { error: errMsg(error) } : response.sales_sources);
-      }, (error) => { if (!controller.signal.aborted) setSources({ error: errMsg(error) }); });
-    return () => controller.abort();
-  }, [kosId, data.days, item.id, load]);
+    const c = new AbortController();
+    supabase.rpc('buy_plan_data', { p_kos: kosId, p_days: data.days, p_product: p.id }).abortSignal(c.signal)
+      .then(({ data: d, error }) => { if (!c.signal.aborted) setSrc(error ? { error: errMsg(error) } : d); }, (e) => { if (!c.signal.aborted) setSrc({ error: errMsg(e) }); });
+    return () => c.abort();
+  }, [kosId, data.days, p.id]);
+  const r = cartLine ? lineResult(p, cartLine.unit, cartLine.count, cartLine.price) : p.unit && p.packs > 0 ? lineResult(p, p.unit.name, p.packs) : null;
+  const d = p.demand;
+  const daily = src?.daily || [];
+  const peak = Math.max(1, ...daily.map((x) => Number(x.sold) - Number(x.returned)));
 
-  const sales = Array.isArray(sources) ? sources.filter((sale) => window === 'season' ? sale.seasonal
-    : !sale.seasonal && (window === 'recent' || sale.sale_date >= data.from)) : [];
-
-  return <Sheet title={item.name} subtitle={`${PRIORITIES[item.priority]} · Data ${item.confidence.toLowerCase()} · ${data.location || 'Lokasi utama'}`}
-    icon="/barang" onClose={onClose}>
-    <p><StockReason item={item} /></p>
+  return <Sheet title={p.name} subtitle={`${STATUS[p.status].label}${d.early ? ' · Perkiraan awal' : ''} · ${data.location || 'Lokasi utama'}`} icon="/barang" onClose={onClose}>
+    <section className={styles.source}>
+      <h3>Kenapa disarankan?</h3>
+      <p><b>{basisLine(p)}</b></p>
+      <p>{timingLine(p, ctx)}</p>
+      {p.minSet ? <p>Stok minimum {q(p.min)} dipakai sebagai peringatan dan batas bawah kebutuhan.</p> : <p>Stok minimum belum diatur — saran tetap dihitung dari penjualan. <Link href={`/barang?produk=${p.id}`}>Atur di Barang</Link></p>}
+    </section>
     <SheetStats items={[
-      ['Stok tersedia', units(item.available)],
-      [`Terjual (${data.days} hari)`, units(item.sold)],
-      ['Cakupan stok saat ini', item.daysLeft == null ? '—' : `${angka(item.daysLeft)} hari`],
+      ['Stok tersedia', q(p.available)],
+      ['Rata-rata/hari', p.rate > 0 ? q(Math.round(p.rate * 100) / 100) : '—'],
+      ['Perkiraan habis', p.available <= 0 ? 'Sudah habis' : p.daysLeft == null ? '—' : `${hari(p.daysLeft)} (${tgl(p.emptyOn)})`],
+      ['Waktu kirim', p.L == null ? 'Belum diketahui' : `${angka(p.L)} hari`],
     ]} />
+
     <section className={styles.source}>
-      <h3>Stok dan pesanan pelanggan</h3>
-      <p>{units(item.stock)} fisik − {units(item.held)} ditahan − {units(item.reserved)} dipesan pelanggan. Stok minimum {units(item.minimum)}.</p>
-      <Link href={`/barang?stok=${item.id}`}>Lihat stok dan mutasi barang</Link>
-      {item.customer_orders.map((order) => <Link key={order.id} href={`/grosir?pesanan=${order.id}`}>{order.number} · {units(order.qty)} tersisa</Link>)}
+      <h3>Riwayat penjualan {angka(data.days)} hari</h3>
+      <p>Terjual {q(d.gross)} − retur {q(d.returned)} = <b>{q(d.net)}</b> ÷ {angka(d.exposure)} hari{d.emptyDays ? ` (${angka(d.window)} hari tercatat − ${angka(d.emptyDays)} hari stok kosong seharian)` : d.window < data.days ? ` (produk tercatat ${angka(d.window)} hari)` : ''} = {p.rate > 0 ? `${q(Math.round(p.rate * 100) / 100)}/hari` : 'belum ada penjualan'}.</p>
+      {d.early && <p className={styles.warn}>Perkiraan awal: data baru {angka(d.exposure)} hari dengan {angka(d.soldDays)} hari ada penjualan. Angka bisa berubah cepat.</p>}
+      {!src ? <Loading rows={2} /> : src.error ? <p className="notice bad">{src.error}</p> : <>
+        <div className={styles.bars} role="img" aria-label="Penjualan bersih per hari">
+          {daily.map((x) => { const v = Math.max(0, Number(x.sold) - Number(x.returned)); return <span key={x.day} title={`${tgl(x.day)}: ${q(v)}${x.empty ? ' · stok kosong seharian' : ''}`}
+            data-empty={x.empty ? '' : undefined} data-off={!x.tracked ? '' : undefined} style={{ height: `${Math.max(4, (v / peak) * 100)}%` }} />; })}
+        </div>
+        <small className="muted">Batang abu-abu bergaris = hari stok kosong seharian (tidak ikut pembagi). Batang pudar = sebelum produk tercatat.</small>
+        {(src.sales_sources || []).slice(0, 8).map((s) => <Link key={s.id} href={`/struk/${s.id}`}>{s.number} · {tgl(s.sale_date)} · {q(s.qty)}</Link>)}
+      </>}
     </section>
+
     <section className={styles.source}>
-      <h3>Penjualan dan pola musiman</h3>
-      <p>Periode {tgl(data.from)} – {tgl(data.to)}: {units(item.sold)} dari {angka(item.selling_days)} hari yang memiliki penjualan. Dalam 90 hari terakhir terjual {units(item.sold_90)}. Periode sebanding tahun lalu {tgl(data.season_from)} – {tgl(data.season_to)}: {units(item.sold_season)}.</p>
-      {item.demand && <p>Dasar laju terbaru: {units(item.demand.amount)} ÷ {angka(item.demand.days)} hari{item.demand.source === 'limited'
-        ? ' (sampel penjualan terbatas)' : item.demand.source === 'purchase' ? ' (perkiraan dari jarak antar pembelian yang sudah diterima)' : ''}.</p>}
-      <p>Proyeksi memakai {units(item.rate)}/hari{item.seasonal ? ', mengikuti laju yang lebih tinggi pada periode sebanding tahun lalu' : ''}. Perbandingan musiman dipakai bila ada penjualan pada sedikitnya dua hari berbeda tahun lalu.</p>
-      {!load && <button className="sm" onClick={() => setLoad(1)}>Lihat transaksi sumber</button>}
-      {load > 0 && (!sources ? <Loading rows={2} /> : sources.error ? <><p className="notice bad">{sources.error}</p><button onClick={() => setLoad(load + 1)}>Coba lagi</button></> : <>
-        <label className="f">Rentang transaksi<select value={window} onChange={(event) => { setWindow(event.target.value); setLimit(30); }}>
-          <option value="selected">Periode pilihan</option><option value="recent">90 hari terakhir</option><option value="season">Periode tahun lalu</option>
-        </select></label>
-        {sales.slice(0, limit).map((sale) => <Link key={sale.id} href={`/struk/${sale.id}`}>{sale.number} · {tgl(sale.sale_date)} · {units(sale.qty)}</Link>)}
-        {!sales.length && <p>Belum ada penjualan pada rentang ini.</p>}
-        {sales.length > limit && <button onClick={() => setLimit(limit + 30)}>Tampilkan transaksi berikutnya</button>}
-      </>)}
-    </section>
-    <section className={styles.source}>
-      <h3>Pemasok dan barang dalam perjalanan</h3>
-      <p>{item.supplier || 'Pemasok belum ditentukan'} · {item.lead == null ? 'waktu kirim belum diketahui' : `${angka(item.lead)} hari dari ${SOURCE[item.lead_source]}`}</p>
-      {['supplier','catalog'].includes(item.lead_source) && <Link href={item.lead_source === 'supplier' ? `/barang?pasokan=${item.id}` : `/barang?produk=${item.id}`}>Lihat pengaturan sumber waktu kirim</Link>}
-      {item.demand?.source === 'purchase' && <p>Ritme pembelian dipakai karena penjualan jarang dan stok tersedia tersisa paling banyak seperempat dari penerimaan terakhir.</p>}
-      {item.replenishments?.map((purchase) => <Link key={purchase.id} href={`/belanja?pesanan=${purchase.id}`}>{purchase.number} · {tgl(purchase.date)} · {units(purchase.qty)} diterima</Link>)}
-      {item.lead_samples.map((sample) => <Link key={sample.id} href={`/belanja?pesanan=${sample.id}`}>{sample.number} · {tgl(sample.ordered)} – {tgl(sample.received)} · {angka(sample.days)} hari</Link>)}
-      {item.inbound.map((order) => <Link key={order.id} href={order.type === 'purchase' ? `/belanja?pesanan=${order.id}` : `/mutasi?mutasi=${order.id}`}>
-        {order.number} · {units(order.qty)} · {order.date ? tgl(order.date) + (order.date < data.today ? ' (lewat jadwal)' : '') : 'tanggal belum pasti'}
+      <h3>Sisa stok & pesanan pemasok berjalan</h3>
+      <p>{q(p.stock)} fisik − {q(p.held)} ditahan − {q(p.reserved)} dipesan pelanggan = {q(p.available)} tersedia untuk dijual.</p>
+      {p.inbound.list.map((o) => <Link key={o.id} href={o.type === 'purchase' ? `/belanja?pesanan=${o.id}` : `/mutasi?mutasi=${o.id}`}>
+        {o.number} · {q(o.qty)} · {o.day == null ? (o.date ? `${tgl(o.date)} (lewat jadwal — tidak dihitung)` : 'tanggal tiba belum diisi — tidak dihitung') : `tiba ${tgl(o.date)}`}
       </Link>)}
-      {item.uncertain > 0 && <p>{units(item.uncertain)} dalam perjalanan perlu konfirmasi. Angka ini belum ditambahkan ke proyeksi.</p>}
-      {!item.inbound.length && <p>Tidak ada pesanan atau mutasi yang sedang menuju lokasi ini.</p>}
+      {!p.inbound.list.length && <p>Tidak ada pesanan pemasok atau kiriman yang menuju lokasi ini.</p>}
+      {p.inbound.uncertain > 0 && <p className={styles.warn}>{q(p.inbound.uncertain)} dalam perjalanan belum punya tanggal tiba pasti. Perbarui perkiraan tibanya di dokumen pesanan.</p>}
     </section>
+
     <section className={styles.source}>
-      <h3>Dasar jumlah dan estimasi modal</h3>
-      <p>Saldo perkiraan {item.lead == null ? 'hari ini' : 'pada hari pemasok bisa tiba'}: {units(item.onArrival)}. Kekurangan hingga 7 hari setelahnya: {units(item.projectedShortage)} untuk menjaga stok minimum, setelah kedatangan yang terjadwal.</p>
-      {unit && <p>Saran {angka(suggestedQuantity(item, unit))} {unit.name} (isi {units(unit.factor)}){unit.moq != null ? `, minimum pemasok ${angka(unit.moq)} ${unit.name}` : ''}. {unit.price == null ? 'Harga beli belum tercatat.' : `Estimasi per ${unit.name} ${rp(unit.price)} dari ${PRICE[unit.price_source]}.`}</p>}
-      {unit?.price_source === 'purchase' && unit.purchase_id && <Link href={`/belanja?pesanan=${unit.purchase_id}`}>Buka pembelian sumber {unit.purchase_number}</Link>}
-      {unit?.price_source === 'supplier' && <Link href={`/barang?pasokan=${item.id}`}>Lihat harga pemasok di katalog</Link>}
-      {unit?.price_source === 'cost' && <Link href={`/barang?produk=${item.id}`}>Lihat harga modal katalog</Link>}
-      {item.capacity != null && <p>Batas stok katalog {units(item.max_stock)}. Sisa kapasitas dari puncak saldo proyeksi {units(item.capacity)}.</p>}
-      <p>Data kuat memakai riwayat periode yang memadai, waktu kirim, dan jadwal tiba yang pasti. Data cukup juga bisa berasal dari stok minimum, pesanan pelanggan, atau ritme pembelian. Data terbatas perlu diperiksa sebelum memesan.</p>
+      <h3>Dasar jumlah pembelian</h3>
+      <p>Pemasok: {p.supplier || 'belum ditentukan'} · waktu kirim {p.L == null ? 'belum diketahui' : `${angka(p.L)} hari dari ${LEAD_SRC[p.lead.source]}`}.</p>
+      {(p.lead.source == null || p.lead.source === 'asumsi' || p.lead.source === 'receipt1') && <form className={styles.leadForm} onSubmit={(e) => { e.preventDefault(); const n = Number(lead); if (lead !== '' && n >= 0 && n <= 120) onLead(n); }}>
+        <label>Simpan waktu kirim barang ini (hari)<input inputMode="numeric" value={lead} placeholder={p.L == null ? 'mis. 2' : String(p.L)} onChange={(e) => setLead(e.target.value.replace(/[^\d]/g, '').slice(0, 3))} /></label>
+        <button type="submit" className="sm" disabled={lead === ''}>Simpan</button>
+      </form>}
+      {p.L != null && p.rate > 0 && <p>Proyeksi saat kiriman tiba ({angka(p.L)} hari): {q(p.available)} − {q(Math.round(p.rate * p.L * 100) / 100)} terjual{p.inbound.events.some((e) => e.day <= p.L) ? ' + pesanan yang tiba sebelumnya' : ''} = <b>{q(p.atArrival)}</b>{p.gap > 0 ? ` — stok kosong ±${hari(p.gap)} sebelum kiriman tiba` : ''}.</p>}
+      {p.L != null && p.rate > 0 && <p>Kebutuhan {angka(ctx.cover)} hari setelah tiba: {q(Math.round(p.rate * ctx.cover * 100) / 100)}{p.minSet ? ` + stok minimum ${q(p.min)}` : ''} − {q(p.atArrival)} tersisa{p.inbound.events.some((e) => e.day > p.L && e.day <= p.L + Number(ctx.cover)) ? ' − pesanan yang tiba dalam periode itu' : ''} = <b>{q(p.need)}</b>.</p>}
+      {p.rate <= 0 && <p>{p.minSet ? `Tanpa penjualan, jumlah hanya untuk mencapai stok minimum: ${q(p.need)}.` : 'Tanpa penjualan dan tanpa stok minimum, jumlah tidak disarankan. Isi sendiri bila perlu.'}</p>}
+      {r && <p>Dibulatkan ke satuan beli: <b>{packLine(r, u)}</b> · {lineMoney(r)}{r.lasts != null ? ` · ${lastsLine(r)}` : ''}{r.priceSource ? ` (${PRICE_SRC[r.priceSource]})` : ''}.</p>}
+      {r?.unit?.moq != null && <p>Minimal pesan pemasok {angka(r.unit.moq)} {r.unit.name}.</p>}
+      {p.max_stock != null && <p>Batas stok maksimum {q(p.max_stock)} membatasi jumlah beli.</p>}
+      {r && r.price == null && <p className={styles.warn}>Harga beli belum tersedia. Isi di keranjang atau di <Link href={`/barang?pasokan=${p.id}`}>harga dari pemasok</Link>.</p>}
     </section>
+    {p.units.length > 0 && (cartLine ? <button onClick={() => { onRemove(); onClose(); }}>Keluarkan dari keranjang</button> : <button className="primary" onClick={() => { onAdd(); onClose(); }}>+ Masukkan ke keranjang</button>)}
+    <Link href={`/barang?stok=${p.id}`}>Lihat stok dan mutasi barang</Link>
   </Sheet>;
 }

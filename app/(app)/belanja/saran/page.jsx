@@ -9,135 +9,129 @@ import PageHelp from '@/components/PageHelp';
 import ListThumb, { useThumbs } from '@/components/media/ListThumb';
 import { Empty, Loading, toast } from '@/components/ui';
 import { canArea, pathAllowed } from '@/lib/business';
+import { DEFAULTS, STATUS, WINDOWS, budgetOf, buildOptions, byUrgency, cartTotals, lineResult, planProduct } from '@/lib/buyPlan.mjs';
 import { angka, errMsg, rp, tgl, tglTs } from '@/lib/format';
-import { PERIODS, PRIORITIES, readQuantity, recommendStock, stockRound, suggestedQuantity } from '@/lib/stockSuggestion.mjs';
 import { supabase } from '@/lib/supabase';
-import SuggestionDetail, { StockReason } from './SuggestionDetail';
+import Budget from './Budget';
+import { Cart, Options } from './Plan';
+import SuggestionDetail from './SuggestionDetail';
 import SupplierOrder from './SupplierOrder';
+import { basisLine, lastsLine, lineMoney, packLine, timingLine } from './text';
 import styles from './workbench.module.css';
 
-const PAGE_SIZE = 16;
-const SORT = { order: 0, check: 1, scheduled: 2, safe: 3 };
-const NONE = 'none';
-
-function optionFor(item, selection) {
-  return item.units.find((unit) => unit.name === selection?.unit) || item.units[0];
-}
-
-function estimate(qty, unit) {
-  const count = readQuantity(qty);
-  return count == null || unit?.price == null ? null : Math.round(count * Number(unit.price) * 100) / 100;
-}
-
-function loadSelection(saved, rows) {
-  const products = new Map(rows.map((row) => [row.id, row]));
-  return Object.fromEntries((saved?.items || []).filter((line) => products.get(line.id)?.units.length).map((line) => {
-    const units = products.get(line.id).units;
-    const valid = units.some((unit) => unit.name === line.unit);
-    return [line.id, { unit: valid ? line.unit : units[0].name, qty: valid ? String(line.qty) : '', selected: true }];
-  }));
+const PAGE_SIZE = 20;
+const GROUPS = {
+  now: ['Perlu dibeli', (p) => ['habis', 'mendesak', 'minimum', 'pesan', 'lead'].includes(p.status)],
+  later: ['Kulakan berikutnya', (p) => p.status === 'nanti'],
+  check: ['Belum ada penjualan', (p) => p.status === 'nodata'],
+  all: ['Semua', () => true],
+};
+const prefKey = (kos) => `prasara-saran-belanja-${kos}`;
+function readPrefs(kos) {
+  try { const v = JSON.parse(localStorage.getItem(prefKey(kos)) || '{}'); return { ...DEFAULTS, ...v, obl: { ...DEFAULTS.obl, ...(v.obl || {}) } }; } catch { return { ...DEFAULTS }; }
 }
 
 export default function StockSuggestionsPage() {
   const { kos, kosId, ver, bump } = useKos();
   if (!kosId || !kos) return <Loading />;
   if (kos.business_type !== 'retail' || !canArea(kos, 'stock') || !pathAllowed(kos, '/belanja')) {
-    return <Empty title="Saran Belanja Stok" text="Halaman ini tersedia untuk Retail & Grosir dengan akses Pembelian."><Link href="/beranda">Kembali ke Beranda</Link></Empty>;
+    return <Empty title="Saran Belanja" text="Halaman ini tersedia untuk Retail & Grosir dengan akses Pembelian."><Link href="/beranda">Kembali ke Beranda</Link></Empty>;
   }
   return <Workbench key={`${kosId}:${kos.locs?.current || ''}`} kosId={kosId} version={ver} onOrdered={bump} />;
 }
 
 function Workbench({ kosId, version, onOrdered }) {
-  const [period, setPeriod] = useState(30);
-  const [result, setResult] = useState(null);
+  const [settings, setSettings] = useState(() => readPrefs(kosId));
+  const [data, setData] = useState(null);
+  const [budgetRaw, setBudgetRaw] = useState(null);
   const [refresh, setRefresh] = useState(0);
-  const [supplier, setSupplier] = useState('');
-  const [category, setCategory] = useState('');
-  const [priority, setPriority] = useState('focus');
+  const [cart, setCart] = useState(null);          // { [id]: { unit, count, price } } — draf di perangkat, belum mengubah stok/kas
+  const [active, setActive] = useState(null);      // pilihan yang terakhir dipakai
+  const [edited, setEdited] = useState(false);
+  const [group, setGroup] = useState('now');
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(PAGE_SIZE);
-  const [choices, setChoices] = useState({});
-  const [saved, setSaved] = useState(null);
-  const [saving, setSaving] = useState(false);
   const [detailId, setDetailId] = useState(null);
   const [ordering, setOrdering] = useState(false);
   const [order, setOrder] = useState(null);
-  const initialLoad = useRef(true);
-  const busySaving = useRef(false);
+  const [saving, setSaving] = useState(false);
   const thumbs = useThumbs(kosId, 'product', version);
+  const first = useRef(true);
 
+  useEffect(() => { try { localStorage.setItem(prefKey(kosId), JSON.stringify(settings)); } catch {} }, [kosId, settings]);
   useEffect(() => {
-    const controller = new AbortController();
-    setResult(null);
-    supabase.rpc('stock_suggestion_data', { p_kos: kosId, p_days: period }).abortSignal(controller.signal)
-      .then(({ data, error }) => {
-        if (controller.signal.aborted) return;
-        if (error) { setResult({ error: errMsg(error) }); return; }
-        setResult(data);
-        setSaved(data.saved);
-        if (initialLoad.current) {
-          setChoices(loadSelection(data.saved, data.rows));
-          initialLoad.current = false;
-        }
-      }, (error) => { if (!controller.signal.aborted) setResult({ error: errMsg(error) }); });
-    return () => controller.abort();
-  }, [kosId, version, period, refresh]);
+    const c = new AbortController();
+    setData(null);
+    supabase.rpc('buy_plan_data', { p_kos: kosId, p_days: settings.days }).abortSignal(c.signal).then(({ data: d, error }) => {
+      if (c.signal.aborted) return;
+      setData(error ? { error: errMsg(error) } : d);
+    }, (e) => { if (!c.signal.aborted) setData({ error: errMsg(e) }); });
+    return () => c.abort();
+  }, [kosId, version, settings.days, refresh]);
+  useEffect(() => {
+    const c = new AbortController();
+    supabase.rpc('buy_budget', { p_kos: kosId, p_days: settings.oblDays }).abortSignal(c.signal).then(({ data: d, error }) => {
+      if (!c.signal.aborted) setBudgetRaw(error ? { allowed: false, error: errMsg(error) } : d);
+    }, () => { if (!c.signal.aborted) setBudgetRaw({ allowed: false }); });
+    return () => c.abort();
+  }, [kosId, version, settings.oblDays, refresh]);
 
-  const items = useMemo(() => (result?.rows || []).map((row) => recommendStock(row, result)).sort((a, b) =>
-    SORT[a.priority] - SORT[b.priority] || (a.daysLeft ?? Infinity) - (b.daysLeft ?? Infinity) || a.name.localeCompare(b.name, 'id')
-  ), [result]);
-  const detail = items.find((item) => item.id === detailId);
-  const categories = [...new Map(items.filter((item) => item.category_id).map((item) => [item.category_id, item.category]))]
-    .sort(([, a], [, b]) => a.localeCompare(b, 'id'));
-  const selected = items.filter((item) => choices[item.id]?.selected).map((item) => {
-    const choice = choices[item.id];
-    const unit = optionFor(item, choice);
-    const qty = unit?.name === choice.unit ? readQuantity(choice.qty) : null;
-    return { item, unit, qty, estimated: estimate(qty, unit) };
-  });
-  const selectedTotal = selected.reduce((sum, line) => sum + (line.estimated || 0), 0);
-  const missing = selected.filter((line) => line.estimated == null).length;
-  const visible = items.filter((item) => (!supplier || (item.supplier_id || NONE) === supplier)
-    && (!category || (item.category_id || NONE) === category)
-    && (priority === 'all' || (priority === 'focus' ? item.priority !== 'safe' || choices[item.id]?.selected : item.priority === priority))
-    && item.name.toLowerCase().includes(query.trim().toLowerCase()));
+  const ctx = useMemo(() => ({ today: data?.today, cover: settings.cover, nextTrip: settings.nextTrip, lead: settings.lead }), [data?.today, settings.cover, settings.nextTrip, settings.lead]);
+  const plans = useMemo(() => (data?.rows || []).map((row) => planProduct(row, ctx)).sort(byUrgency), [data, ctx]);
+  const planMap = useMemo(() => new Map(plans.map((p) => [p.id, p])), [plans]);
+  const budget = useMemo(() => budgetOf(budgetRaw, settings), [budgetRaw, settings]);
+  const result = useMemo(() => (data?.rows ? buildOptions(plans, budget, ctx) : { options: [], recommended: null }), [plans, budget, ctx, data]);
 
-  function patch(item, update) {
-    setChoices((previous) => {
-      const old = previous[item.id];
-      const unit = optionFor(item, old);
-      if (!unit) return previous;
-      return { ...previous, [item.id]: { unit: unit.name, qty: old ? (old.unit === unit.name ? old.qty : '') : String(suggestedQuantity(item, unit) || ''), selected: old?.selected || false, ...update } };
-    });
+  // Pertama kali: daftar tersimpan (bila ada) atau pilihan yang disarankan
+  useEffect(() => {
+    if (!data?.rows || !budgetRaw || !first.current) return;
+    first.current = false;
+    const saved = (data.saved?.items || []).filter((x) => planMap.get(x.id)?.units.some((u) => u.name === x.unit));
+    if (saved.length) { setCart(Object.fromEntries(saved.map((x) => [x.id, { unit: x.unit, count: Number(x.qty), price: '' }]))); setActive('saved'); return; }
+    const rec = result.options.find((o) => o.recommended);
+    if (rec) pickOption(rec); else setCart({});
+  }, [data, budgetRaw]);
+
+  function pickOption(o) {
+    setCart(Object.fromEntries(o.lines.map((l) => [l.id, { unit: l.unit, count: l.count, price: '' }])));
+    setActive(o.key); setEdited(false);
   }
+  const lines = Object.entries(cart || {}).filter(([id]) => planMap.has(id)).map(([id, line]) => {
+    const plan = planMap.get(id);
+    return { plan, line, r: lineResult(plan, line.unit, line.count, line.price) };
+  }).sort((a, b) => byUrgency(a.plan, b.plan));
+  const totals = cartTotals(lines.map((x) => x.r), budget);
+  const activeOpt = result.options.find((o) => o.key === active);
+  const deferred = (activeOpt?.deferred || []).filter((d) => !(cart || {})[d.id]);
+  const change = (id, patch) => { setCart((c) => ({ ...c, [id]: { ...c[id], ...patch } })); setEdited(true); };
+  const remove = (id) => { setCart((c) => { const n = { ...c }; delete n[id]; return n; }); setEdited(true); };
+  const add = (p) => { setCart((c) => ({ ...c, [p.id]: { unit: p.unit?.name || p.units[0]?.name, count: p.packs || 1, price: '' } })); setEdited(true); };
+
+  const visible = plans.filter((p) => GROUPS[group][1](p) && p.name.toLowerCase().includes(query.trim().toLowerCase()));
+  const count = (k) => plans.filter(GROUPS[k][1]).length;
+  const noLead = plans.filter((p) => p.status === 'lead').length;
 
   async function save() {
-    if (busySaving.current) return;
-    if (selected.some((line) => !line.qty || !line.unit)) return toast('Isi jumlah dan satuan untuk setiap produk yang dipilih.');
-    busySaving.current = true;
     setSaving(true);
-    const lines = selected.map((line) => ({ id: line.item.id, unit: line.unit.name, qty: line.qty }));
+    const items = lines.filter((x) => x.r.count > 0).map((x) => ({ id: x.plan.id, unit: x.r.unit.name, qty: x.r.count }));
     try {
-      const { data, error } = await supabase.rpc('stock_shopping_save', { p_kos: kosId, p_branch: result.location_id, p_items: lines });
+      const { error } = await supabase.rpc('stock_shopping_save', { p_kos: kosId, p_branch: data.location_id, p_items: items });
       if (error) throw error;
-      setSaved({ items: lines, updated_at: data });
-      toast(lines.length ? 'Daftar belanja disimpan' : 'Daftar belanja dikosongkan');
-    } catch (error) {
-      toast(errMsg(error));
-    } finally {
-      setSaving(false);
-      busySaving.current = false;
-    }
+      toast(items.length ? 'Daftar belanja disimpan' : 'Daftar belanja dikosongkan');
+    } catch (e) { toast(errMsg(e)); } finally { setSaving(false); }
   }
-
-  function ordered(value, lines) {
-    const ids = new Set(lines.map((line) => line.item.id));
-    setChoices((previous) => Object.fromEntries(Object.entries(previous).filter(([id]) => !ids.has(id))));
-    setOrdering(false);
-    setOrder(value);
-    onOrdered();
-    setRefresh((value) => value + 1);
+  const selected = lines.filter((x) => x.r.count > 0).map((x) => ({ item: x.plan, unit: { ...x.r.unit, price: x.r.price }, qty: x.r.count, estimated: x.r.subtotal }));
+  function ordered(value, done) {
+    const ids = new Set(done.map((l) => l.item.id));
+    setCart((c) => Object.fromEntries(Object.entries(c || {}).filter(([id]) => !ids.has(id))));
+    setOrdering(false); setOrder(value); onOrdered(); setRefresh((v) => v + 1);
   }
+  const setLead = async (id, days) => {
+    const { error } = await supabase.rpc('product_set_tracking', { p_product: id, p_track: null, p_lead_days: days });
+    if (error) return toast(errMsg(error));
+    toast('Waktu kirim disimpan di pengaturan barang'); setRefresh((v) => v + 1);
+  };
+  const detail = detailId && planMap.get(detailId);
 
   return <div className={styles.page}>
     <div className={styles.heading}>
@@ -146,113 +140,95 @@ function Workbench({ kosId, version, onOrdered }) {
     </div>
     <header className={styles.hero}>
       <div>
-        <h1>Saran Belanja Stok</h1>
-        <p>Tentukan barang yang perlu dipesan dan siapkan pesanan pemasok.</p>
-        {result?.today && <small>{result.location || 'Lokasi utama'} · Data penjualan {tgl(result.from)} – {tgl(result.to)}</small>}
+        <h1>Saran Belanja</h1>
+        <p>Barang apa yang dipesan, kapan, berapa banyak, dan berapa kas yang tersisa setelah belanja.</p>
+        {data?.today && <small>{data.location || 'Lokasi utama'} · Penjualan {tgl(data.from)} – {tgl(data.to)} ({angka(data.days)} hari penuh)</small>}
       </div>
       <span className={styles.heroIcon} aria-hidden="true"><NavIcon name="/grosir" size={34} /></span>
     </header>
     <LokasiBar />
-    {order && <div className="notice good" role="status">
-      Pesanan {order.number} tersimpan. <Link href={`/belanja?pesanan=${order.id}`}>Buka pesanan</Link>
-    </div>}
-    <section className={styles.metrics} aria-label="Ringkasan rekomendasi">
-      <Metric icon="/grosir" label="Perlu Dipesan" value={result?.rows ? angka(items.filter((i) => i.priority === 'order').length) : '—'} tone="green" />
-      <Metric icon="calendar" label="Terjadwal" value={result?.rows ? angka(items.filter((i) => i.priority === 'scheduled').length) : '—'} tone="blue" />
-      <Metric icon="info" label="Perlu Dicek" value={result?.rows ? angka(items.filter((i) => i.priority === 'check').length) : '—'} tone="gold" />
-      <Metric icon="wallet" label="Estimasi modal dipilih" value={selected.length && selected.length === missing ? '—' : rp(selectedTotal)} tone="violet" note={missing > 0 ? `${angka(missing)} belum dihitung` : undefined} />
-    </section>
+    {order && <div className="notice good" role="status">Pesanan {order.number} tersimpan dengan status Dipesan. Stok bertambah saat barang diterima. <Link href={`/belanja?pesanan=${order.id}`}>Buka pesanan</Link></div>}
 
-    <section className={styles.filters} aria-label="Filter saran belanja">
-      <label className={styles.search}><span>Cari produk</span><input type="search" placeholder="Nama produk" value={query} onChange={(event) => { setQuery(event.target.value); setLimit(PAGE_SIZE); }} /></label>
-      <label>Periode penjualan<select aria-label="Periode penjualan" value={period} onChange={(event) => { setPeriod(Number(event.target.value)); setLimit(PAGE_SIZE); }}>
-        {PERIODS.map((day) => <option key={day} value={day}>{day} hari penuh</option>)}
-      </select></label>
-      <label>Pemasok<select aria-label="Pemasok" value={supplier} onChange={(event) => { setSupplier(event.target.value); setLimit(PAGE_SIZE); }}>
-        <option value="">Semua pemasok</option><option value={NONE}>Belum ditentukan</option>
-        {(result?.suppliers || []).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-      </select></label>
-      <label>Kategori<select aria-label="Kategori" value={category} onChange={(event) => { setCategory(event.target.value); setLimit(PAGE_SIZE); }}>
-        <option value="">Semua kategori</option><option value={NONE}>Tanpa kategori</option>
-        {categories.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-      </select></label>
-      <label>Prioritas<select aria-label="Prioritas" value={priority} onChange={(event) => { setPriority(event.target.value); setLimit(PAGE_SIZE); }}>
-        <option value="focus">Rekomendasi</option><option value="all">Semua produk</option>
-        {Object.entries(PRIORITIES).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
-      </select></label>
-    </section>
+    {!data || !budgetRaw ? <Loading rows={4} /> : data.error ? <div className="notice bad" role="alert">{data.error} <button onClick={() => setRefresh((v) => v + 1)}>Coba lagi</button></div> : <>
+      <div className={styles.top}>
+        <Budget raw={budgetRaw} budget={budget} totals={totals} settings={settings} onChange={setSettings} />
+        <Assumptions settings={settings} onChange={setSettings} noLead={noLead} />
+      </div>
+      <Options result={result} budget={budget} active={edited ? null : active} onPick={pickOption} />
+      {active === 'saved' && !edited && <p className={styles.note}>Keranjang dimuat dari daftar belanja tersimpan. Pakai salah satu pilihan untuk menggantinya.</p>}
+      <Cart lines={lines} deferred={deferred} totals={totals} onChange={change} onRemove={remove} onDetail={setDetailId} />
 
-    {!result ? <Loading rows={4} /> : result.error ? <div className="notice bad" role="alert">
-      {result.error} <button onClick={() => setRefresh((value) => value + 1)}>Coba lagi</button>
-    </div> : <>
       <section className={styles.listPanel} aria-labelledby="stock-product-list">
         <div className={styles.listHeader}>
-          <div>
-            <h2 id="stock-product-list">Daftar Produk <small>{angka(visible.length)}</small></h2>
-            {saved?.updated_at && <small className="muted">Daftar tersimpan {tglTs(saved.updated_at)}</small>}
-          </div>
-          {saved?.items?.length > 0 && <button type="button" className="sm ghost" onClick={() => { setChoices(loadSelection(saved, result.rows)); setPriority('all'); setSupplier(''); setCategory(''); setQuery(''); setLimit(PAGE_SIZE); }}>Muat daftar tersimpan</button>}
+          <h2 id="stock-product-list">Produk menurut urgensi</h2>
+          {data.saved?.updated_at && <small className="muted">Daftar tersimpan {tglTs(data.saved.updated_at)}</small>}
         </div>
-        {visible.length ? <div className={styles.rows}>{visible.slice(0, limit).map((item) => (
-          <ProductRow key={item.id} item={item} thumb={thumbs[item.id]} choice={choices[item.id]} onEdit={(value) => patch(item, value)} onDetail={() => setDetailId(item.id)} />
-        ))}</div> : <Empty art={false} title="Tidak ada produk yang cocok" text="Ubah filter atau pilih Semua produk untuk melihat stok lain." />}
-        {visible.length > limit && <button onClick={() => setLimit((value) => value + PAGE_SIZE)}>Tampilkan lebih banyak</button>}
+        <div className={styles.groupTabs} role="tablist" aria-label="Kelompok produk">{Object.entries(GROUPS).map(([k, [label]]) =>
+          <button key={k} role="tab" aria-selected={group === k} onClick={() => { setGroup(k); setLimit(PAGE_SIZE); }}>{label} <small>{angka(count(k))}</small></button>)}</div>
+        <label className={styles.search}><span>Cari produk</span><input type="search" placeholder="Nama produk" value={query} onChange={(e) => { setQuery(e.target.value); setLimit(PAGE_SIZE); }} /></label>
+        {visible.length ? <div className={styles.rows}>{visible.slice(0, limit).map((p) => (
+          <ProductRow key={p.id} p={p} ctx={ctx} thumb={thumbs[p.id]} inCart={Boolean(cart?.[p.id])} onAdd={() => add(p)} onRemove={() => remove(p.id)} onDetail={() => setDetailId(p.id)} />
+        ))}</div> : <Empty art={false} title="Tidak ada produk di kelompok ini" text="Pilih kelompok Semua untuk melihat seluruh produk aktif." />}
+        {visible.length > limit && <button onClick={() => setLimit((v) => v + PAGE_SIZE)}>Tampilkan lebih banyak</button>}
       </section>
-      {(selected.length > 0 || saved?.items?.length > 0) && <section className={styles.selection} aria-label="Tindakan daftar belanja">
-        <div><b>{angka(selected.length)} produk dipilih</b><small>{selected.length && selected.length === missing ? 'Harga belum tersedia' : rp(selectedTotal)}{missing > 0 && missing < selected.length ? ' · belum lengkap' : ''}</small></div>
-        <button disabled={saving || (!selected.length && !saved?.items?.length)} onClick={save}>{saving ? 'Menyimpan…' : 'Simpan daftar'}</button>
-        <button className="primary" disabled={!selected.length || saving} onClick={() => setOrdering(true)}>Buat pesanan</button>
-      </section>}
+
+      <section className={styles.selection} aria-label="Tindakan keranjang">
+        <div><b>{angka(selected.length)} produk · {rp(totals.total)}{totals.missing ? '*' : ''}</b>
+          <small>{totals.sisaAnggaran == null ? 'Anggaran belum ditetapkan' : `Sisa anggaran ${rp(totals.sisaAnggaran)}`}{totals.sisaKas != null ? ` · sisa kas ${rp(totals.sisaKas)}` : ''}</small></div>
+        <button disabled={saving} onClick={save}>{saving ? 'Menyimpan…' : 'Simpan daftar'}</button>
+        <button className="primary" disabled={!selected.length} onClick={() => setOrdering(true)}>Buat pesanan</button>
+      </section>
     </>}
-    {detail && <SuggestionDetail kosId={kosId} data={result} item={detail} unit={optionFor(detail, choices[detail.id])} onClose={() => setDetailId(null)} />}
-    {ordering && result?.rows && <SupplierOrder kosId={kosId} data={result} selected={selected} onClose={() => setOrdering(false)} onSaved={ordered} />}
+    {detail && <SuggestionDetail kosId={kosId} data={data} p={detail} ctx={ctx} cartLine={cart?.[detail.id]} onClose={() => setDetailId(null)}
+      onAdd={() => add(detail)} onRemove={() => remove(detail.id)} onLead={(d) => setLead(detail.id, d)} />}
+    {ordering && <SupplierOrder kosId={kosId} data={data} selected={selected} onClose={() => setOrdering(false)} onSaved={ordered} />}
   </div>;
 }
 
-function Metric({ icon, label, value, tone, note }) {
-  return <article className={styles.metric} data-tone={tone}>
-    <span aria-hidden="true"><NavIcon name={icon} size={20} /></span>
-    <div><small>{label}</small><strong>{value}</strong>{note && <small>{note}</small>}</div>
-  </article>;
+function Assumptions({ settings, onChange, noLead }) {
+  const set = (k) => (e) => onChange({ ...settings, [k]: k === 'lead' ? e.target.value.replace(/[^\d]/g, '').slice(0, 3) : Number(e.target.value) });
+  return <section className={styles.assume} aria-labelledby="assume-title">
+    <h2 id="assume-title">Asumsi perhitungan</h2>
+    <div className={styles.assumeGrid}>
+      <label>Periode penjualan<select value={settings.days} onChange={set('days')}>{WINDOWS.map((d) => <option key={d} value={d}>{d} hari penuh</option>)}</select></label>
+      <label>Target stok setelah kiriman tiba<select value={settings.cover} onChange={set('cover')}>{[3, 5, 7, 10, 14, 21, 30].map((d) => <option key={d} value={d}>Cukup {d} hari</option>)}</select></label>
+      <label>Kulakan berikutnya<select value={settings.nextTrip} onChange={set('nextTrip')}>{[1, 2, 3, 5, 7, 10, 14, 30].map((d) => <option key={d} value={d}>{d} hari lagi</option>)}</select></label>
+      <label>Waktu kirim bila belum diketahui<input inputMode="numeric" placeholder="mis. 2" value={settings.lead} onChange={set('lead')} /></label>
+    </div>
+    {noLead > 0 && !settings.lead && <p className={styles.warn}>{angka(noLead)} produk belum punya waktu kirim. Isi asumsi di atas (kosong = tidak ditebak) atau simpan waktu kirim per produk.</p>}
+    <details className={styles.howto}><summary>Cara hitung</summary><ul className={styles.assumeList}>
+      <li>Rata-rata = penjualan selesai − retur, dalam satuan dasar, dibagi hari tercatat. Penjualan batal dan hari ini tidak dihitung.</li>
+      <li>Hari stok kosong seharian dikeluarkan dari pembagi. Hari toko tutup belum dicatat PRASARA, jadi tetap dihitung.</li>
+      <li>Kurang dari 14 hari tercatat atau kurang dari 4 hari ada penjualan = <b>Perkiraan awal</b>.</li>
+      <li>Pesanan pemasok yang belum diterima dihitung pada tanggal perkiraan tibanya; tanpa tanggal atau lewat jadwal tidak dihitung.</li>
+      <li>Kebutuhan = rata-rata/hari × target hari (+ stok minimum bila diatur) − stok yang diperkirakan tersisa saat kiriman tiba, lalu dibulatkan ke satuan beli dan minimal pesan pemasok.</li>
+    </ul></details>
+    {settings.lead !== '' && <p className={styles.note}>Produk tanpa waktu kirim memakai asumsi {settings.lead} hari (ditandai “asumsi”).</p>}
+  </section>;
 }
 
-function ProductRow({ item, thumb, choice, onDetail, onEdit }) {
-  const unit = optionFor(item, choice);
-  const quantity = choice ? (choice.unit === unit?.name ? choice.qty : '') : String(suggestedQuantity(item, unit) || '');
-  const amount = estimate(quantity, unit);
-  return <article className={styles.product}>
+function ProductRow({ p, ctx, thumb, inCart, onAdd, onRemove, onDetail }) {
+  const st = STATUS[p.status];
+  const r = p.unit && p.packs > 0 ? lineResult(p, p.unit.name, p.packs) : null;
+  return <article className={styles.product} data-tone={st.tone}>
     <div className={styles.productHead}>
-      <input type="checkbox" checked={Boolean(choice?.selected)} disabled={!unit}
-        aria-label={`Pilih ${item.name}`} onChange={(event) => onEdit({ selected: event.target.checked })} />
-      <div className={styles.thumb}>
-        <NavIcon name="/barang" size={20} />
-        {thumb && <ListThumb path={thumb} size={44} radius={9} />}
-      </div>
+      <div className={styles.thumb}><NavIcon name="/barang" size={20} />{thumb && <ListThumb path={thumb} size={44} radius={9} />}</div>
       <button className={styles.productTitle} onClick={onDetail} aria-haspopup="dialog">
-        <b>{item.name}</b><small>{[item.category, item.supplier || 'Pemasok belum ditentukan'].filter(Boolean).join(' · ')}</small>
+        <b>{p.name}</b><small>{[p.category, p.supplier || 'Pemasok belum ditentukan'].filter(Boolean).join(' · ')}</small>
       </button>
       <div className={styles.badges}>
-        <span className={styles.priority} data-priority={item.priority}>{PRIORITIES[item.priority]}</span>
-        <small>Data {item.confidence.toLowerCase()}</small>
+        <span className={styles.priority} data-tone={st.tone}>{st.label}</span>
+        {p.demand.early && <small>Perkiraan awal</small>}
+        {!p.minSet && <small>Min. belum diatur</small>}
       </div>
     </div>
-    <div className={styles.productStats}>
-      <div><small>Stok tersedia</small><b>{angka(item.available)} {item.base_unit}</b></div>
-      <div><small>Terjual</small><b>{angka(item.sold)} {item.base_unit}</b></div>
-      <div><small>Saran beli</small><b>{suggestedQuantity(item, unit) ? `${angka(suggestedQuantity(item, unit))} ${unit.name}` : '—'}</b></div>
-      <div><small>Estimasi modal</small><b>{amount == null ? '—' : rp(amount)}</b></div>
-    </div>
+    <p className={styles.basis}>{basisLine(p)}</p>
+    <p className={styles.timing}>{timingLine(p, ctx)}</p>
+    {r && <p className={styles.suggest}>Saran: <b>{packLine(r, p.base_unit)}</b> · {lineMoney(r)}{r.lasts != null ? ` · ${lastsLine(r)}` : ''}</p>}
     <div className={styles.productFoot}>
-      <button className={styles.reason} onClick={onDetail} aria-haspopup="dialog"><span><StockReason item={item} /></span><NavIcon name="next" size={15} /></button>
-      {unit && <div className={styles.quantity}>
-        <label><span>Jumlah</span><input aria-label={`Jumlah ${item.name}`} inputMode="decimal" value={quantity} placeholder="0" onChange={(event) => onEdit({ qty: event.target.value, selected: true })} /></label>
-        <label><span>Satuan</span><select aria-label={`Satuan ${item.name}`} value={unit.name} onChange={(event) => {
-          const next = item.units.find((u) => u.name === event.target.value);
-          const count = readQuantity(quantity);
-          const converted = choice && count != null ? stockRound(count * Number(unit.factor) / Number(next.factor)) : suggestedQuantity(item, next);
-          onEdit({ unit: next.name, qty: String(converted || '') });
-        }}>{item.units.map((option) => <option key={option.name} value={option.name}>{option.name}</option>)}</select></label>
-      </div>}
+      <button className={styles.reason} onClick={onDetail} aria-haspopup="dialog"><span>Kenapa disarankan?</span><NavIcon name="next" size={15} /></button>
+      {p.units.length > 0 && (inCart ? <button className="sm" onClick={onRemove}>Keluarkan dari keranjang</button>
+        : <button className="sm primary" onClick={onAdd}>+ Keranjang</button>)}
     </div>
   </article>;
 }
