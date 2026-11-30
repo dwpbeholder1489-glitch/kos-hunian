@@ -1,11 +1,12 @@
 'use client';
+import TransactionWhatsApp from '@/components/TransactionWhatsApp';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import { useKos } from '@/components/KosProvider';
 import { ModulePage, ModuleHero, ModuleTabs, ModuleMetrics, ModuleSection, ModuleNote } from '@/components/ModulePage';
 import { Field, Loading, toast, run } from '@/components/ui';
-import { rp, tgl, errMsg, angka, waLink } from '@/lib/format';
+import { rp, tgl, errMsg, angka } from '@/lib/format';
 import { canArea } from '@/lib/business';
 import { hasFeature } from '@/lib/plan';
 import FiturUpgrade from '@/components/FiturUpgrade';
@@ -75,7 +76,7 @@ export default function Otomatisasi() {
             {n.body && <p className="small" style={{ margin: '6px 0' }}>{n.body}</p>}
             {Array.isArray(n.items) && <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>{n.items.slice(0, 15).map((it, i) => (
               <li key={i}>{it.nama || it.name || it.penghuni || it.kasir || ''} {it.stok != null ? `· stok ${angka(it.stok)}/${angka(it.min)} ${it.satuan}` : ''}{it.sisa != null ? ` · ${rp(it.sisa)}` : ''}{it.due ? ` · jatuh tempo ${tgl(it.due)}` : ''}{it.kamar ? ` (${it.kamar})` : ''}{it.anggaran != null ? ` · ${it.persen}% dari anggaran ${rp(it.anggaran)}` : ''}
-                {it.phone && <> · <a href={waLink(it.phone, `Halo ${it.name}, ini pengingat dari ${kos.name}. Sisa kasbon Anda ${rp(it.sisa)}. Terima kasih.`)} target="_blank" rel="noreferrer">Ingatkan WA</a></>}</li>
+                {it.phone && <> · <TransactionWhatsApp kind="sale" receivables={{kosId,contact:it.id}} phone={it.phone} text={`Halo ${it.name}, ini pengingat dari ${kos.name}. Sisa kasbon Anda ${rp(it.sisa)}. Terima kasih.`} className="sm">Ingatkan WA</TransactionWhatsApp></>}</li>
             ))}</ul>}
             {n.href && <Link href={n.href} className="small">Buka menunya →</Link>}
           </details>

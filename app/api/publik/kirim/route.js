@@ -57,7 +57,7 @@ export async function POST(req) {
         }
       } catch (e) { console.error('[publik] email gagal', e); }
     }
-    return json({ ok: true, number: data.number });
+    return json({ ok: true, number: data.number, lead_id:data.lead_id });
   }
   // Reservasi meja (kuliner): masuk sebagai permintaan, dikonfirmasi kasir lewat WhatsApp
   if (b.reserve) {
@@ -85,7 +85,7 @@ export async function POST(req) {
         }
       }
     } catch (e) { console.error('[publik] email gagal', e); }
-    return json({ ok: true, number: data.number });
+    return json({ ok: true, number: data.number, reservation_id:data.reservation_id });
   }
   // Pesanan langsung (bisnis jasa): masuk sebagai "Permintaan masuk" sampai dikonfirmasi pemilik
   if (b.order) {
@@ -116,7 +116,7 @@ export async function POST(req) {
         }
       }
     } catch (e) { console.error('[publik] email gagal', e); }
-    return json({ ok: true, number: data.number, total: data.total });
+    return json({ ok: true, number: data.number, total: data.total, order_id:data.order_id });
   }
   const items = Array.isArray(b.items) ? b.items.slice(0, 30).map((x) => ({ id: String(x.id || ''), unit: String(x.unit || ''), qty: Number(x.qty) || 0 })) : [];
   const { data, error } = await sb.rpc('public_submit', {
@@ -145,5 +145,5 @@ export async function POST(req) {
       }
     } catch (e) { console.error('[publik] email gagal', e); }
   }
-  return json({ ok: true, number: data.number });
+  return json({ ok: true, number: data.number, lead_id: data.lead_id });
 }

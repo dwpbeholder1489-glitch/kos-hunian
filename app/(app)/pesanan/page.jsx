@@ -1,4 +1,6 @@
 'use client';
+import { validTransactionId } from '@/lib/transactionLinks';
+import TransactionWhatsApp from '@/components/TransactionWhatsApp';
 import { notaText } from '@/lib/nota';
 import { autoPrint } from '@/lib/printer';
 import styles from './fnb-pos.module.css';
@@ -15,7 +17,7 @@ import { PageTourPrompt } from '@/components/InteractiveGuide';
 import PageHelp from '@/components/PageHelp';
 import { PageHeader, DataTable, FilterToolbar, useMedia } from '@/components/Page';
 import { Sheet, Field, Loading, Empty, toast } from '@/components/ui';
-import { rp, angka, errMsg, parseRp, waLink } from '@/lib/format';
+import { rp, angka, errMsg, parseRp } from '@/lib/format';
 import { withApproval, requestApproval } from '@/lib/approval';
 import { uid, qtyNum } from '@/lib/retail';
 import { STATUS, COMPLAINT, PAYM, waktu, hari, sisa, stageLabel, late, linesText, waText, toLocalInput, fromLocalInput, waitPickup, onTheWay, PICKUP, DELIVERY, tgl2, mapsLink, terms, DINE, dineText, COMPLAINT_K } from '@/lib/jasa';
@@ -36,7 +38,11 @@ export default function Pesanan() {
   const [neu, setNeu] = useState(false);
   useBaru(() => setNeu(true));
   const desk = useMedia('(min-width: 1180px)');   // laptop: pesanan baru tampil penuh seperti Kasir
-  const load = () => supabase.rpc('svc_board', { p_kos: kosId }).then(({ data, error }) => (error ? setErr(errMsg(error)) : setD(data)));
+  const load = () => {
+    const id = new URLSearchParams(window.location.search).get('pesanan');
+    const linked = validTransactionId(id);
+    return supabase.rpc(linked ? 'svc_board_linked' : 'svc_board', { p_kos:kosId, ...(linked ? {p_order:id} : {}) }).then(({ data, error }) => (error ? setErr(errMsg(error)) : setD(data)));
+  };
   useEffect(() => { load(); }, [kosId, ver]);
   useEffect(() => { try { const q = new URLSearchParams(window.location.search); if (q.get('baru')) setNeu(true); if (q.get('pesanan')) setOpen(q.get('pesanan')); } catch {} }, []);
   if (neu && d?.money && (desk || terms(kos).kul)) return <NewOrder inline kosId={kosId} onClose={() => setNeu(false)} onSaved={(id) => { setNeu(false); load().then(() => setOpen(id)); }} />;
@@ -395,7 +401,7 @@ function Detail({ o, d, kos, onClose, onChanged }) {
       <div className="row"><span className={'chip ' + (waitPickup(o) || onTheWay(o) ? 'gold' : STATUS[o.status]?.[1] || '')}>{stageLabel(o)}</span>{late(o) && <span className="chip bad">Terlambat</span>}{o.rework_of && <span className="chip gold">{T.rework} {o.rework_of}</span>}{dineText(o) && <span className="chip">{dineText(o)}</span>}<ChatButton kosId={kos.id} type="svc_order" id={o.id} /></div>
       <span className="small muted">Diterima {waktu(o.received_at)} · janji {waktu(o.due_at)}</span>
       {(o.pickup || o.deliver) && <div className="unitbox" style={{ gap: 4 }}>
-        <span className="small" style={{ overflowWrap: 'anywhere' }}>📍 {o.zone_name ? `${o.zone_name} · ` : ''}{o.address || 'Alamat belum diisi'}{o.address && <> · <a href={mapsLink(o.address)} target="_blank" rel="noreferrer">Peta</a></>}{!money && o.logi_phone ? <> · <a href={waLink(o.logi_phone, `Halo ${o.customer_name}, dari ${kos.name}.`)} target="_blank" rel="noreferrer">WA</a></> : ''}</span>
+        <span className="small" style={{ overflowWrap: 'anywhere' }}>📍 {o.zone_name ? `${o.zone_name} · ` : ''}{o.address || 'Alamat belum diisi'}{o.address && <> · <a href={mapsLink(o.address)} target="_blank" rel="noreferrer">Peta</a></>}{!money && o.logi_phone ? <> · <TransactionWhatsApp kind="service-logistics" id={o.id} phone={o.logi_phone} text={`Halo ${o.customer_name}, dari ${kos.name}.`} className="sm">WA</TransactionWhatsApp></> : ''}</span>
         {o.pickup && <span className="small">Jemput: <b>{PICKUP[o.pickup_status] || '—'}</b>{o.pickup_date ? ` · ${tgl2(o.pickup_date)}${o.pickup_slot ? ' ' + o.pickup_slot : ''}` : ''}</span>}
         {o.deliver && <span className="small">Antar: <b>{DELIVERY[o.delivery_status] || '—'}</b>{o.delivery_date ? ` · ${tgl2(o.delivery_date)}${o.delivery_slot ? ' ' + o.delivery_slot : ''}` : ''}</span>}
         {moduleOn(kos, 'j_antar') && !['selesai', 'batal'].includes(o.status) && <Link href="/antar" className="small">Atur jadwal di {T.logi} →</Link>}
@@ -427,9 +433,9 @@ function Detail({ o, d, kos, onClose, onChanged }) {
 
       {/* WhatsApp ke pelanggan (dikirim manual) */}
       {money && o.customer_phone && <div className="row">
-        <a href={waLink(o.customer_phone, waText('terima', o, kos.name))} target="_blank" rel="noreferrer"><button className="sm">WA: diterima</button></a>
-        {o.status === 'siap' && <a href={waLink(o.customer_phone, waText('siap', o, kos.name))} target="_blank" rel="noreferrer"><button className="sm primary">WA: sudah siap</button></a>}
-        {sisa(o) > 0 && o.status !== 'batal' && <a href={waLink(o.customer_phone, waText('tagih', o, kos.name))} target="_blank" rel="noreferrer"><button className="sm">WA: tagih</button></a>}
+        <TransactionWhatsApp kind="service" id={o.id} phone={o.customer_phone} text={waText('terima', o, kos.name)} className="sm">WA: diterima</TransactionWhatsApp>
+        {o.status === 'siap' && <TransactionWhatsApp kind="service" id={o.id} phone={o.customer_phone} text={waText('siap', o, kos.name)} className="sm primary">WA: sudah siap</TransactionWhatsApp>}
+        {sisa(o) > 0 && o.status !== 'batal' && <TransactionWhatsApp kind="service" id={o.id} phone={o.customer_phone} text={waText('tagih', o, kos.name)} className="sm">WA: tagih</TransactionWhatsApp>}
       </div>}
 
       {money && <div className="row">
@@ -488,7 +494,7 @@ function RequestBox({ o, kos, money, onDone }) {
       <div className="row">
         <button className="primary" disabled={busy} onClick={confirm}>{busy ? 'Menyimpan…' : 'Konfirmasi'}</button>
         <button className="sm ghost danger" disabled={busy} onClick={reject}>Tolak</button>
-        {o.customer_phone && <a href={waLink(o.customer_phone, `Halo ${o.customer_name}, pesanan ${o.number} di ${kos.name} sudah kami terima dan konfirmasi.`)} target="_blank" rel="noreferrer"><button className="sm">WA pelanggan</button></a>}
+        {o.customer_phone && <TransactionWhatsApp kind="service" id={o.id} phone={o.customer_phone} text={`Halo ${o.customer_name}, pesanan ${o.number} di ${kos.name} sudah kami terima dan konfirmasi.`} className="sm">WA pelanggan</TransactionWhatsApp>}
       </div>
     </div>
   );

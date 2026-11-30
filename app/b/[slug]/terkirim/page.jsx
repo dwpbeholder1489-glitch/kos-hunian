@@ -2,6 +2,8 @@
 // permintaan, atau reservasi. Menjelaskan status ("menunggu konfirmasi"), langkah berikutnya, kontak pemilik, cara bayar
 // (bila diizinkan pemilik), dan info lokasi. Isi ringkasan diambil dari alamat (hanya tampilan di perangkat pengunjung);
 // data resmi tetap di database bisnis.
+import { staffTransactionMessage } from '@/lib/transactionLinks';
+import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import Linkify from '@/components/Linkify';
 import PublicPay from '@/components/PublicPay';
@@ -57,13 +59,16 @@ export default async function Terkirim({ params, searchParams }) {
   const sp = await searchParams;
   const p = await getPublicPage(slug);
   if (!p) notFound();
-  const q = Object.fromEntries(['k', 'no', 'n', 'room', 'date', 'plan', 'amt', 'method', 'total', 'meja', 'party', 'time', 'deliver', 'cek'].map((x) => [x, clip(sp?.[x])]));
+  const q = Object.fromEntries(['k', 'no', 'n', 'room', 'date', 'plan', 'amt', 'method', 'total', 'meja', 'party', 'time', 'deliver', 'cek', 'ref'].map((x) => [x, clip(sp?.[x])]));
   const k = TITLE[q.k] ? q.k : 'permintaan';
   const daftar = k === 'daftar' || k === 'booking';
   const waText = daftar ? `Halo ${p.name}, saya ${q.n || ''} sudah mengisi pendaftaran${q.no ? ` nomor ${q.no}` : ''}${q.room ? ` untuk kamar ${q.room}` : ''}. Mohon dicek ya.${q.method && q.method !== 'tunai' ? ' Bukti transfer saya kirim di sini.' : ''}`
     : k === 'pesanan' || k === 'meja' ? `Halo ${p.name}, saya baru memesan${q.no ? ` dengan nomor ${q.no}` : ''}. Mohon dikonfirmasi ya.`
     : k === 'reservasi' ? `Halo ${p.name}, saya baru mengirim reservasi${q.no ? ` nomor ${q.no}` : ''}. Mohon dikonfirmasi ya.`
     : `Halo ${p.name}, saya baru mengirim permintaan${q.no ? ` nomor ${q.no}` : ''} lewat halaman Anda.`;
+  const host = (await headers()).get('host');
+  const origin = process.env.APP_URL || (host && /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host) ? `http://${host}` : 'https://prasara-id.vercel.app');
+  const linkedWhatsApp = k === 'pesanan' || k === 'meja' ? staffTransactionMessage(waText,origin,'service',q.ref) : staffTransactionMessage(waText,origin,k === 'reservasi' ? 'reservation' : 'request',q.ref);
   const payNote = daftar ? 'Setelah transfer, kirim bukti lewat tombol WhatsApp di atas. Pastikan nama penerima sesuai.'
     : k === 'meja' ? 'Tunjukkan bukti bayar ke kasir agar pesanan ditandai lunas.'
     : 'Sebaiknya bayar setelah pemilik mengonfirmasi pesanan & totalnya. Kirim bukti transfer lewat WhatsApp.';
@@ -113,7 +118,7 @@ export default async function Terkirim({ params, searchParams }) {
 
       <section className="panel" style={{ gap: 8 }}>
         <span className="label">Hubungi {p.name}</span>
-        {p.wa_phone ? <a href={wa(p.wa_phone, waText)} target="_blank" rel="noreferrer"><button className="cta" style={{ width: '100%' }}>Chat WhatsApp pemilik</button></a>
+        {p.wa_phone ? <a href={wa(p.wa_phone, linkedWhatsApp)} target="_blank" rel="noreferrer"><button className="cta" style={{ width: '100%' }}>Chat WhatsApp pemilik</button></a>
           : <span className="small muted">Pemilik akan menghubungi Anda lewat WhatsApp yang Anda isi.</span>}
         {(k === 'pesanan' || (k === 'meja' && q.cek === '1')) && q.no && <a href={`/b/${slug}/cek?no=${encodeURIComponent(q.no)}`}><button style={{ width: '100%' }}>Cek status pesanan</button></a>}
         {p.hours && <span className="small">🕘 Jam buka: {p.hours}</span>}

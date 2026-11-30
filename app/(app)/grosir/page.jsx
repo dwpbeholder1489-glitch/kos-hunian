@@ -1,4 +1,5 @@
 'use client';
+import TransactionWhatsApp from '@/components/TransactionWhatsApp';
 // Grosir & B2B: penawaran → pesanan (cek batas kredit) → surat jalan bertahap → faktur (penjualan grosir) → piutang.
 // Server: so_save / so_confirm / so_deliver / so_delivery_status / so_cancel, price_list_*, customer_credit, receivable_open.
 import { useSearchParams } from 'next/navigation';
@@ -480,7 +481,7 @@ function OrderDetail({ initialMode, kos, reloadKey, d, order: o, onClose, onEdit
         {['dikonfirmasi', 'sebagian'].includes(o.status) && mode !== 'kirim' && mode !== 'supplier' && <button className="primary" onClick={() => setMode('kirim')}>Buat surat jalan</button>}
         {!['selesai', 'batal'].includes(o.status) && mode !== 'supplier' && <button onClick={() => onEdit(o)}>Ubah</button>}
         <Link href={`/dokumen/grosir/${o.id}`}><button>{o.status === 'penawaran' ? 'Cetak penawaran' : 'Cetak pesanan'}</button></Link>
-        {c?.phone && <a href={waLink(c.phone, waText)} target="_blank" rel="noreferrer"><button>Kirim WA</button></a>}
+        {c?.phone && <TransactionWhatsApp kind="order" id={o.id} phone={c.phone} text={waText}>Kirim WA</TransactionWhatsApp>}
         {!['selesai', 'batal'].includes(o.status) && mode !== 'batal' && mode !== 'supplier' && <button className="ghost danger" onClick={() => setMode('batal')}>{dvs.some((x) => x.status !== 'gagal') ? 'Tutup sisa' : 'Batalkan'}</button>}
       </div>
     </Sheet>

@@ -1,4 +1,5 @@
 'use client';
+import { appendTransactionLinks, staffTransactionMessage, staffTransactionPath } from '@/lib/transactionLinks';
 // Portal pelanggan grosir (Tahap 5 Retail, Master Prompt Bagian 15 "B2B Portal"). Link pribadi dari penjual, tanpa akun/sandi.
 // Data dari cportal_get (anon): harga milik pelanggan, status tersedia (tanpa angka stok), piutang & faktur, riwayat pesanan.
 // Pesan / batal lewat /api/portal-b2b (server). Pesanan = "Menunggu konfirmasi" sampai penjual mengonfirmasi (cek stok & batas kredit di sana).
@@ -156,7 +157,7 @@ export default function CustomerPortal({ initialTab }) {
         {!sent && tab === 'lacak' && focus && <OrderTrack token={token} order={p.orders.find((o) => o.id === focus)} unread={unread[focus] || 0} go={navigate} />}
         {!sent && tab === 'chat' && focus && <>
           <CustomerChat key={focus} endpoint="/api/portal-b2b" auth={{ token }} refId={focus} title={b.name}
-            back={() => navigate(focus === 'umum' ? 'pesan' : 'lacak', focus === 'umum' ? null : focus)} whatsapp={waOwner(`Halo ${b.name}, saya ${c.name}.`)}
+            back={() => navigate(focus === 'umum' ? 'pesan' : 'lacak', focus === 'umum' ? null : focus)} whatsapp={waOwner(staffTransactionMessage(`Halo ${b.name}, saya ${c.name}.`,window.location.origin,'order',focus))}
             onOpenReference={(ref) => navigate('lacak', ref.id)} onCard={(kind, x) => { if (kind === 'penawaran' || kind === 'pesanan') navigate('lacak', x.order_id); else if (kind === 'produk') { setQ(x.name); navigate('pesan'); } }} />
         </>}
         {!sent && tab === 'tagihan' && <Bills p={p} openInv={openInv} waOwner={waOwner} />}
@@ -303,7 +304,7 @@ function Checkout({ p, token, lines, total, setQty, onClose, onSent }) {
         body: JSON.stringify({ token, id, kind, need_date: need || null, customer_ref: ref, ship_address: addr, note, lines: lines.map((l) => ({ product_id: l.product_id, unit: l.unit, qty: l.qty })) }) });
       const d = await r.json().catch(() => ({}));
       if (!d.ok) { toast(d.error || 'Gagal mengirim pesanan'); setBusy(false); return; }
-      onSent({ number: d.number, total: d.total, kind });
+      onSent({ id:d.id, number:d.number, total:d.total, kind });
     } catch { toast('Internet terputus. Coba kirim lagi — pesanan tidak akan tercatat dua kali.'); setBusy(false); }
   };
   return (
@@ -342,7 +343,7 @@ function SentPanel({ sent, b, c, waOwner, onSee, onMore }) {
       </ol>
       <div className="row" style={{ flexWrap: 'wrap' }}>
         <button className="primary" onClick={onSee}>Lihat pesanan</button>
-        {waOwner && <a href={waOwner(`Halo ${b.name}, saya ${c.name}. Saya baru mengirim ${penawaran ? 'permintaan penawaran' : 'pesanan'} ${sent.number} lewat portal.`)} target="_blank" rel="noreferrer"><button>Kabari lewat WhatsApp</button></a>}
+        {waOwner && <a href={waOwner(staffTransactionMessage(`Halo ${b.name}, saya ${c.name}. Saya baru mengirim ${penawaran ? 'permintaan penawaran' : 'pesanan'} ${sent.number} lewat portal.`,window.location.origin,'order',sent.id))} target="_blank" rel="noreferrer"><button>Kabari lewat WhatsApp</button></a>}
         <button className="ghost" onClick={onMore}>Pesan lagi</button>
       </div>
     </section>
@@ -406,7 +407,7 @@ function Orders({ p, token, reorder, onChanged, waOwner, unread = {}, go }) {
               <button className="sm" onClick={() => go('lacak', o.id)}>Lacak pesanan</button>
               <button className="sm" onClick={() => go('chat', o.id)}>Chat penjual{unread[o.id] > 0 ? ` (${unread[o.id]})` : ''}</button>
               <button className="sm" onClick={() => reorder(o)}>Pesan lagi</button>
-              {waOwner && <a href={waOwner(`Halo, saya ingin menanyakan pesanan ${o.number}.`)} target="_blank" rel="noreferrer"><button className="sm">WhatsApp</button></a>}
+              {waOwner && <a href={waOwner(staffTransactionMessage(`Halo, saya ingin menanyakan pesanan ${o.number}.`,window.location.origin,'order',o.id))} target="_blank" rel="noreferrer"><button className="sm">WhatsApp</button></a>}
               {o.status === 'penawaran' && !sent && <button className="sm ghost danger" disabled={busy} onClick={() => cancel(o)}>Batalkan</button>}
             </div>
           </div>}
@@ -444,7 +445,7 @@ function Bills({ p, openInv, waOwner }) {
         {b.qris && <img src={b.qris} alt="QRIS" style={{ maxWidth: 240, borderRadius: 10, border: '1px solid var(--line)' }} />}
         {b.rules && <p className="small muted" style={{ margin: 0, whiteSpace: 'pre-line' }}>{b.rules}</p>}
       </section>}
-      {openInv.length > 0 && waOwner && <a href={waOwner(`Halo ${b.name}, saya ${c.name} sudah membayar ${openInv.map((i) => i.number).join(', ')}. Berikut bukti transfernya.`)} target="_blank" rel="noreferrer"><button className="primary" style={{ width: '100%' }}>Kirim bukti bayar lewat WhatsApp</button></a>}
+      {openInv.length > 0 && waOwner && <a href={waOwner(appendTransactionLinks(`Halo ${b.name}, saya ${c.name} sudah membayar ${openInv.map((i) => i.number).join(', ')}. Berikut bukti transfernya.`,openInv.map(i => staffTransactionPath('sale',i.id)).filter(Boolean).map(path => window.location.origin + path)))} target="_blank" rel="noreferrer"><button className="primary" style={{ width: '100%' }}>Kirim bukti bayar lewat WhatsApp</button></a>}
       <span className="small muted">Pembayaran dicatat penjual setelah uang diterima; saldo di sini mengikuti catatan penjual.</span>
     </>
   );

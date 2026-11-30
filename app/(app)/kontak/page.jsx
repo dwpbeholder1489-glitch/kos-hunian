@@ -1,4 +1,5 @@
 'use client';
+import TransactionWhatsApp from '@/components/TransactionWhatsApp';
 import IsianTambahan from '@/components/IsianTambahan';
 import KontakBisnis from '@/components/KontakBisnis';
 import { useBaru } from '@/lib/useBaru';
@@ -213,7 +214,7 @@ function Detail({ c, fin, kosId, kos, onTasksChanged, onClose, onSaved, onReload
       {!isNew && phoneKey(c.phone) && <a className={styles.whatsapp} href={waLink(c.phone, '')} target="_blank" rel="noreferrer">Buka WhatsApp</a>}
       {!isNew && bal > 0 && <div className="row">
         <Link href="/kas"><button className="sm primary">{c.kind === 'pelanggan' ? 'Terima bayar di Kas' : 'Bayar di Kas'}</button></Link>
-        {c.kind === 'pelanggan' && c.phone && <a href={waLink(c.phone, `Halo ${c.name}, ini pengingat dari ${kos.name}. Sisa kasbon Anda ${rp(bal)}. Terima kasih.`)} target="_blank" rel="noreferrer"><button className="sm">Ingatkan WA</button></a>}
+        {c.kind === 'pelanggan' && c.phone && <TransactionWhatsApp kind="sale" receivables={{kosId,contact:c.id}} phone={c.phone} text={`Halo ${c.name}, ini pengingat dari ${kos.name}. Sisa kasbon Anda ${rp(bal)}. Terima kasih.`} className="sm">Ingatkan WA</TransactionWhatsApp>}
       </div>}
       <Field label="Nama"><input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} /></Field>
       <Field label="No. WhatsApp"><input inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="08…" /></Field>

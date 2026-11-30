@@ -1,11 +1,12 @@
 'use client';
+import TransactionWhatsApp from '@/components/TransactionWhatsApp';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { useKos } from '@/components/KosProvider';
 import { Loading, Empty } from '@/components/ui';
-import { waLink, errMsg } from '@/lib/format';
+import { errMsg } from '@/lib/format';
 import { notaText } from '@/lib/nota';
 import { PrintReceiptButton } from '@/components/PrinterManager';
 
@@ -37,7 +38,7 @@ export default function Nota() {
       <pre className="struk">{text}</pre>
       <div className="row noprint">
         <PrintReceiptButton kosId={kos.id} renderText={(paper) => notaText(kos, o, paper)} />
-        <a href={o.customer_phone ? waLink(o.customer_phone, '```\n' + text + '\n```') : `https://wa.me/?text=${encodeURIComponent('```\n' + text + '\n```')}`} target="_blank" rel="noreferrer"><button>Kirim via WhatsApp</button></a>
+        <TransactionWhatsApp kind="service" id={id} phone={o.customer_phone} text={'```\n' + text + '\n```'}>Kirim via WhatsApp</TransactionWhatsApp>
       </div>
     </div>
   );

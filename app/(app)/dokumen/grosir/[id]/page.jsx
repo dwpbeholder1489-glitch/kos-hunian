@@ -1,4 +1,5 @@
 'use client';
+import TransactionWhatsApp from '@/components/TransactionWhatsApp';
 // Dokumen grosir untuk dicetak / disimpan PDF / dikirim WA: Penawaran / Pesanan, Surat jalan (?sj=), Faktur (?faktur=).
 // Data dari so_document (izin sell/finance di server).
 import { Suspense, useEffect, useState } from 'react';
@@ -6,7 +7,7 @@ import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { Loading, Empty } from '@/components/ui';
-import { rp, angka, tgl, waLink, errMsg } from '@/lib/format';
+import { rp, angka, tgl, errMsg } from '@/lib/format';
 import { terbilang } from '@/lib/terbilang';
 import DocumentFile from '@/components/DocumentFile';
 import { logoUrl } from '@/lib/logo';
@@ -112,7 +113,7 @@ function GrosirDocument() {
       <div className="row between noprint" style={{ flexWrap: 'wrap', gap: 8 }}>
         <Link href="/grosir"><button className="ghost">← Pesanan grosir</button></Link>
         <div className="row" style={{ flexWrap: 'wrap' }}>
-          {c?.phone && <a href={waLink(c.phone, msg)} target="_blank" rel="noreferrer"><button>Kirim ringkasan via WA</button></a>}
+          {c?.phone && <TransactionWhatsApp kind={kind === 'faktur' ? 'wholesale' : kind === 'sj' ? 'shipment' : 'order'} id={dv?.id || o.id} phone={c.phone} text={msg}>Kirim ringkasan via WA</TransactionWhatsApp>}
           <DocumentFile document={document} filename={`${title}-${number}.pdf`.replace(/[\\/:*?"<>|]/g, '-')} />
           <button onClick={() => window.print()}>Cetak</button>
         </div>

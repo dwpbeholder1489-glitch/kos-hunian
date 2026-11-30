@@ -1,4 +1,5 @@
 'use client';
+import TransactionWhatsApp from '@/components/TransactionWhatsApp';
 import { useEffect, useState } from 'react';
 import { useBaru } from '@/lib/useBaru';
 import { supabase } from '@/lib/supabase';
@@ -10,7 +11,7 @@ import Link from 'next/link';
 import { SheetSegments, SheetStats } from '@/components/SmartDetailSheet';
 import css from './booking.module.css';
 import { Sheet, Field, Loading, Empty, run, toast } from '@/components/ui';
-import { rp, tgl, today, parseRp, errMsg, waLink, bulan, addMonthsYm } from '@/lib/format';
+import { rp, tgl, today, parseRp, errMsg, bulan, addMonthsYm } from '@/lib/format';
 import { uid } from '@/lib/retail';
 import { FirstDue } from '@/components/LeaseForms';
 import { canArea, pathAllowed, moduleOn } from '@/lib/business';
@@ -70,6 +71,7 @@ export default function Booking() {
   useEffect(() => {
     if (!kosId) return;
     const sp = new URLSearchParams(window.location.search);
+    if (sp.get('booking')) { setOpen(sp.get('booking')); return; }
     const room = sp.get('kamar'), lead = sp.get('lead');
     if (!lead) { if (room) setNeu({ room_id: room }); return; }
     const controller = new AbortController();
@@ -300,7 +302,7 @@ function Detail({ d, kos, b, now, onClose }) {
           <button className="primary" disabled={!canIn} onClick={() => setMode(mode === 'checkin' ? null : 'checkin')}>Konfirmasi masuk</button>
           <button disabled={!canIn} onClick={() => setMode(mode === 'settle' ? null : 'settle')}>Pelunasan saat masuk</button>
           <button className="sm" onClick={() => setMode('ubah')}>Ubah jadwal</button>
-          {b.phone && <a href={waLink(b.phone, msg)} target="_blank" rel="noreferrer">Hubungi via WhatsApp</a>}
+          {b.phone && <TransactionWhatsApp kind="booking" id={b.id} phone={b.phone} text={msg}>Hubungi via WhatsApp</TransactionWhatsApp>}
         </div>
         {['checkin', 'settle'].includes(mode) && <CheckIn key={mode} d={d} b={b} settle={mode === 'settle'} onDone={() => { bump(); onClose(); }} />}
         {(b.dp_amount === 0 || money) ? <button className="sm ghost danger" onClick={() => setMode(mode === 'batal' ? null : 'batal')}>{b.dp_amount > 0 ? 'Batalkan / kembalikan DP' : 'Batalkan booking'}</button>

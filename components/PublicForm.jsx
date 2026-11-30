@@ -82,7 +82,7 @@ export default function PublicForm({ page, initialReservation = false, refCode =
         }) });
         const d = await r.json().catch(() => ({}));
         if (!r.ok || !d.ok) setErr(d.error || 'Gagal mengirim. Coba lagi atau hubungi lewat WhatsApp.');
-        else { setDone({ order: true, number: d.number, total: d.total, meja }); goDone(page.slug, { k: meja ? 'meja' : 'pesanan', no: d.number, n: first(name), total: page.show_prices && d.total != null ? Math.round(d.total) : '', meja, deliver: logi && deliver ? 1 : '', cek: phone.trim() ? 1 : '' }); }
+        else { setDone({ order: true, number: d.number, total: d.total, meja }); goDone(page.slug, { k: meja ? 'meja' : 'pesanan', no: d.number, ref:d.order_id, n: first(name), total: page.show_prices && d.total != null ? Math.round(d.total) : '', meja, deliver: logi && deliver ? 1 : '', cek: phone.trim() ? 1 : '' }); }
       } catch { setErr('Koneksi terputus. Coba lagi.'); }
       setBusy(false); return;
     }
@@ -93,7 +93,7 @@ export default function PublicForm({ page, initialReservation = false, refCode =
       }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok || !d.ok) setErr(d.error || 'Gagal mengirim. Coba lagi atau hubungi lewat WhatsApp.');
-      else { setDone(d.number || 'terkirim'); goDone(page.slug, { k: 'permintaan', no: d.number || '', n: first(name) }); }
+      else { setDone(d.number || 'terkirim'); goDone(page.slug, { k: 'permintaan', no: d.number || '', ref:d.lead_id, n: first(name) }); }
     } catch { setErr('Koneksi terputus. Coba lagi.'); }
     setBusy(false);
   };
@@ -217,7 +217,7 @@ function ResvPublic({ page }) {
         elapsed: Math.round((Date.now() - started.current) / 1000) }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok || !d.ok) setErr(d.error || 'Gagal mengirim. Coba lagi atau hubungi lewat WhatsApp.');
-      else { setDone(d.number); goDone(page.slug, { k: 'reservasi', no: d.number, n: first(f.name), party: f.party, date: f.date, time: f.time }); }
+      else { setDone(d.number); goDone(page.slug, { k: 'reservasi', no: d.number, ref:d.reservation_id, n: first(f.name), party: f.party, date: f.date, time: f.time }); }
     } catch { setErr('Koneksi terputus. Coba lagi.'); }
     setBusy(false);
   };
@@ -278,7 +278,7 @@ function ApplyForm({ page, rooms }) {
       const r = await fetch('/api/publik/kirim', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ apply: true, slug: page.slug, ...f, proof, consent, website: hp, elapsed: Math.round((Date.now() - started.current) / 1000) }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok || !d.ok) setErr(d.error || 'Gagal mengirim. Coba lagi atau hubungi lewat WhatsApp.');
-      else { setDone(d); goDone(page.slug, { k: f.mode === 'huni' ? 'daftar' : 'booking', no: d.number, n: first(f.name), room: room?.name, date: f.date, plan: f.pay_plan, amt: amount ? Math.round(amount) : '', method: f.pay_method }); }
+      else { setDone(d); goDone(page.slug, { k: f.mode === 'huni' ? 'daftar' : 'booking', no: d.number, ref:d.lead_id, n: first(f.name), room: room?.name, date: f.date, plan: f.pay_plan, amt: amount ? Math.round(amount) : '', method: f.pay_method }); }
     } catch { setErr('Koneksi terputus. Coba lagi.'); }
     setBusy(false);
   };

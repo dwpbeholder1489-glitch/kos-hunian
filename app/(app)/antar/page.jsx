@@ -1,4 +1,5 @@
 'use client';
+import TransactionWhatsApp from '@/components/TransactionWhatsApp';
 // Antar jemput (bisnis jasa/laundry): daftar jemput & antar, jadwal per wilayah, serta pengaturan wilayah, biaya, dan jam.
 // Status & aturan di server (svc_logistics, svc_pickup, svc_delivery, svc_logistics_set, svc_zone_save, svc_slot_save).
 import { useEffect, useState } from 'react';
@@ -8,7 +9,7 @@ import { useKos } from '@/components/KosProvider';
 import PageHelp from '@/components/PageHelp';
 import { PageHeader } from '@/components/Page';
 import { Sheet, Field, Loading, Empty, toast } from '@/components/ui';
-import { rp, today, errMsg, parseRp, waLink } from '@/lib/format';
+import { rp, today, errMsg, parseRp } from '@/lib/format';
 import { canArea } from '@/lib/business';
 import { PICKUP, DELIVERY, tgl2, mapsLink, hari, isKul } from '@/lib/jasa';
 
@@ -72,7 +73,7 @@ export default function Antar() {
           {leg === 'antar' && o.delivery_status !== 'dalam_pengantaran' && <button className="sm primary" onClick={() => act('svc_delivery', { p_order: o.id, p_action: 'berangkat', p_note: null }, 'Dalam pengantaran')}>Berangkat antar</button>}
           {leg === 'antar' && <button className={'sm' + (o.delivery_status === 'dalam_pengantaran' ? ' primary' : '')} onClick={() => handover(o)}>Sudah diterima pelanggan</button>}
           <button className="sm" onClick={() => setPlan({ o, leg })}>Jadwal</button>
-          {o.customer_phone && <a href={waLink(o.customer_phone, leg === 'jemput' ? `Halo ${o.customer_name}, kami dari ${kos.name} akan menjemput cucian${slotTxt ? ` (${slotTxt})` : ''}.` : `Halo ${o.customer_name}, pesanan ${o.number} dari ${kos.name} sedang kami antar.`)} target="_blank" rel="noreferrer"><button className="sm ghost">WA</button></a>}
+          {o.customer_phone && <TransactionWhatsApp kind="service-logistics" id={o.id} phone={o.customer_phone} text={leg === 'jemput' ? `Halo ${o.customer_name}, kami dari ${kos.name} akan menjemput cucian${slotTxt ? ` (${slotTxt})` : ''}.` : `Halo ${o.customer_name}, pesanan ${o.number} dari ${kos.name} sedang kami antar.`} className="sm ghost">WA</TransactionWhatsApp>}
           <button className="sm ghost danger" onClick={() => fail(o, leg)}>Gagal</button>
         </div>
       </div>

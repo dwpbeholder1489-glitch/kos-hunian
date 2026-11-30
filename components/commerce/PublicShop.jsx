@@ -1,4 +1,5 @@
 'use client';
+import { staffTransactionMessage } from '@/lib/transactionLinks';
 
 import CustomerChat from './CustomerChat';
 import SmartDetailSheet from '@/components/SmartDetailSheet';
@@ -469,7 +470,7 @@ function Tracking({ order, orders, page, pay, contact, go, error, rate, respond,
     {track ? <TrackingView track={track} photoOf={photoOf} showLines={!pendingQuote} unread={order.unread || 0} onContact={() => go('chat', order.id)}
       contactLabel={pendingQuote ? 'Chat dengan Toko' : 'Hubungi Toko'} />
       : <p className={styles.empty}>{status === 'Batal' ? 'Pesanan dibatalkan.' : 'Memuat status pesanan…'}</p>}
-    {contact && <a className={styles.waLink} href={waLink(page.wa_phone, `Halo ${page.name}, saya ingin menanyakan ${pendingQuote ? 'permintaan penawaran' : 'pesanan'} ${order.number}.`)} target="_blank" rel="noreferrer">atau hubungi lewat WhatsApp</a>}
+    {contact && <a className={styles.waLink} href={waLink(page.wa_phone, staffTransactionMessage(`Halo ${page.name}, saya ingin menanyakan ${pendingQuote ? 'permintaan penawaran' : 'pesanan'} ${order.number}.`, typeof window === 'undefined' ? '' : window.location.origin, 'order', order.id))} target="_blank" rel="noreferrer">atau hubungi lewat WhatsApp</a>}
     <section className={styles.orderContents}><h2>{pendingQuote ? 'Ringkasan Penawaran' : 'Pembayaran & Lainnya'}</h2>
       {pendingQuote && order.lines.map((line, index) => <div key={index}><span>{line.name}<small>{line.qty} {line.unit}</small></span>{line.total != null && <b>{rp(line.total)}</b>}</div>)}
       {pendingQuote && order.total != null && <div><strong>{pendingQuote && !order.quote_revision ? 'Perkiraan' : 'Total Barang'}</strong><strong>{rp(order.total)}</strong></div>}
@@ -708,7 +709,7 @@ export default function PublicShop({ page, shop, quoteCatalog, initialScreen, qu
   }
   else if (view === 'chat') content = <>
     <CustomerChat key={id || 'umum'} endpoint={endpoint} refId={id || 'umum'} title={page.name} back={() => (id ? go('lacak', id) : go('layanan'))}
-      whatsapp={page.wa_phone ? waLink(page.wa_phone, `Halo ${page.name}${order ? `, saya ingin menanyakan pesanan ${order.number}` : ''}.`) : null}
+      whatsapp={page.wa_phone ? waLink(page.wa_phone, order ? staffTransactionMessage(`Halo ${page.name}, saya ingin menanyakan pesanan ${order.number}.`, window.location.origin, 'order', order.id) : `Halo ${page.name}.`) : null}
       onOpenReference={(ref) => go('lacak', ref.id)} onPay={shop.pay ? () => go('bayar') : undefined}
       onCard={(kind, p) => { if (kind === 'produk' && products.get(p.product_id)) go('produk', p.product_id); else if (kind === 'penawaran' || kind === 'pesanan') { refresh(); go('lacak', p.order_id); } }} />
   </>;

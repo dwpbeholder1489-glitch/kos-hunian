@@ -1,4 +1,5 @@
 'use client';
+import TransactionWhatsApp from '@/components/TransactionWhatsApp';
 import Link from 'next/link';
 import Image from 'next/image';
 import NavIcon from '@/components/NavIcon';
@@ -11,7 +12,7 @@ import { useKos } from '@/components/KosProvider';
 import PageHelp from '@/components/PageHelp';
 import { DataTable, FilterToolbar } from '@/components/Page';
 import { Sheet, Field, Loading, Empty, run, toast } from '@/components/ui';
-import { rp, angka, parseRp, tgl, today, errMsg, waLink, ENTRY } from '@/lib/format';
+import { rp, angka, parseRp, tgl, today, errMsg, ENTRY } from '@/lib/format';
 import { uid } from '@/lib/retail';
 import LokasiBar from '@/components/LokasiBar';
 import Lampiran from '@/components/Lampiran';
@@ -211,7 +212,7 @@ function CashWorkspace({ kos, kosId, ver }) {
             const acts = (x) => <div className="row" style={{ gap: 6 }}>
               <button className="sm" onClick={() => setSheet({ t: 'debtHistory', c: x, kind: tab })}>Riwayat</button>
               <button className="sm primary" onClick={() => setSheet({ t: 'pay', c: x, kind: tab })}>{tab === 'kasbon' ? 'Terima bayar' : 'Bayar'}</button>
-              {tab === 'kasbon' && x.phone && <a href={waLink(x.phone, `Halo ${x.name}, ini pengingat dari ${kos.name}. Sisa kasbon Anda ${rp(x.sisa)}. Terima kasih.`)} target="_blank" rel="noreferrer"><button className="sm">Ingatkan WA</button></a>}
+              {tab === 'kasbon' && x.phone && <TransactionWhatsApp kind="sale" receivables={{kosId,contact:x.id}} phone={x.phone} text={`Halo ${x.name}, ini pengingat dari ${kos.name}. Sisa kasbon Anda ${rp(x.sisa)}. Terima kasih.`} className="sm">Ingatkan WA</TransactionWhatsApp>}
             </div>;
             return <DataTable rows={list} caption={tab === 'kasbon' ? 'Kasbon pelanggan' : 'Utang supplier'} pageSize={50}
               columns={[

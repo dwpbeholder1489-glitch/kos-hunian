@@ -1,4 +1,5 @@
 'use client';
+import TransactionWhatsApp from '@/components/TransactionWhatsApp';
 // Panel percakapan untuk pemilik & staf (area kasir/operasional). Data & izin: cx_thread (database). Lampiran: /api/chat-file.
 // Fitur: balas teks, catatan internal (tidak terlihat pelanggan), foto/PDF, kartu produk / penawaran / cara bayar, balasan cepat,
 // status, prioritas, penugasan, konteks transaksi + kontrol tracking (toko/grosir).
@@ -203,7 +204,9 @@ export default function StaffChat({ convId, kosId, onBack, onChanged, fullscreen
     <section className="stack" style={{ gap: 6 }}>
       <b>{c.customer}</b>
       <span className="small muted">{CHANNEL[c.channel]}{c.kind === 'umum' ? ' · chat umum' : ''}</span>
-      {c.phone && <a className="small" href={waLink(c.phone, `Halo ${c.customer}`)} target="_blank" rel="noreferrer">WhatsApp {c.phone}</a>}
+      {c.phone && (ref?.id && ['so_order','svc_order'].includes(ref.type)
+        ? <TransactionWhatsApp kind={ref.type === 'so_order' ? 'order' : 'service-logistics'} id={ref.id} phone={c.phone} text={`Halo ${c.customer}, mengenai pesanan ${ref.number}.`} className="sm">WhatsApp {c.phone}</TransactionWhatsApp>
+        : <a className="small" href={waLink(c.phone, `Halo ${c.customer}`)} target="_blank" rel="noreferrer">WhatsApp {c.phone}</a>)}
       {c.contact_id && <Link className="small" href={`/kontak?kontak=${c.contact_id}`}>Buka data pelanggan</Link>}
     </section>
     <section className="stack" style={{ gap: 6 }}>

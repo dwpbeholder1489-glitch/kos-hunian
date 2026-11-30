@@ -1,10 +1,11 @@
 'use client';
+import TransactionWhatsApp from '@/components/TransactionWhatsApp';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import NavIcon from '@/components/NavIcon';
 import { Empty, Field, Loading, Sheet, toast } from '@/components/ui';
-import { angka, errMsg, monthEnd, parseRp, rp, tgl, today, waLink } from '@/lib/format';
+import { angka, errMsg, monthEnd, parseRp, rp, tgl, today } from '@/lib/format';
 import { uid } from '@/lib/retail';
 import { supabase } from '@/lib/supabase';
 import { makeXlsx } from '@/lib/xlsx';
@@ -148,7 +149,7 @@ function InvoiceDetail({kosId,delivery,onClose,onChanged}) {
       <div className={styles.documentActions}>
         <Link href={document}>PDF dan Cetak ›</Link>
         <Link href={`/dokumen/grosir/${d.order_id}?sj=${d.id}`}>Surat Jalan {d.shipment} ›</Link>
-        {d.phone && <a href={waLink(d.phone,`Halo ${d.customer}, berikut ringkasan faktur ${d.number} tanggal ${tgl(d.date)}. Nilai faktur ${rp(d.total)}. Sisa tagihan ${rp(d.due)}.${d.due_date ? ' Jatuh tempo '+tgl(d.due_date)+'.' : ''}`)} target="_blank" rel="noreferrer">Bagikan via WhatsApp ›</a>}
+        {d.phone && <TransactionWhatsApp kind="wholesale" id={d.id} phone={d.phone} text={`Halo ${d.customer}, berikut ringkasan faktur ${d.number} tanggal ${tgl(d.date)}. Nilai faktur ${rp(d.total)}. Sisa tagihan ${rp(d.due)}.${d.due_date ? ' Jatuh tempo '+tgl(d.due_date)+'.' : ''}`}>Bagikan via WhatsApp ›</TransactionWhatsApp>}
       </div>
       <section className={styles.card}><h3>Produk</h3>
         {d.items.map((item,i)=><div className={styles.line} key={i}><span><b>{item.name}</b><small>{angka(item.qty)} {item.unit} × {rp(item.price)}</small></span><b>{rp(item.total)}</b></div>)}

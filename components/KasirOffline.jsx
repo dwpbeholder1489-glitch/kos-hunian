@@ -1,4 +1,5 @@
 'use client';
+import TransactionWhatsApp from '@/components/TransactionWhatsApp';
 // Kasir offline (Tahap 4 Retail): pengirim otomatis + bilah status (layout), antrean di HP ini (Kasir), dan daftar periksa pemilik (Penjualan › Offline).
 import { PrintReceiptButton } from '@/components/PrinterManager';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -8,7 +9,7 @@ import { supabase } from '@/lib/supabase';
 import { useKos } from '@/components/KosProvider';
 import { Sheet, Empty, Loading, toast } from '@/components/ui';
 import { DataTable } from '@/components/Page';
-import { rp, angka, errMsg, waLink } from '@/lib/format';
+import { rp, angka, errMsg } from '@/lib/format';
 import { PAY_ALL } from '@/lib/retail';
 import { strukText } from '@/lib/struk';
 import { canArea } from '@/lib/business';
@@ -142,7 +143,9 @@ export function OfflineStrukSheet({ kos, entry, onClose }) {
       <pre className="struk">{text}</pre>
       {!failed && <div className="row">
         <PrintReceiptButton kosId={kos.id} renderText={(paper) => offlineStruk(kos, entry, paper)} />
-        <a href={entry.view?.phone ? waLink(entry.view.phone, '```\n' + text + '\n```') : `https://wa.me/?text=${encodeURIComponent('```\n' + text + '\n```')}`} target="_blank" rel="noreferrer"><button>Kirim via WhatsApp</button></a>
+        {entry.result?.sale_id
+          ? <TransactionWhatsApp kind="sale" id={entry.result.sale_id} phone={entry.view?.phone} text={'```\n' + text + '\n```'}>Kirim via WhatsApp</TransactionWhatsApp>
+          : <span className="small muted">Tautan WhatsApp tersedia setelah penjualan tersinkron.</span>}
       </div>}
       {!failed && !online() && <span className="small muted">Kirim via WhatsApp butuh internet. Cetak tetap bisa bila printer tersambung ke HP.</span>}
     </Sheet>

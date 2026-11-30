@@ -1,4 +1,5 @@
 'use client';
+import TransactionWhatsApp from '@/components/TransactionWhatsApp';
 import { withApproval, requestApproval } from '@/lib/approval';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -291,7 +292,7 @@ function Detail({ s, contact, onClose, onChanged, onReturned, fin }) {
       ))}</div>}
       {info.exchange_return && <div className="notice small">Penjualan pengganti dari tukar barang {info.exchange_return}.</div>}
       {info.credit_notes?.length > 0 && <span className="small muted">Dibayar dengan nota kredit: {info.credit_notes.map((n) => `${n.number} ${rp(n.amount)}`).join(', ')}</span>}
-      {rets.length > 0 && <div className="notice">{rets.map((r) => <div key={r.number} className="small">{r.number} · {tgl(r.date)} · {r.items?.map((i) => `${angka(i.qty)} ${i.unit} ${i.name}`).join(', ')} · {REFUND[r.refund_method] || r.refund_method} {rp(r.total)} — {r.reason}{r.credit_note ? <> · nota <b>{r.credit_note}</b> <a href={`https://wa.me/?text=${encodeURIComponent(`Nota kredit ${r.credit_note} senilai ${rp(r.total)} bisa dipakai belanja di toko kami. Tunjukkan nomor ini ke kasir.`)}`} target="_blank" rel="noreferrer">kirim WA</a></> : ''}{r.exchange_sale ? ` · ditukar → ${r.exchange_sale}` : ''}</div>)}</div>}
+      {rets.length > 0 && <div className="notice">{rets.map((r) => <div key={r.number} className="small">{r.number} · {tgl(r.date)} · {r.items?.map((i) => `${angka(i.qty)} ${i.unit} ${i.name}`).join(', ')} · {REFUND[r.refund_method] || r.refund_method} {rp(r.total)} — {r.reason}{r.credit_note ? <> · nota <b>{r.credit_note}</b> <TransactionWhatsApp kind="credit" id={r.credit_note_id} phone={contact?.phone} text={`Nota kredit ${r.credit_note} senilai ${rp(r.total)} bisa dipakai belanja di toko kami. Tunjukkan nomor ini ke kasir.`} className="sm">Kirim WA</TransactionWhatsApp></> : ''}{r.exchange_sale ? ` · ditukar → ${r.exchange_sale}` : ''}</div>)}</div>}
       {(s.promos || []).map((x) => <div className="row between" key={x.id} style={{ flexWrap: 'nowrap', gap: 8 }}><span style={{ minWidth: 0 }}>Promo · {x.name}</span><span style={{ whiteSpace: 'nowrap' }}>−{rp(x.amount)}</span></div>)}
       {Number(s.discount) - Number(s.promo_discount || 0) > 0 && <div className="row between"><span>Diskon</span><span>−{rp(Number(s.discount) - Number(s.promo_discount || 0))}</span></div>}
       <div className="row between"><b>Total</b><b>{rp(s.total)}</b></div>

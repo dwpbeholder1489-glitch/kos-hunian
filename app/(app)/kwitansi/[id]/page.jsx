@@ -1,4 +1,5 @@
 'use client';
+import TransactionWhatsApp from '@/components/TransactionWhatsApp';
 import { PrintReceiptButton } from '@/components/PrinterManager';
 import Link from 'next/link';
 import DocumentFile from '@/components/DocumentFile';
@@ -9,7 +10,7 @@ import { useData } from '@/lib/useData';
 import { Loading, Empty } from '@/components/ui';
 import Locked from '@/components/Locked';
 import { hasFeature } from '@/lib/plan';
-import { rp, tgl, invTitle, METHOD, waLink } from '@/lib/format';
+import { rp, tgl, invTitle, METHOD } from '@/lib/format';
 
 import { kwitansiText, receiptNumber, terbilang } from '@/lib/kwitansi';
 
@@ -49,7 +50,7 @@ export default function Kwitansi() {
       <div className="row between noprint">
         <Link href="/tagihan"><button className="ghost">← Tagihan</button></Link>
         <div className="row">
-          {occ?.phone && <a href={waLink(occ.phone, msg)} target="_blank" rel="noreferrer"><button>Kirim ringkasan via WhatsApp</button></a>}
+          {occ?.phone && <TransactionWhatsApp kind="payment" id={id} phone={occ.phone} text={msg}>Kirim ringkasan via WhatsApp</TransactionWhatsApp>}
           <PrintReceiptButton kosId={kos.id} renderText={() => kwitansiText(kos, p, inv, occ?.name || '—', d.roomCode(inv.room_id))}>Cetak via printer default</PrintReceiptButton>
           <DocumentFile document={receipt} filename={`Kuitansi-${no}.pdf`} />
           <button onClick={() => window.print()}>Cetak kuitansi</button>

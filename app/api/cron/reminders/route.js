@@ -44,6 +44,7 @@ export async function GET(req) {
   try {
     const sb = adminDb();
     if (sb) {
+      await sb.rpc('transaction_links_purge');
       const t = await sb.rpc('notif_daily_tick'); const p = await sb.rpc('notif_purge');
       const d = await dispatch({ origin, reason: 'cron', budgetMs: 20000 });
       notifikasi = { ok: !t.error && !p.error && d.ok !== false, harian: t.error ? t.error.message : t.data, retensi: p.error ? p.error.message : p.data, kirim: d };
