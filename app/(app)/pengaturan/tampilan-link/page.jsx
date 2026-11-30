@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useKos } from '@/components/KosProvider';
 import NavIcon from '@/components/NavIcon';
@@ -9,7 +9,7 @@ import { canArea } from '@/lib/business';
 import { supabase } from '@/lib/supabase';
 import { SITE_HOST } from '@/lib/plan';
 import {
-  BANNER_CATEGORIES, BANNER_MODES, BANNER_PAGES, BANNER_UPLOAD_LIMIT, bannerCategory, bannerContent,
+  BANNER_CATEGORIES, BANNER_MODES, BANNER_PAGES, BANNER_UPLOAD_LIMIT, bannerCategory, bannerContent, isCoverBanner,
 } from '@/lib/linkBanner';
 import styles from './banner.module.css';
 
@@ -39,31 +39,46 @@ function BannerSettings({ kosId, closed }) {
   const [retry, setRetry] = useState(0);
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const previewImage = useRef('');
+  useEffect(() => () => {
+    if (previewImage.current) URL.revokeObjectURL(previewImage.current);
+  }, []);
+  useEffect(() => {
+    const refresh = () => { if (!document.hidden) setRetry(value => value + 1); };
+    window.addEventListener('focus',refresh);
+    document.addEventListener('visibilitychange',refresh);
+    return () => {
+      window.removeEventListener('focus',refresh);
+      document.removeEventListener('visibilitychange',refresh);
+    };
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
     request('/api/link-banner?kos=' + kosId, { signal: controller.signal })
-      .then((r) => r.json()).then(setDraft)
+      .then((r) => r.json()).then((data) => {
+        setDraft(data);
+        if (data.businessType === 'retail') setContext('katalog');
+      })
       .catch((error) => { if (!controller.signal.aborted) setLoadError(error.message); });
     return () => controller.abort();
   }, [kosId]);
 
   useEffect(() => {
     if (!draft) return;
-    setPreview(null);
     setPreviewError('');
-    if (!draft.enabled || (draft.mode === 'custom' && !file && !draft.hasCustom)) return;
+    if (draft.mode === 'custom' && !file && !draft.hasCustom && !isCoverBanner(context)) return;
     const controller = new AbortController();
-    let url;
     const timer = setTimeout(async () => {
       try {
         const body = bannerForm('preview', kosId, context, draft, file);
         const result = await request('/api/link-banner', { method: 'POST', body, signal: controller.signal });
         const blob = await result.blob();
         if (!controller.signal.aborted) {
-          url = URL.createObjectURL(blob);
           const details = JSON.parse(decodeURIComponent(result.headers.get('X-Banner-Preview')));
-          setPreview({ url, ...details });
+          if (previewImage.current) URL.revokeObjectURL(previewImage.current);
+          previewImage.current = URL.createObjectURL(blob);
+          setPreview({ url:previewImage.current, ...details });
         }
       } catch (error) {
         if (!controller.signal.aborted) setPreviewError(error.message);
@@ -72,14 +87,13 @@ function BannerSettings({ kosId, closed }) {
     return () => {
       clearTimeout(timer);
       controller.abort();
-      if (url) URL.revokeObjectURL(url);
     };
   }, [draft, file, kosId, context, retry]);
 
   if (loadError) return <div className="notice bad">{loadError}</div>;
   if (!draft) return <Loading />;
 
-  const content = preview || bannerContent(draft.enabled ? draft : { ...draft, title: null, description: null }, context);
+  const content = preview || bannerContent(draft, context);
   const selectedCategory = bannerCategory(draft);
   function change(values) {
     setPreview(null);
@@ -91,8 +105,12 @@ function BannerSettings({ kosId, closed }) {
     setSaving(true);
     try {
       const result = await request('/api/link-banner', { method: 'POST', body: bannerForm('save', kosId, context, draft, file) });
-      const data = await result.json();
-      setDraft((old) => ({ ...old, hasCustom: data.hasCustom }));
+      const blob = await result.blob();
+      if (previewImage.current) URL.revokeObjectURL(previewImage.current);
+      previewImage.current = URL.createObjectURL(blob);
+      setPreview({url:previewImage.current,...JSON.parse(decodeURIComponent(result.headers.get('X-Banner-Preview')))});
+      const hasCustom = result.headers.get('X-Banner-Has-Custom') === '1';
+      setDraft(old => old.hasCustom === hasCustom ? old : {...old,hasCustom});
       setFile(null);
       setDirty(false);
       toast('Tampilan berbagi disimpan.');
@@ -114,8 +132,7 @@ function BannerSettings({ kosId, closed }) {
   }
 
   const banner = <div className={styles.banner} aria-live="polite">
-    {!draft.enabled ? <img src="/api/link-banner/image?generic=1&context=beranda" width="1200" height="630" alt="Banner standar" />
-      : preview ? <img src={preview.url} width="1200" height="630" alt={content.shareTitle} />
+    {preview ? <img src={preview.url} width="1200" height="630" alt={content.shareTitle} />
       : previewError ? <div className={styles.error}><span>{previewError}</span><button type="button" className="sm" onClick={() => setRetry(retry + 1)}>Coba lagi</button></div>
       : draft.mode === 'custom' && !file && !draft.hasCustom ? <span>Unggah banner untuk melihat pratinjau</span>
       : <span>Menyiapkan pratinjau…</span>}
@@ -138,6 +155,7 @@ function BannerSettings({ kosId, closed }) {
           {tab === 'settings' ? <fieldset className={styles.fields} disabled={closed || saving}>
             <div className={styles.group}>
               <h2>Sumber Gambar</h2>
+              {isCoverBanner(context) && <p className={styles.hint}>Katalog dan struk memakai foto cover dari <Link href="/halaman">Halaman bisnis</Link> sebagai latar.</p>}
               <div className={styles.modes} role="group" aria-label="Sumber gambar">
                 {BANNER_MODES.map((mode) => <button key={mode.id} type="button" aria-pressed={draft.mode === mode.id} onClick={() => change({ mode: mode.id })}>
                   <NavIcon name={mode.icon} size={24} /><strong>{mode.title}</strong><span>{mode.description}</span>
@@ -163,9 +181,9 @@ function BannerSettings({ kosId, closed }) {
               <h2>Identitas Link</h2>
               <div className={styles.identity}>
                 <div className={styles.group}>
-                  <Field label="Judul Link"><input value={draft.title || ''} maxLength={80} placeholder={draft.name} onChange={(e) => change({ title: e.target.value })} /></Field>
-                  <Field label="Deskripsi Singkat"><textarea rows={2} maxLength={150} value={draft.description || ''} placeholder={draft.tagline || 'Deskripsi mengikuti jenis halaman'} onChange={(e) => change({ description: e.target.value })} /></Field>
-                  {draft.mode !== 'custom' && <div className={styles.colorGroup}>
+                  <Field label="Judul Link"><input disabled={context === 'struk'} value={draft.title || ''} maxLength={80} placeholder={draft.name} onChange={(e) => change({ title: e.target.value })} /></Field>
+                  <Field label="Deskripsi Singkat"><textarea disabled={context === 'struk'} rows={2} maxLength={150} value={draft.description || ''} placeholder={draft.tagline || 'Deskripsi mengikuti jenis halaman'} onChange={(e) => change({ description: e.target.value })} /></Field>
+                  {(draft.mode !== 'custom' || isCoverBanner(context)) && <div className={styles.colorGroup}>
                     <span className="label">Warna Branding</span>
                     <div className={styles.colors}>{colors.map((color) => <button key={color} aria-label={color} aria-pressed={content.color?.toUpperCase() === color} type="button" style={{ background: color }} onClick={() => change({ color })}>{content.color?.toUpperCase() === color && <NavIcon name="done" size={15} />}</button>)}</div>
                     <div className={styles.row}><input aria-label="Pilih warna branding" type="color" value={draft.color || BANNER_CATEGORIES[selectedCategory].color} onChange={(e) => change({ color: e.target.value })} />
@@ -179,7 +197,7 @@ function BannerSettings({ kosId, closed }) {
             </div>
           </fieldset> : <div className={styles.fields}>
             <Field label="Jenis halaman">
-              <select value={context} onChange={(e) => { setPreview(null); setContext(e.target.value); }}>{Object.entries(BANNER_PAGES).map(([id, page]) => <option key={id} value={id}>{page.label}</option>)}</select>
+              <select disabled={saving} value={context} onChange={(e) => { setPreview(null); setContext(e.target.value); }}>{Object.entries(BANNER_PAGES).map(([id, page]) => <option key={id} value={id}>{page.label}</option>)}</select>
             </Field>
             {banner}
           </div>}
@@ -203,7 +221,7 @@ function BannerSettings({ kosId, closed }) {
           <section className={styles.card} aria-label="Pratinjau menurut jenis halaman">
             <h2>Jenis Halaman</h2>
             <div className={styles.contexts}>
-              {Object.entries(BANNER_PAGES).map(([id, page]) => <button type="button" aria-pressed={context === id} key={id} onClick={() => { if (id !== context) setPreview(null); setContext(id); setTab('preview'); }}>
+              {Object.entries(BANNER_PAGES).map(([id, page]) => <button type="button" aria-pressed={context === id} disabled={saving} key={id} onClick={() => { if (id !== context) setPreview(null); setContext(id); setTab('preview'); }}>
                 <NavIcon name={page.icon} size={22} /><span>{page.label}</span>
               </button>)}
             </div>

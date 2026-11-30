@@ -1,5 +1,5 @@
 import { userDb } from '@/lib/serverAuth';
-import { bannerContent, isBannerContext, isBannerId, sanitizeBanner } from '@/lib/linkBanner';
+import { bannerContent, isBannerContext, isBannerId, isCoverBanner, sanitizeBanner } from '@/lib/linkBanner';
 import { readCustomBanner, renderLinkBanner } from '@/lib/linkBannerServer';
 
 const privateHeaders = { 'Cache-Control': 'private, no-store' };
@@ -38,16 +38,19 @@ export async function POST(req) {
   try {
     if (settings.mode === 'custom') upload = await readCustomBanner(form.get('file'));
   } catch (err) { return json({ error: err.message }, 400); }
-  if (settings.mode === 'custom' && !upload && !data.custom) {
+  if (settings.mode === 'custom' && !upload && !data.custom && (action === 'save' || !isCoverBanner(context))) {
     return json({ error: 'Unggah banner custom terlebih dahulu.' }, 400);
   }
-  if (action === 'preview') {
-    const draft = { ...data, ...settings, custom: upload || data.custom };
-    return renderLinkBanner(draft, context, {
-      ...privateHeaders, 'X-Banner-Preview': encodeURIComponent(JSON.stringify(bannerContent(draft, context))),
-    });
-  }
+  const draft = { ...data, ...settings, custom: upload || data.custom };
+  const image = await renderLinkBanner(draft, context, {
+    ...privateHeaders, 'X-Banner-Preview': encodeURIComponent(JSON.stringify(bannerContent(draft, context))),
+  });
+  if (action === 'preview') return image;
+  // Render before saving so the selected template has been validated by the PNG renderer.
+  const rendered = await image.arrayBuffer();
   const { error: saveError } = await user.rpc('link_banner_save', { p_kos: kos, p_settings: settings, p_png: upload });
   if (saveError) return json({ error: saveError.message }, 400);
-  return json({ ok: true, hasCustom: Boolean(upload || data.custom) });
+  const headers = new Headers(image.headers);
+  headers.set('X-Banner-Has-Custom',upload || data.custom ? '1' : '0');
+  return new Response(rendered,{headers});
 }

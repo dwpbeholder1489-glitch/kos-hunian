@@ -8,7 +8,7 @@ import { adminDb } from '@/lib/reminders';
 import { mediaUrl } from '@/lib/media';
 import { rp } from '@/lib/format';
 import { SITE_URL } from '@/lib/plan';
-import { BANNER_HEIGHT as height, BANNER_WIDTH as width, BANNER_UPLOAD_LIMIT, bannerContent } from '@/lib/linkBanner';
+import { BANNER_HEIGHT as height, BANNER_WIDTH as width, BANNER_UPLOAD_LIMIT, bannerContent, isCoverBanner } from '@/lib/linkBanner';
 
 const FILE_LIMIT = 6_000_000;
 let fonts;
@@ -24,6 +24,7 @@ function getFonts() {
 }
 
 export const genericBanner = { name:'PRASARA', businessType:'retail', photos:[], mode:'auto' };
+const LAYOUT_VERSION = 'cover-layout-1';
 const hash = (value) => createHash('sha256').update(value);
 const ticketKey = () => hash('prasara-link-banner:' + process.env.SUPABASE_SECRET_KEY).digest();
 
@@ -81,10 +82,11 @@ export async function linkBannerMetadata(source, key, context, { item, fallbackT
   else if (!privateLink) {
     query.set('slug', key.toLowerCase());
     if (item) query.set('item', item);
-    query.set('v', hash(JSON.stringify(data)).digest('hex').slice(0, 24));
+
   } else {
     query.set('portal', portalTicket(source, key));
   }
+  if (data) query.set('v', hash(JSON.stringify([LAYOUT_VERSION,context,data])).digest('hex').slice(0,24));
   const image = { url:`${SITE_URL}/api/link-banner/image?${query}`,width,height,alt:title };
   const url = path || (key ? `/${source}/${encodeURIComponent(key)}${context === 'faktur' ? '?tampilan=faktur' : ''}` : '/');
   return {
@@ -143,11 +145,87 @@ const shapes = {
   lainnya: { borderRadius: 105, transform: 'rotate(-16deg)' },
 };
 
+function darkBrand(color, factor) {
+  return '#' + color.slice(1).match(/../g).map(channel =>
+    Math.round(parseInt(channel,16)*factor).toString(16).padStart(2,'0')).join('');
+}
+
+// Estimate line widths conservatively before rendering so truncation uses whole words.
+function coverLines(text, size, maxLines) {
+  const pixels = value => Array.from(value).reduce((width,char) => width +
+    (/\s/.test(char) ? .30 : /[ilI.,:!'|]/.test(char) ? .31 : /[MW@%]/.test(char) ? .94 : /[A-Z]/.test(char) ? .73 : .59),0)*size;
+  const words = text.split(' ').filter(Boolean);
+  const lines = [];
+  let index = 0;
+  while (index < words.length && lines.length < maxLines) {
+    let line = '';
+    while (index < words.length) {
+      const next = line ? line + ' ' + words[index] : words[index];
+      const reserve = lines.length === maxLines-1 && index < words.length-1 ? size : 0;
+      if (pixels(next) + reserve > 563) break;
+      line = next;
+      index++;
+    }
+    if (!line && index < words.length) {
+      const word = words[index++];
+      let part = '';
+      for (const char of word) {
+        if (pixels(part+char+'…')>563) break;
+        part += char;
+      }
+      return {lines:[...lines,part+'…'],truncated:true};
+    }
+    lines.push(line);
+  }
+  const truncated = index < words.length;
+  if (truncated) lines[lines.length-1] += '…';
+  return { lines,truncated };
+}
+
+async function renderCoverBanner(data, content, options) {
+  const path = data.photos?.find(photo => photo.isCover)?.path;
+  const [logo,photo] = await Promise.all([
+    storageImage(data,'logo',data.logo,76,76),
+    storageImage(data,'media',path,width,height),
+  ]);
+  const dark = darkBrand(content.color,.32);
+  const color = (opacity) => `rgba(${dark.slice(1).match(/../g).map(channel => parseInt(channel,16)).join(',')},${opacity})`;
+  const gradient = photo
+    ? `linear-gradient(90deg, ${color(.98)} 0%, ${color(.90)} 30%, ${color(.45)} 48%, ${color(0)} 65%, ${color(0)} 100%)`
+    : `linear-gradient(105deg, ${dark} 16%, ${darkBrand(content.color,.75)} 100%)`;
+  let titleSize = 72;
+  let title = coverLines(content.title,titleSize,2);
+  while (title.truncated && titleSize > 50) {
+    titleSize -= 4;
+    title = coverLines(content.title,titleSize,2);
+  }
+  const description = coverLines(content.description,34,2).lines;
+  return new ImageResponse(
+    <div style={{display:'flex',position:'relative',width,height,background:dark,color:'#fff',overflow:'hidden'}}>
+      {photo && <img src={photo} alt="" width={width} height={height} style={{position:'absolute',inset:0}}/>}
+      <div style={{position:'absolute',inset:0,width,height,backgroundImage:gradient}}/>
+      <div style={{position:'absolute',left:48,top:54,width:576,display:'flex',alignItems:'center',gap:16}}>
+        {logo && <img src={logo} width={76} height={76} alt="" style={{borderRadius:38,flexShrink:0}}/>}
+        <div style={{display:'block',lineClamp:2,fontSize:34,fontWeight:700,wordBreak:'break-word'}}>{content.business}</div>
+      </div>
+      <div style={{position:'absolute',left:48,top:184,bottom:128,width:576,display:'flex',flexDirection:'column',justifyContent:'center',gap:16,textShadow:'0 2px 8px rgba(0,0,0,0.75)'}}>
+        <div style={{display:'flex',flexDirection:'column',fontSize:titleSize,lineHeight:1.08,fontWeight:700}}>
+          {title.lines.map((line,index) => <div key={index}>{line}</div>)}
+        </div>
+        <div style={{display:'flex',flexDirection:'column',fontSize:34,lineHeight:1.2}}>
+          {description.map((line,index) => <div key={index}>{line}</div>)}
+        </div>
+      </div>
+      <div style={{position:'absolute',left:48,bottom:57,display:'flex'}}>{credit}</div>
+    </div>,options);
+}
+
 export async function renderLinkBanner(data, context, headers) {
   if (data.enabled === false) data = {...data,mode:'auto',custom:null,photos:[]};
   if (data.mode === 'custom' && !data.custom) data = {...data,mode:'auto'};
   const content = bannerContent(data, context);
   const options = { width, height, headers, fonts: await getFonts() };
+  if (isCoverBanner(context)) return renderCoverBanner(data,content,options);
   if (data.mode === 'custom' && data.custom) {
     try {
       const buf = await sharp(Buffer.from(data.custom, 'base64'), { limitInputPixels: width * height }).png().toBuffer();
