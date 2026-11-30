@@ -266,6 +266,7 @@ const PARTS = [
     ['Jualan di kasir', 'Menu Kasir', [
       <>Buka <b>Kasir</b>. Pilih <b>Eceran</b> atau <b>Grosir</b> dari baris aksi. Pilih kategori, urutan, atau tampilan grid dan daftar sesuai kebutuhan.</>,
       <>Pilih kategori di baris atas (<b>Semua</b>, Sembako, Minuman, …) atau ketik nama/kode di kotak cari. Setiap barang tampil sebagai kartu bergambar: ketuk <b>+</b> untuk memasukkan ke keranjang, ketuk lagi untuk menambah jumlah. Barang dengan beberapa satuan (mis. pcs & dus) bertanda <b>2 satuan ›</b> — ketuk untuk memilih satuannya.</>,
+      <>Ketuk ikon <b>hati</b> di kartu produk untuk menandai favorit jika Anda memiliki akses stok. Hati hijau terisi menandakan produk favorit.</>,
       <>Keranjang tampil di kanan pada desktop. Di HP, ketuk <b>Keranjang</b> di atas navigasi bawah untuk melihat detail, mengubah jumlah atau harga. Ketuk nama kasir untuk printer, panduan, Catatan, dan Riwayat Transaksi. Tekan <b>Tahan</b> untuk menyimpan atau melanjutkan keranjang.</>,
       <>Tekan <b>Bayar</b> (di HP tersedia di bilah keranjang). Pilih <b>Tunai</b> (isi uang diterima → kembalian), <b>Transfer / QRIS</b>, atau <b>Kasbon</b> (pilih/isi nama pelanggan).</>,
       <>Pembeli bayar dengan beberapa cara? Pilih <b>Campuran</b> lalu isi bagian <b>Tunai</b>, <b>Transfer / QRIS</b>, dan/atau <b>Kasbon</b> (tombol <b>Sisa</b> mengisi kekurangannya). Baris <b>Terbagi</b> harus sama dengan total. Bila ada bagian kasbon, pilih pelanggannya. Kas, bank, kasbon, shift, dan laporan otomatis dibagi sesuai rincian.</>,
