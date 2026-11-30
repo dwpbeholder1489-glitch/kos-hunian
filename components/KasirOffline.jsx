@@ -1,4 +1,5 @@
 'use client';
+import ReceiptLinkShare from '@/components/ReceiptLinkShare';
 import TransactionWhatsApp from '@/components/TransactionWhatsApp';
 // Kasir offline (Tahap 4 Retail): pengirim otomatis + bilah status (layout), antrean di HP ini (Kasir), dan daftar periksa pemilik (Penjualan › Offline).
 import { PrintReceiptButton } from '@/components/PrinterManager';
@@ -144,7 +145,7 @@ export function OfflineStrukSheet({ kos, entry, onClose }) {
       {!failed && <div className="row">
         <PrintReceiptButton kosId={kos.id} renderText={(paper) => offlineStruk(kos, entry, paper)} />
         {entry.result?.sale_id
-          ? <TransactionWhatsApp kind="sale" id={entry.result.sale_id} phone={entry.view?.phone} text={'```\n' + text + '\n```'}>Kirim via WhatsApp</TransactionWhatsApp>
+          ? <><ReceiptLinkShare id={entry.result.sale_id} number={entry.result.number} /><TransactionWhatsApp kind="sale" id={entry.result.sale_id} phone={entry.view?.phone} text={'```\n' + text + '\n```'}>Kirim via WhatsApp</TransactionWhatsApp></>
           : <span className="small muted">Tautan WhatsApp tersedia setelah penjualan tersinkron.</span>}
       </div>}
       {!failed && !online() && <span className="small muted">Kirim via WhatsApp butuh internet. Cetak tetap bisa bila printer tersambung ke HP.</span>}

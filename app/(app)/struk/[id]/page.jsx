@@ -1,4 +1,5 @@
 'use client';
+import ReceiptLinkShare from '@/components/ReceiptLinkShare';
 import TransactionWhatsApp from '@/components/TransactionWhatsApp';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -129,6 +130,7 @@ function Receipt({ kos, sale, lines, contact }) {
       </div>}
     </div>
     <div className="receipt-actions noprint">
+      <ReceiptLinkShare id={sale.id} number={sale.number} />
       <PrintReceiptButton kosId={kos.id} renderText={renderText} portal={portal}><NavIcon name="print" size={20} />Cetak ulang</PrintReceiptButton>
       <TransactionWhatsApp kind="sale" id={sale.id} phone={contact?.phone} text={whatsapp}><NavIcon name="message" size={20} />Kirim via WhatsApp</TransactionWhatsApp>
       <button type="button" onClick={() => setSharing(true)}><NavIcon name="upload" size={20} />Bagikan</button>
