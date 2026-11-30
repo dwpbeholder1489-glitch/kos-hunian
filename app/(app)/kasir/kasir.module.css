@@ -34,7 +34,14 @@
 .media { position:relative; min-width:0; }
 .photo { display:grid; place-items:center; aspect-ratio:16/10; width:100%; min-height:0; margin:0; padding:0; border:0; border-radius:0; color:var(--gold); background:var(--sunk); overflow:hidden; }
 .photo:disabled { opacity:1; }
-.favorite { position:absolute; top:4px; right:4px; display:grid; place-items:center; width:44px; height:44px; min-height:44px; padding:0; border:0; border-radius:50%; background:#0b241de8; color:#fff; font-size:21px; }
+.favorite { position:absolute; top:2px; right:2px; display:grid; place-items:center; width:44px; height:44px; min-height:44px; padding:0; border:0; border-radius:50%; background:transparent; color:#23513f; box-shadow:none; }
+.favorite::before { content:""; position:absolute; inset:6px; border:1px solid #d3e5db; border-radius:50%; background:#f8fcfa; box-shadow:0 1px 4px #14291f20; }
+.favorite svg { position:relative; }
+.favorite:is([aria-pressed="true"],[data-favorite="true"]) { color:#087748; }
+.favorite:is([aria-pressed="true"],[data-favorite="true"])::before { background:#e1f5e9; border-color:#aed9bd; }
+.favorite:is([aria-pressed="true"],[data-favorite="true"]) svg { fill:currentColor; }
+button.favorite:hover::before { background:#e1f5e9; }
+button.favorite:focus-visible { outline:2px solid #087748; outline-offset:-3px; }
 .details { display:grid; align-content:start; grid-template-rows:auto auto auto 1fr; gap:4px; min-width:0; flex:1; padding:8px; }
 .details :is(small,b) { overflow-wrap:anywhere; }
 .details small { color:var(--muted); }

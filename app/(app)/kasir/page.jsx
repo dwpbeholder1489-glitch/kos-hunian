@@ -347,8 +347,8 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
                 : <span aria-hidden="true"><NavIcon name="/barang" size={32} /></span>}
             </button>
             {canFavorite ? <button type="button" className={styles.favorite} aria-label={`Favorit ${product.name}`}
-              title="Favorit produk" aria-pressed={Boolean(product.favorite)} disabled={favoriteBusy===product.id} onClick={() => toggleFavorite(product)}>{product.favorite ? '★' : '☆'}</button>
-              : product.favorite && <span className={styles.favorite} aria-label="Favorit produk">★</span>}
+              title="Favorit produk" aria-pressed={Boolean(product.favorite)} disabled={favoriteBusy===product.id} onClick={() => toggleFavorite(product)}><NavIcon name="heart" size={18} /></button>
+              : product.favorite && <span className={styles.favorite} data-favorite="true" role="img" aria-label="Favorit produk"><NavIcon name="heart" size={18} /></span>}
           </div>
           <div className={styles.details}>
             <b className={styles.productName}>{product.name}</b>
