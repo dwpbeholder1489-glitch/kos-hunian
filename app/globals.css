@@ -1669,7 +1669,7 @@ button.wf-line{background:none;border-width:0 0 1px;border-radius:0;color:inheri
 .receipt-emphasis{font-weight:800}
 .receipt-actions{display:grid;grid-template-columns:1.35fr 1.18fr .78fr;gap:8px}
 .receipt-actions>*,.receipt-new{display:flex;align-items:center;justify-content:center;gap:7px;min-width:0;min-height:50px;text-align:center;font-size:13px;line-height:1.2;font-weight:750;text-decoration:none;border-radius:12px;padding:8px}
-.receipt-actions>.primary{grid-column:1/-1}
+.receipt-actions>.primary:first-child{grid-column:1/-1}
 .receipt-actions>a{border:1px solid var(--line);color:var(--ink);background:var(--surface,#fff)}
 .receipt-actions svg,.receipt-new svg{flex:none}
 .receipt-actions>a svg{color:var(--good)}
