@@ -1,0 +1,47 @@
+.hero { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:18px; border-radius:16px; background:linear-gradient(115deg,#064333,#08784e); color:white; }
+.hero h1,.hero p,.subhead h1,.planPanel h2 { margin:0; }
+.hero h1,.subhead h1 { font-size:clamp(1.28rem,3vw,1.85rem); }
+.hero p { margin:5px 0 10px; color:#e5f7ec; }
+.hero img { width:clamp(62px,22vw,130px); height:auto; object-fit:contain; border-radius:12px; }
+.hero a,.links a,.subhead a { display:inline-flex; gap:6px; align-items:center; min-height:40px; font-weight:700; }
+.hero a { color:#073e2c; background:white; border-radius:8px; padding:4px 9px; text-decoration:none; }
+.metrics { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.metrics > div { display:flex; gap:9px; align-items:center; min-width:0; padding:10px; border-radius:12px; color:var(--ink); background:var(--gold-soft); }
+.metrics > div:nth-child(2) { background:var(--info-bg,var(--gold-soft)); }
+.metrics > div:nth-child(4) { background:var(--sunk); }
+.metrics svg,.planIcon { flex:none; color:var(--good); }
+.metrics span,.metrics b,.metrics small,.planRow small,.gateway small { display:block; overflow-wrap:anywhere; }
+.metrics span { font-size:.82rem; }
+.metrics b { font-size:1.02rem; }
+.metrics small,.planRow small,.gateway small,.features small { color:var(--muted); }
+.links { display:flex; flex-wrap:wrap; gap:4px 18px; }
+.subhead { display:flex; flex-wrap:wrap; align-items:center; gap:9px; padding:6px 12px; border-radius:12px; background:var(--gold-soft); }
+.planPanel,.manage { min-width:0; display:grid; gap:7px; padding:10px; border:1px solid var(--line); border-radius:14px; background:var(--surface); }
+.planPanel h2 { font-size:1.2rem; padding:2px 0; }
+.plan { border:1px solid var(--line); border-radius:10px; }
+.plan[data-selected=true],.durations label[data-selected=true],.gateway[data-selected=true] { border-color:var(--good); background:var(--gold-soft); }
+.planRow { display:grid; grid-template-columns:auto minmax(0,1fr) auto auto; align-items:center; gap:8px; padding:8px; cursor:pointer; }
+.planIcon { display:grid; place-items:center; width:35px; height:35px; background:var(--gold-soft); border-radius:9px; }
+.planRow strong { font-size:1.03rem; }
+.price { text-align:right; font-variant-numeric:tabular-nums; }
+.badge { display:inline-block; max-width:100%; background:#ffe6a0; color:#5b3900; border-radius:99px; padding:2px 6px; font-size:.65rem; font-weight:800; overflow-wrap:anywhere; }
+.planRow .badge { margin-left:5px; }
+.plan details { padding:0 9px 2px; }
+.plan summary,.manage summary { min-height:34px; padding:6px 0; cursor:pointer; font-weight:650; }
+.cta { display:flex; align-items:center; justify-content:center; gap:8px; min-height:46px; padding:8px; border-radius:10px; background:#087047; color:white; text-align:center; text-decoration:none; font-weight:750; }
+.features { list-style:none; padding:0; margin:4px 0; }
+.features li { display:flex; align-items:flex-start; gap:8px; padding:5px 0; min-width:0; overflow-wrap:anywhere; }
+.features svg { flex:none; color:var(--good); }
+.features small { display:block; }
+.compare { display:grid; gap:10px; }
+.compare h2 { font-size:1.1rem; margin:0; }
+.durations { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.durations label,.gateway { display:grid; align-content:start; gap:4px; padding:10px; border:1px solid var(--line); border-radius:10px; cursor:pointer; }
+.durations label > span,.methods label { display:flex; align-items:center; gap:6px; }
+.durations small { justify-self:start; }
+.gateway { display:flex; align-items:center; gap:9px; }
+.methods { display:flex; flex-wrap:wrap; gap:8px 18px; }
+.methods label { min-height:42px; cursor:pointer; }
+.planRow input,.durations input,.gateway input,.methods input { width:18px; height:18px; flex:none; margin:0; accent-color:#087047; }
+@media(max-width:370px) { .planRow{gap:5px} .planIcon{width:29px;height:29px} .planRow .badge{margin-left:0} .price{font-size:.82rem} }
+@media(min-width:790px) { .compare{grid-template-columns:repeat(3,minmax(0,1fr))} .planRow{padding:10px 14px;gap:14px} .plan details{padding-inline:14px} }
