@@ -4,6 +4,7 @@
 // Kode sambungan hanya dilihat SEKALI saat dibuat/diganti — tidak disimpan di perangkat maupun database (hanya hash).
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import BusinessAssistant from './BusinessAssistant';
 import { supabase } from '@/lib/supabase';
 import { useKos } from '@/components/KosProvider';
 import { ModulePage, ModuleHero, ModuleActions, ModuleMetrics, ModuleSection, ModuleTabs, ModuleNote, ModuleFilter } from '@/components/ModulePage';
@@ -22,7 +23,7 @@ const FIELDS = [['name', 'Nama', 'name / nama'], ['phone', 'Telepon / WhatsApp',
 const SAMPLE = { name: 'Contoh Uji PRASARA', phone: '081200000000', message: 'Kiriman contoh dari halaman Integrasi — boleh dibatalkan di Prospek.' };
 
 export default function Integrasi() {
-  const { kos, kosId, ver } = useKos();
+  const { kos, kosId, ver, session, user } = useKos();
   const [tab, setTab] = useState('sambungan');
   const [d, setD] = useState(null);
   const [logs, setLogs] = useState(null);
@@ -77,24 +78,29 @@ export default function Integrasi() {
   return (
     <ModulePage>
       {head}
-      <ModuleActions items={[
-        { key: 'new', label: '+ Sambungan baru', icon: 'plus', primary: true, onClick: () => setForm({}), disabled: !canCreate, note: canCreate ? undefined : !pro ? 'Paket Pro' : undefined },
-        { key: 'log', label: 'Riwayat kiriman', icon: '/aktivitas', onClick: () => setTab('riwayat') },
-        { key: 'crm', label: 'Buka Prospek', icon: '/crm', href: '/crm' },
-      ]} />
-      <ModuleMetrics label="Ringkasan integrasi" items={[
-        { key: 'conn', tone: 'green', icon: '/integrasi', label: 'Sambungan', value: `${d.connections.length} / ${d.limits.maks_sambungan}`, caption: `${d.connections.filter((c) => c.status === 'aktif').length} aktif` },
-        { key: 'ok', tone: 'blue', icon: '/crm', label: 'Prospek masuk 7 hari', value: d7.ok },
-        { key: 'bad', tone: d7.bad ? 'red' : 'gold', icon: 'info', label: 'Ditolak 7 hari', value: d7.bad },
-        { key: 'plan', tone: pro ? 'green' : 'gold', icon: 'lock', label: 'Paket', value: pro ? 'Aktif' : 'Perlu Pro' },
-      ]} />
-      {ro && <div className="notice small">Bisnis ini sudah ditutup (arsip hanya-baca) — sambungan tidak bisa diubah.</div>}
-      {draft && <div className="notice small">Bisnis ini masih draf. Aktifkan dulu di <Link href="/konfirmasi" style={{ textDecoration: 'underline' }}>Pusat Konfirmasi</Link> sebelum membuat sambungan.</div>}
-      {!d.crm_on && !draft && !ro && <div className="notice small">Kiriman dari luar masuk sebagai Prospek, jadi modul <b>Prospek & tindak lanjut (CRM)</b> harus aktif. Nyalakan di <Link href="/konfigurasi" style={{ textDecoration: 'underline' }}>Konfigurasi › Modul</Link>.</div>}
+      {tab !== 'assistant' && <>
+        <ModuleActions items={[
+          { key: 'new', label: '+ Sambungan baru', icon: 'plus', primary: true, onClick: () => setForm({}), disabled: !canCreate, note: canCreate ? undefined : !pro ? 'Paket Pro' : undefined },
+          { key: 'log', label: 'Riwayat kiriman', icon: '/aktivitas', onClick: () => setTab('riwayat') },
+          { key: 'crm', label: 'Buka Prospek', icon: '/crm', href: '/crm' },
+        ]} />
+        <ModuleMetrics label="Ringkasan integrasi" items={[
+          { key: 'conn', tone: 'green', icon: '/integrasi', label: 'Sambungan', value: `${d.connections.length} / ${d.limits.maks_sambungan}`, caption: `${d.connections.filter((c) => c.status === 'aktif').length} aktif` },
+          { key: 'ok', tone: 'blue', icon: '/crm', label: 'Prospek masuk 7 hari', value: d7.ok },
+          { key: 'bad', tone: d7.bad ? 'red' : 'gold', icon: 'info', label: 'Ditolak 7 hari', value: d7.bad },
+          { key: 'plan', tone: pro ? 'green' : 'gold', icon: 'lock', label: 'Paket', value: pro ? 'Aktif' : 'Perlu Pro' },
+        ]} />
+        {ro && <div className="notice small">Bisnis ini sudah ditutup (arsip hanya-baca) — sambungan tidak bisa diubah.</div>}
+        {draft && <div className="notice small">Bisnis ini masih draf. Aktifkan dulu di <Link href="/konfirmasi" style={{ textDecoration: 'underline' }}>Pusat Konfirmasi</Link> sebelum membuat sambungan.</div>}
+        {!d.crm_on && !draft && !ro && <div className="notice small">Kiriman dari luar masuk sebagai Prospek, jadi modul <b>Prospek & tindak lanjut (CRM)</b> harus aktif. Nyalakan di <Link href="/konfigurasi" style={{ textDecoration: 'underline' }}>Konfigurasi › Modul</Link>.</div>}
 
-      {!pro && <FiturUpgrade kosId={kosId} owner={canArea(kos, 'team')} plan="pro" event="INTEGRATION.REQUESTED" title="Integrasi tersedia di Paket Pro"
-        text={d.connections.length ? 'Kiriman ke sambungan yang ada sedang ditolak karena paket bisnis ini bukan Pro. Sambungan tetap bisa dijeda, diubah namanya, atau dihapus; riwayat tetap bisa dilihat.' : 'Sambungkan formulir website, Zapier, Make, n8n, Apps Script, atau bot Anda — setiap kiriman otomatis masuk menu Prospek.'} />}
-      <ModuleTabs label="Bagian Integrasi" value={tab} onChange={setTab} tabs={TABS} />
+        {!pro && <FiturUpgrade kosId={kosId} owner={canArea(kos, 'team')} plan="pro" event="INTEGRATION.REQUESTED" title="Integrasi tersedia di Paket Pro"
+          text={d.connections.length ? 'Kiriman ke sambungan yang ada sedang ditolak karena paket bisnis ini bukan Pro. Sambungan tetap bisa dijeda, diubah namanya, atau dihapus; riwayat tetap bisa dilihat.' : 'Sambungkan formulir website, Zapier, Make, n8n, Apps Script, atau bot Anda — setiap kiriman otomatis masuk menu Prospek.'} />}
+      </>}
+      <ModuleTabs label="Bagian Integrasi" value={tab} onChange={setTab}
+        tabs={[...TABS, kos?.owner_id === user?.id && ['assistant', 'Asisten Bisnis', '/integrasi']]} />
+      {tab === 'assistant' && kos && kos.owner_id === user?.id &&
+        <BusinessAssistant key={kosId} kos={kos} session={session} version={ver} />}
 
       {tab === 'sambungan' && <>
         <ModuleSection icon="/integrasi" title="Prospek masuk (webhook)" sub="Alamat untuk formulir website, Zapier, Make, n8n, atau Apps Script"
