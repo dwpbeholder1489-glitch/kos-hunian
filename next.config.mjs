@@ -4,6 +4,16 @@ const bannerFonts = [
 ];
 
 export default {
+  async headers() {
+    return [{
+      source: '/assistant-connect',
+      headers: [
+        { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" },
+        { key: 'Referrer-Policy', value: 'no-referrer' },
+        { key: 'Cache-Control', value: 'no-store' },
+      ],
+    }];
+  },
   outputFileTracingIncludes: {
     '/api/link-banner': bannerFonts,
     '/api/link-banner/image': bannerFonts,

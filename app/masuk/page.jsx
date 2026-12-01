@@ -60,7 +60,15 @@ export default function Masuk() {
     const { data } = supabase.auth.onAuthStateChange((e) => { if (e === 'PASSWORD_RECOVERY') { resetting.current = true; setMode('reset'); } });
     return () => data.subscription.unsubscribe();
   }, []);
-  useEffect(() => { if (session && !resetting.current && mode !== 'reset') router.replace(transactionLoginReturn(new URLSearchParams(window.location.search).get('lanjut')) || '/buka'); }, [session, router, mode]);
+  useEffect(() => {
+    if (!session || resetting.current || mode === 'reset') return;
+    const target = new URLSearchParams(window.location.search).get('lanjut');
+    const consentPath = '/assistant-connect?';
+    const consent = target?.startsWith(consentPath) && target.length <= 4096
+      ? consentPath + new URLSearchParams(target.slice(consentPath.length)).toString()
+      : null;
+    router.replace(consent || transactionLoginReturn(target) || '/buka');
+  }, [session, router, mode]);
   useEffect(() => { if (wait <= 0) return; const t = setTimeout(() => setWait(wait - 1), 1000); return () => clearTimeout(t); }, [wait]);
 
   if (!configured) {

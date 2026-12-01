@@ -24,9 +24,15 @@ Preview dan Execute memerlukan kontrak penyimpanan draf serta persetujuan di PRA
 
 ## Koneksi ChatGPT
 
-MCP Supabase standar menyediakan alat pengembangan dan administrasi proyek, termasuk eksekusi SQL. Gunakan MCP khusus untuk produksi agar ChatGPT hanya mendapatkan daftar operasi bisnis yang sudah diizinkan. Gunakan OAuth 2.1 dengan PKCE, discovery metadata, validasi audience dan token yang dibatasi ke API Asisten. Pertahankan sesi login PRASARA pada pihak yang menerbitkan persetujuan. Supabase Auth OAuth menerbitkan JWT dengan claim `client_id` dan kebijakan RLS yang sudah ada tetap berlaku. Sebelum menggunakan JWT tersebut secara langsung, isolasi seluruh permukaan Data API dan RPC lama dari token OAuth. Pilot ini menolak token dengan claim `client_id`.
+Konektor MCP produksi menggunakan `https://prasara-id.vercel.app/api/assistant/mcp`. Di ChatGPT web, gunakan fitur custom app pada akun yang menyediakan Developer mode. Pilih autentikasi OAuth. PRASARA meminta pemilik memilih satu bisnis dan menyetujui akses baca. Akun harus memenuhi syarat paket, modul, dan akses pilot.
 
-Sumber [Supabase MCP](https://supabase.com/docs/guides/getting-started/mcp), [Supabase OAuth token security](https://supabase.com/docs/guides/auth/oauth-server/token-security), dan [OpenAI Apps SDK authentication](https://developers.openai.com/apps-sdk/build/auth).
+Konektor menerbitkan dua alat baca, `prasara_laporan_keuangan` dan `prasara_arus_kas`. Keduanya menerima tanggal awal dan akhir. Identitas bisnis berasal dari persetujuan yang sudah tersimpan. Token OAuth opak hanya dapat dipakai pada konektor tersebut. Sesi Supabase tetap berada di PRASARA. Tidak diperlukan OpenAI API key.
+
+Discovery OAuth tersedia di `/.well-known/oauth-protected-resource` dan `/.well-known/oauth-authorization-server`. Registrasi untuk klien publik hanya menerima alamat callback stabil ChatGPT. Metadata mengiklankan RFC 9207 dan menyertakan issuer pada hasil otorisasi. Permintaan otorisasi dan token harus menunjuk ke resource MCP yang sama. Kode otorisasi berumur lima menit, sekali pakai, dan terikat ke PKCE S256. Hash kode dan token disimpan dalam skema privat dengan RLS. Token berlaku delapan jam, tanpa refresh. Hubungkan lagi setelah kedaluwarsa. Putuskan sambungan untuk menghapus token dan kode yang belum ditukar. Pencabutan akses baca, perubahan pemilik, paket, modul, atau status bisnis diperiksa kembali sebelum membaca laporan.
+
+Laporan menggunakan penguncian dan pembatasan panggilan dari pilot. Log sumber `chatgpt` menandai panggilan dari konektor. Gunakan `ASSISTANT_ISSUER` hanya untuk menguji deployment pada origin lain. Pada produksi default, issuer dan URL MCP memakai `https://prasara-id.vercel.app`.
+
+Sumber [OpenAI Apps SDK authentication](https://developers.openai.com/apps-sdk/build/auth) dan [Supabase OAuth token security](https://supabase.com/docs/guides/auth/oauth-server/token-security).
 
 ## Pengujian
 
