@@ -1,4 +1,6 @@
 'use client';
+import InvoiceIntake from '@/components/InvoiceIntake';
+import { invoiceNote } from '@/lib/invoiceIntake';
 import TransactionWhatsApp from '@/components/TransactionWhatsApp';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -42,7 +44,7 @@ async function readCashRows(makeQuery, signal) {
 
 // Kas & kasbon toko: saldo kas/bank dihitung dari semua catatan; kasbon pelanggan & utang supplier dengan pelunasan
 export default function Kas() {
-  const { kos, kosId, ver } = useKos();
+  const { kos, kosId, ver, user } = useKos();
   if (!kos || !kosId) return <Loading />;
   return <CashWorkspace key={kosId} {...{ kos, kosId, ver }} />;
 }
@@ -257,9 +259,11 @@ function CashWorkspace({ kos, kosId, ver }) {
       {sheet?.t === 'entry' && <Sheet title={sheet.f.label} onClose={() => setSheet(null)}>
         <p>{tgl(sheet.f.date)} · {sheet.f.acc}</p>{displayAmount(sheet.f)}{sheet.f.note && <p>{sheet.f.note}</p>}
         {sheet.f.amt === 0 && <p>Perpindahan dana antar akun.</p>}{acts(sheet.f)}
+        {sheet.f.t === 'exp' && kos.owner_id === user?.id && <button onClick={() => setSheet({ t: 'correctInvoice', f: sheet.f })}>Koreksi nota impor</button>}
       </Sheet>}
       {sheet?.t === 'debtHistory' && <DebtHistory contact={sheet.c} kosId={kosId} kind={sheet.kind} onClose={() => setSheet(null)} />}
       {sheet?.t === 'exp' && <ExpenseForm kosId={kosId} cats={d.cats} onClose={() => setSheet(null)} onSaved={done} />}
+      {sheet?.t === 'correctInvoice' && <ExpenseCorrection kosId={kosId} item={sheet.f} onClose={() => setSheet(null)} onSaved={done} />}
       {sheet?.t === 'cash' && <CashForm kosId={kosId} initial={sheet.kind} onClose={() => setSheet(null)} onSaved={done} />}
       {sheet?.t === 'pay' && <PayForm kosId={kosId} c={sheet.c} kind={sheet.kind} onClose={() => setSheet(null)} onSaved={done} />}
       {sheet?.t === 'move' && <MoveCash kosId={kosId} locs={d.loc.filter((b) => b.active)} cur={kos.locs?.current} onClose={() => setSheet(null)} onSaved={done} />}
@@ -321,6 +325,50 @@ function DebtHistory({ contact, kosId, kind, onClose }) {
   </Sheet>;
 }
 
+function ExpenseCorrection({ kosId, item, onClose, onSaved }) {
+  const [amount, setAmount] = useState(angka(Math.abs(item.amt)));
+  const [date, setDate] = useState(item.date);
+  const [account, setAccount] = useState(item.accounts[0]);
+  const [description, setDescription] = useState(item.note || '');
+  const [confirmed, setConfirmed] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const pending = useRef(false);
+  const before = { date: item.date, amount: Math.abs(item.amt), account: item.accounts[0], description: item.note ?? null };
+  const values = { amount: parseRp(amount), date, account, description: description.trim() || null };
+
+  async function save() {
+    if (!confirmed || pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    try {
+      const { error } = await supabase.rpc('expense_correct_invoice', { p_business: kosId, p_expense: item.id, p_expected: before, p_new: confirmed });
+      if (error) return toast(errMsg(error));
+      toast('Koreksi PRASARA tersimpan');
+      onSaved();
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  }
+
+  return <Sheet title="Koreksi nota impor" onClose={onClose}>
+    <p className="small">Catatan awal · {tgl(before.date)} · {rp(before.amount)} · {ACC[before.account]}{before.description && ' · ' + before.description}</p>
+    {confirmed ? <>
+      <p className="notice small">Sesudah koreksi · {tgl(confirmed.date)} · {rp(confirmed.amount)} · {ACC[confirmed.account]}{confirmed.description && ' · ' + confirmed.description}. Kas dan jurnal akan disesuaikan.</p>
+      <button disabled={busy} onClick={() => setConfirmed(null)}>Kembali</button>
+      <button className="cta" disabled={busy} onClick={save}>Konfirmasi dan simpan koreksi</button>
+    </> : <>
+      <Field label="Jumlah dibayar"><input inputMode="numeric" value={amount} onChange={(event) => setAmount(event.target.value)} /></Field>
+      <Field label="Tanggal pembayaran"><input type="date" max={today()} value={date} onChange={(event) => setDate(event.target.value)} /></Field>
+      <Field label="Akun pembayaran"><select value={account} onChange={(event) => setAccount(event.target.value)}>
+        {Object.entries(ACC).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+      </select></Field>
+      <Field label="Keterangan"><input maxLength={500} value={description} onChange={(event) => setDescription(event.target.value)} /></Field>
+      <button className="cta" disabled={!date || date > today() || values.amount <= 0} onClick={() => setConfirmed(values)}>Pratinjau koreksi</button>
+    </>}
+  </Sheet>;
+}
+
 function ExpenseForm({ kosId, cats, onClose, onSaved }) {
   const [saved, setSaved] = useState(null); // id biaya yang baru tersimpan → bisa tambah foto nota
   const [cat, setCat] = useState(cats.find((c) => c.kind === 'operasional')?.id || '');
@@ -328,13 +376,40 @@ function ExpenseForm({ kosId, cats, onClose, onSaved }) {
   const [date, setDate] = useState(today());
   const [acc, setAcc] = useState('kas');
   const [desc, setDesc] = useState('');
+  const [invoice, setInvoice] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const saving = useRef(false);
+  function importInvoice(input) {
+    setInvoice(input);
+    setCat('');
+    setAcc('');
+    setAmount(angka(input.amount));
+    setDate(input.date);
+    setDesc(invoiceNote(input));
+  }
   const save = async () => {
+    if (saving.current) return;
     const a = parseRp(amount);
     if (!(a > 0)) return toast('Isi jumlahnya.');
     const c = cats.find((x) => x.id === cat);
-    const { data: row, error } = await supabase.from('expenses').insert({ kos_id: kosId, date, amount: a, category_id: cat || null, kind: c?.kind || 'operasional', account: acc, description: desc || null }).select('id').single();
-    if (error) return toast(errMsg(error));
-    toast('Biaya tercatat'); setSaved(row.id);
+    if (!date || date > today()) return toast('Pilih tanggal pembayaran yang valid.');
+    if (invoice && (!c || !acc)) return toast('Pilih kategori dan akun yang digunakan untuk membayar nota.');
+    saving.current = true;
+    setBusy(true);
+    try {
+      const params = { p_business: kosId, p_date: date, p_amount: a, p_category: cat || null, p_account: acc, p_description: desc || null };
+      const { data: row, error } = invoice
+        ? await supabase.rpc('expense_from_invoice', {
+          ...params, p_issuer: invoice.issuer, p_reference: invoice.reference,
+        })
+        : await supabase.rpc('expense_record', params);
+      if (error) return toast(errMsg(error));
+      toast('Biaya tercatat');
+      setSaved(row.id);
+    } finally {
+      saving.current = false;
+      setBusy(false);
+    }
   };
   if (saved) return (
     <Sheet title="Biaya tercatat" onClose={onSaved}>
@@ -345,11 +420,13 @@ function ExpenseForm({ kosId, cats, onClose, onSaved }) {
   );
   return (
     <Sheet title="Catat biaya" onClose={onClose}>
-      <Field label="Jenis biaya"><select value={cat} onChange={(e) => setCat(e.target.value)}>{cats.map((c) => <option key={c.id} value={c.id}>{c.name}{c.kind === 'modal' ? ' (modal)' : ''}</option>)}</select></Field>
+      <InvoiceIntake type="expense" onLoad={importInvoice} />
+      {invoice && <p className="notice small">{invoiceNote(invoice)} · Gunakan formulir ini untuk nota yang sudah dibayar. Pilih tanggal pembayaran, kategori, dan akun sesuai bukti.</p>}
+      <Field label="Jenis biaya"><select value={cat} onChange={(e) => setCat(e.target.value)}>{invoice && <option value="">Pilih kategori biaya</option>}{cats.map((c) => <option key={c.id} value={c.id}>{c.name}{c.kind === 'modal' ? ' (modal)' : ''}</option>)}</select></Field>
       <div className="row"><Field label="Jumlah"><input inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="mis. 150rb" /></Field><Field label="Tanggal"><input type="date" max={today()} value={date} onChange={(e) => setDate(e.target.value)} /></Field></div>
       <div className="seg">{Object.entries(ACC).map(([k, l]) => <button key={k} className={acc === k ? 'on' : ''} onClick={() => setAcc(k)}>Dibayar dari {l}</button>)}</div>
       <Field label="Keterangan (opsional)"><input value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="mis. token listrik, gaji Budi" /></Field>
-      <button className="cta" onClick={save}>Simpan biaya</button>
+      <button className="cta" onClick={save} disabled={busy || Boolean(invoice && (!cat || !acc))}>Simpan biaya</button>
     </Sheet>
   );
 }

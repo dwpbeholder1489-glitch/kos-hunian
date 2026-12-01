@@ -39,3 +39,15 @@ Sumber [OpenAI Apps SDK authentication](https://developers.openai.com/apps-sdk/b
 Jalankan `supabase/tests/business_assistant_read.sql` pada PostgreSQL uji yang sudah memuat semua migrasi PRASARA. Fixture ritel lokal mencakup listrik Rp200.000, prive Rp20.000, dan pendapatan lain Rp150.000. Skrip membandingkan laporan pilot dengan RPC aplikasi, memeriksa jumlah dokumen sumber dan jurnal seimbang, serta menguji izin lintas bisnis, akses anonim, pencabutan, batas panggilan, dan rollback jurnal saat penyusunan laporan gagal. Fixture sengaja dibatalkan pada akhir pengujian.
 
 Sebelum pilot operasional dengan TOKO SUBUR, dapatkan persetujuan pemilik dan gunakan lingkungan simulasi terpisah. Inventarisasi transaksi simulasi terdahulu dari referensi, tanggal, dan sumber sebelum pengujian ulang. Verifikasi ChatGPT → koneksi → RPC → jurnal dan laporan → tautan detail pada tampilan HP dan desktop sebelum rilis.
+
+## Impor nota dari foto untuk ChatGPT Plus
+
+Formulir Kas dan Belanja menerima JSON yang dibaca dari foto di percakapan. Pengguna menyalin data ke PRASARA, memeriksa pratinjau, dan menyimpan sebagai pengguna PRASARA. Jalur ini tidak memerlukan koneksi MCP atau OpenAI API. GPT Actions memerlukan konfigurasi GPT dan OAuth tersendiri. Jalur impor ini tidak mendaftarkan GPT atau melakukan perubahan dari dalam percakapan.
+
+Kas menerima nota pembayaran yang sudah dilakukan. Kas memakai RPC pengeluaran bersama, sementara jalur impor menambah validasi periode pembukuan, kategori, referensi penerbit dan nomor nota, serta sinkronisasi jurnal. Belanja mencocokkan supplier, barang, dan satuan yang unik di katalog, lalu memakai transaksi penyelesaian draf resmi. Pengguna mengonfirmasi status penerimaan dan metode pembayaran serta memeriksa total. Gunakan formulir faktur biasa untuk PPN, biaya tambahan, atau kasus yang belum tercermin pada harga per baris.
+
+Kunci nota berlaku per bisnis dan jenis, dengan penerbit serta nomor untuk pengeluaran, atau ID supplier serta nomor untuk pembelian. Penguncian keunikan berlaku pada jalur impor. Catatan yang dibuat di luar jalur impor perlu diperiksa manual. Nomor yang sudah direservasi tetap tercatat setelah penghapusan atau pembatalan; gunakan proses koreksi yang sesuai.
+
+Pemilik dapat mengoreksi tanggal, jumlah, akun pembayaran dan keterangan pada pengeluaran impor. PRASARA memperlihatkan nilai sebelum dan sesudah, menolak versi data lama, memeriksa periode pembukuan, dan menyimpan audit sebelum dan sesudah beserta pengguna dan referensi. Koreksi pembelian tetap mengikuti alur Belanja yang sudah ada.
+
+Uji `supabase/tests/invoice_intake.sql` memakai data simulasi untuk memeriksa pengeluaran, koreksi, stok, HPP, utang, jurnal, isolasi bisnis, dan rollback pada faktur ganda.
