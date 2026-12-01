@@ -1,5 +1,7 @@
 'use client';
 
+import Link from 'next/link';
+import { pathAllowed } from '@/lib/business';
 import { useEffect, useState } from 'react';
 import { ModuleSection } from '@/components/ModulePage';
 import { Empty, Field, Loading } from '@/components/ui';
@@ -124,6 +126,14 @@ export default function BusinessAssistant({ kos, session, version }) {
         </>}
       </div>
     </ModuleSection>
+
+    {(pathAllowed(kos, '/kas') || pathAllowed(kos, '/belanja/baru')) && <ModuleSection icon="/integrasi" title="Catat dari foto nota">
+      <p className="small">Salin hasil baca foto dari ChatGPT ke formulir, periksa isian, lalu simpan di PRASARA.</p>
+      <div className="row">
+        {pathAllowed(kos, '/kas') && <Link className="btn" href="/kas?baru=1">Buka Kas</Link>}
+        {pathAllowed(kos, '/belanja/baru') && <Link className="btn" href="/belanja/baru">Pembelian baru</Link>}
+      </div>
+    </ModuleSection>}
 
     {status?.enabled && status.available && <ModuleSection icon="/pembukuan" title="Uji laporan">
       <form className="stack" onSubmit={testReport}>

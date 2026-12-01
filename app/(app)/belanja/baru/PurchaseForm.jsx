@@ -1,6 +1,8 @@
 'use client';
 import { useRef, useState } from 'react';
 import NavIcon from '@/components/NavIcon';
+import InvoiceIntake from '@/components/InvoiceIntake';
+import { invoiceTextKey, invoiceNote } from '@/lib/invoiceIntake';
 import PageHelp from '@/components/PageHelp';
 import LokasiBar from '@/components/LokasiBar';
 import { Field, toast } from '@/components/ui';
@@ -35,9 +37,10 @@ export default function PurchaseForm({ kosId, kos, version, d, init, order, init
   const [supplier, setSupplier] = useState(draft?.supplier ?? init?.supplier ?? '');
   const [newSup, setNewSup] = useState(draft?.newSup || '');
   const [lines, setLines] = useState(() => (draft?.lines || init?.lines || []).map((l) => ({ expiry:'', lot:'', discount:'', ...l, key:l.key || uid(), price:typeof l.price === 'number' ? String(l.price).replace('.',',') : String(l.price ?? '') })));
-  const [method, setMethod] = useState(draft?.method || 'tunai');
+  const [method, setMethod] = useState(draft?.method ?? 'tunai');
   const [due, setDue] = useState(draft?.due || '');
   const [note, setNote] = useState(draft?.note || '');
+  const [invoice, setInvoice] = useState(draft?.invoice || null);
   const [mode, setMode] = useState(draft?.mode || (init || order ? 'pesan' : 'terima'));
   const [expected, setExpected] = useState(draft?.expected || '');
   const [exportOpen, setExportOpen] = useState(false);
@@ -85,7 +88,7 @@ export default function PurchaseForm({ kosId, kos, version, d, init, order, init
   };
   const set = (key, patch) => setLines(lines.map((l) => (l.key === key ? { ...l, ...patch } : l)));
   const total = lines.reduce((sum, l) => sum + subtotal(l), 0);
-  const snapshot = { request:init?.request, requestNo:init?.requestNo, resume:{ title,date,supplier,newSup,lines,method,due,note,mode,expected,stage },
+  const snapshot = { request:init?.request, requestNo:init?.requestNo, resume:{ title,date,supplier,newSup,lines,method,due,note,mode,expected,stage,invoice },
     exportLines:lines.map(l=>({ name:prodById.get(l.product_id)?.name || l.name || 'Barang tidak tersedia', unit:l.unit, qty:l.qty, price:subtotal(l) })),
     estimate:total };
   const autosave = usePurchaseDraft({ kosId, id:txId, init, snapshot, paused:busy });
@@ -98,7 +101,9 @@ export default function PurchaseForm({ kosId, kos, version, d, init, order, init
     finally { setBusy(false); }
   }
   const moneyValid = (value) => /\d/.test(String(value)) && !String(value).includes('-');
-  const detailsError = () => !init?.request && (!date || date > today()) ? 'Pilih tanggal pembelian yang valid.'
+  const detailsError = () => invoice && supplier !== invoice.supplier ? 'Supplier harus sesuai dengan faktur. Mulai draf baru untuk faktur lain.'
+    : !mode ? 'Pilih apakah barang sudah diterima.'
+    : !init?.request && (!date || date > today()) ? 'Pilih tanggal pembelian yang valid.'
     : init?.request && !supplier && !newSup.trim() ? 'Pilih supplier untuk permintaan ini.'
     : mode === 'pesan' && expected && expected < date ? 'Perkiraan datang tidak boleh sebelum tanggal pesan.' : '';
   const itemsError = () => {
@@ -122,16 +127,46 @@ export default function PurchaseForm({ kosId, kos, version, d, init, order, init
     requestAnimationFrame(() => heading.current?.focus());
   }
 
+  function importInvoice(input) {
+    if (lines.length) throw new Error('Buka draf pembelian baru untuk memuat hasil nota.');
+    const suppliers = d.suppliers.filter((entry) => !entry.archived_at && invoiceTextKey(entry.name) === invoiceTextKey(input.issuer));
+    if (suppliers.length !== 1) throw new Error('Nama penerbit harus cocok dengan tepat satu supplier aktif di PRASARA.');
+    const imported = input.lines.map((line) => {
+      const matches = d.products.filter((product) => invoiceTextKey(product.name) === invoiceTextKey(line.name));
+      if (matches.length !== 1) throw new Error(`Periksa nama produk “${line.name}” di daftar barang PRASARA.`);
+      const product = matches[0];
+      const units = unitsOf(product, d.units).filter((unit) => invoiceTextKey(unit.name) === invoiceTextKey(line.unit));
+      if (units.length !== 1) throw new Error(`Periksa satuan “${line.unit}” untuk ${product.name}.`);
+      return { key: uid(), product_id: product.id, unit: units[0].name, qty: String(line.quantity),
+        price: angka(line.unitPrice), expiry: '', lot: '', discount: '' };
+    });
+    setInvoice({ issuer: input.issuer, reference: input.reference, amount: input.amount, supplier: suppliers[0].id });
+    setTitle(('Faktur ' + input.reference).slice(0, 80));
+    setDate(input.date);
+    setSupplier(suppliers[0].id);
+    setNewSup('');
+    setLines(imported);
+    setNote(invoiceNote(input));
+    setMethod('');
+    setMode('');
+    setDue('');
+    setExpected('');
+  }
+
   const save = async () => {
     if (saving.current) return;
     const error = detailsError() || itemsError()
+      || (invoice && Math.round(lines.reduce((sum, line) => sum + subtotal(line), 0) * 100) !== invoice.amount * 100 ? 'Total draf harus sama dengan total faktur.' : '')
+      || (!method ? 'Pilih metode pembayaran sesuai faktur.' : '')
       || (method === 'utang' && !supplier && !newSup.trim() ? 'Pilih supplier untuk belanja utang.' : '');
     if (error) return toast(error);
     saving.current = true;
     setBusy(true);
     try {
       const revision = await autosave.flush();
-      const {data,error} = await supabase.rpc('purchase_draft_finish',{ p_kos:kosId,p_id:txId,p_revision:revision,p:{
+      const rpc = invoice ? 'purchase_draft_finish_invoice' : 'purchase_draft_finish';
+      const {data,error} = await supabase.rpc(rpc,{ p_kos:kosId,p_id:txId,p_revision:revision,
+        ...(invoice && { p_reference: invoice.reference }),p:{
         date, contact:supplier || null, newSupplier:newSup.trim(), method, due:method === 'utang' ? due || null : null,
         expected:mode === 'pesan' ? expected || null : null, note, mode,
         lines:lines.map(l=>({product_id:l.product_id,unit:l.unit,qty:qtyNum(l.qty),price:netPrice(l),expiry:l.expiry || null,lot:l.lot || null})),
@@ -164,6 +199,8 @@ export default function PurchaseForm({ kosId, kos, version, d, init, order, init
     <fieldset className={styles.stage} disabled={busy}>
       <legend ref={heading} tabIndex={-1}>{STAGES[stage]}</legend>
       {stage === 0 && <>
+        {!order && !init?.request && !init?.saved && !lines.length && <InvoiceIntake type="purchase" onLoad={importInvoice} />}
+        {invoice && <p className="notice small">{invoiceNote(invoice)} · Total faktur {rp(invoice.amount)} · Periksa status penerimaan, semua barang, dan metode pembayaran sebelum menyimpan.</p>}
         <LokasiBar note="Pembelian diterima masuk ke stok lokasi kerja ini." />
         {init?.request ? <p className="notice">Dari permintaan <b>{init.requestNo}</b>. Pilih supplier dan tinjau barang sebelum membuat pesanan.</p> :
           <div className={styles.choices} aria-label="Status barang">{MODES.map(([key,label,desc,icon]) =>
@@ -209,7 +246,7 @@ export default function PurchaseForm({ kosId, kos, version, d, init, order, init
                 <input aria-label={`Jumlah ${p.name}`} inputMode="decimal" value={l.qty} onChange={(e) => set(l.key, { qty: e.target.value })} />
                 <button type="button" aria-label={`Tambah ${p.name}`} onClick={()=>set(l.key,{qty:String(Math.round((qn+1)*1000)/1000)})}>+</button>
               </div></Field>
-              <Field label="Satuan"><select value={l.unit} onChange={(e) => { const nu = us.find((x) => x.name === e.target.value); const s = suggest(p, nu); set(l.key, { unit: e.target.value, price: s > 0 ? angka(s) : '', discount: '' }); }}>{!us.some((x) => x.name === l.unit) && <option value={l.unit}>Pilih satuan yang tersedia</option>}{us.map((x) => <option key={x.name} value={x.name}>{x.name}{Number(x.qty) !== 1 ? ` (${angka(x.qty)} ${p.base_unit})` : ''}</option>)}</select></Field>
+              <Field label="Satuan"><select value={l.unit} onChange={(e) => { const nu = us.find((x) => x.name === e.target.value); const s = suggest(p, nu); set(l.key, { unit: e.target.value, price: !invoice && s > 0 ? angka(s) : '', discount: '' }); }}>{!us.some((x) => x.name === l.unit) && <option value={l.unit}>Pilih satuan yang tersedia</option>}{us.map((x) => <option key={x.name} value={x.name}>{x.name}{Number(x.qty) !== 1 ? ` (${angka(x.qty)} ${p.base_unit})` : ''}</option>)}</select></Field>
               <Field label={`Harga beli per ${l.unit}`}><input inputMode="numeric" value={l.price} onChange={(e) => set(l.key, { price: e.target.value })} /></Field>
               <Field label={`Diskon per ${l.unit} (Rp)`}><input inputMode="numeric" value={l.discount} placeholder="0" onChange={(e) => set(l.key, { discount: e.target.value })} /></Field>
             </div>
