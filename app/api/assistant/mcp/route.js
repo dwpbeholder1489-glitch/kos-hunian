@@ -6,6 +6,7 @@ const tools = [
   ['prasara_arus_kas', 'Baca arus kas PRASARA', 'cashflow'],
 ];
 const versions = ['2025-11-25', '2025-06-18', '2025-03-26'];
+const securitySchemes = [{ type: 'oauth2', scopes: [SCOPE] }];
 
 function unauthorized() {
   return json({ error: 'invalid_token' }, 401, {
@@ -59,6 +60,7 @@ export async function POST(request) {
             type: 'object', properties: { from: { type: 'string', format: 'date' }, to: { type: 'string', format: 'date' } },
             required: ['from', 'to'], additionalProperties: false,
           },
+          securitySchemes, _meta: { securitySchemes },
           annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         })),
       });
