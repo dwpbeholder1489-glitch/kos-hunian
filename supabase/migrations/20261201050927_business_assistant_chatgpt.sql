@@ -33,10 +33,116 @@ for each row when ((old.user_id, old.enabled_at, old.revoked_at) is distinct fro
                   (new.user_id, new.enabled_at, new.revoked_at))
 execute function prasara_private.assistant_revoke_chatgpt();
 
-alter table public.assistant_read_activity alter column source set default (
-  case when current_setting('prasara.assistant_source', true) = 'chatgpt'
-    then 'chatgpt' else 'business_assistant_pilot_check' end
-);
+-- Keep the application's public finance authorization and function signatures.
+-- The private cores reuse the canonical report bodies without relying on a gateway JWT.
+do $$
+declare
+  v_guard constant text := 'if not member_in(''finance'', p_kos) then raise exception ''Tidak punya akses keuangan''; end if;';
+  v_name text;
+  v_signature text;
+  v_original text;
+  v_core text;
+begin
+  for v_name, v_signature in
+    select * from (values ('biz_financials', 'uuid,date,date,date,date'), ('acct_cashflow', 'uuid,date,date')) f
+  loop
+    v_original := pg_get_functiondef(to_regprocedure('public.' || v_name || '(' || v_signature || ')'));
+    if v_original is null or position(v_guard in v_original) = 0
+       or position(('FUNCTION public.' || v_name || '(') in v_original) = 0 then
+      raise exception 'Canonical report authorization changed for %', v_name;
+    end if;
+    v_core := replace(v_original, 'FUNCTION public.' || v_name || '(', 'FUNCTION prasara_private.' || v_name || '_core(');
+    v_core := replace(v_core, v_guard, '');
+    execute v_core;
+    execute format('revoke all on function prasara_private.%I(%s) from public, anon, authenticated',
+                   v_name || '_core', v_signature);
+  end loop;
+end $$;
+
+create or replace function public.biz_financials(
+  p_kos uuid, p_from date, p_to date, p_cmp_from date default null, p_cmp_to date default null
+)
+returns jsonb language plpgsql security definer set search_path = pg_catalog, public
+as $$
+begin
+  if not public.member_in('finance', p_kos) then raise exception 'Tidak punya akses keuangan'; end if;
+  return prasara_private.biz_financials_core(p_kos, p_from, p_to, p_cmp_from, p_cmp_to);
+end $$;
+
+create or replace function public.acct_cashflow(p_kos uuid, p_from date, p_to date)
+returns jsonb language plpgsql security definer set search_path = pg_catalog, public
+as $$
+begin
+  if not public.member_in('finance', p_kos) then raise exception 'Tidak punya akses keuangan'; end if;
+  return prasara_private.acct_cashflow_core(p_kos, p_from, p_to);
+end $$;
+
+create function prasara_private.assistant_read_report(
+  p_kos uuid, p_user uuid, p_source text, p_report text, p_from date, p_to date
+)
+returns jsonb
+language plpgsql set search_path = pg_catalog, public
+as $$
+declare
+  v_today date := (now() at time zone 'Asia/Jakarta')::date;
+  v_result jsonb;
+  v_outcome text := 'ok';
+begin
+  if p_report is null or p_report not in ('financials', 'cashflow') then
+    raise exception 'Jenis laporan tidak didukung' using errcode = '22023';
+  end if;
+  if (select count(*) from public.assistant_read_activity
+      where kos_id = p_kos and user_id = p_user
+        and occurred_at > clock_timestamp() - interval '1 minute') >= 10 then
+    return jsonb_build_object('ok', false, 'code', 'rate_limited');
+  end if;
+
+  if p_from is null or p_to is null or not isfinite(p_from) or not isfinite(p_to)
+     or p_from > p_to or p_to > v_today then
+    v_outcome := 'invalid_period';
+  elsif p_to - p_from > 400 then
+    v_outcome := 'invalid_period';
+  else
+    begin
+      v_result := case p_report
+        when 'financials' then prasara_private.biz_financials_core(p_kos, p_from, p_to)
+        when 'cashflow' then prasara_private.acct_cashflow_core(p_kos, p_from, p_to)
+      end;
+    exception when others then
+      -- Subtransaksi report dibatalkan sebelum status gagal dicatat.
+      v_outcome := 'report_failed';
+    end;
+  end if;
+
+  insert into public.assistant_read_activity(kos_id, user_id, source, action, period_from, period_to, outcome)
+  values (p_kos, p_user, p_source, p_report, p_from, p_to, v_outcome);
+
+  if v_outcome <> 'ok' then
+    return jsonb_build_object('ok', false, 'code', v_outcome);
+  end if;
+
+  return jsonb_build_object('ok', true, 'mode', 'read', 'report', p_report,
+    'business_id', p_kos, 'currency', 'IDR', 'data', v_result);
+end $$;
+
+revoke all on function prasara_private.assistant_read_report(uuid, uuid, text, text, date, date)
+  from public, anon, authenticated;
+
+create or replace function public.assistant_read_report(p_kos uuid, p_report text, p_from date, p_to date)
+returns jsonb language plpgsql security definer set search_path = pg_catalog, public
+as $$
+declare k public.kos := prasara_private.assistant_owner(p_kos);
+begin
+  perform pg_advisory_xact_lock(hashtextextended('assistant_read:' || k.id, 0));
+  k := prasara_private.assistant_owner(p_kos);
+  if not prasara_private.assistant_available(k) or not exists (
+    select 1 from public.assistant_read_access
+    where kos_id = k.id and user_id = auth.uid() and revoked_at is null
+  ) then
+    raise exception 'Akses baca Asisten Bisnis belum aktif' using errcode = '42501';
+  end if;
+  return prasara_private.assistant_read_report(k.id, auth.uid(), 'business_assistant_pilot_check', p_report, p_from, p_to);
+end $$;
 
 create function public.assistant_chatgpt_issue(p_business uuid, p_challenge text)
 returns text language plpgsql security definer set search_path = pg_catalog, public
@@ -105,9 +211,6 @@ end $$;
 create function public.assistant_chatgpt_call(p_token text, p_report text, p_from date, p_to date)
 returns jsonb language plpgsql security definer
 set search_path = pg_catalog, public
-set request.jwt.claim.sub = ''
-set request.jwt.claims = '{}'
-set prasara.assistant_source = 'chatgpt'
 as $$
 declare
   g prasara_private.assistant_chatgpt_grants;
@@ -128,18 +231,15 @@ begin
     where a.kos_id = g.business_id and a.user_id = g.user_id and a.enabled_at = g.enabled_at and a.revoked_at is null
   ) then return null; end if;
 
-  -- Canonical reporting RPCs rely on auth.uid(). Use only the identity proven by the stored grant.
-  -- The function-level SET clauses restore the original context on every exit.
-  perform set_config('request.jwt.claim.sub', g.user_id::text, true);
-  begin
-    k := prasara_private.assistant_owner(g.business_id);
-    if not prasara_private.assistant_available(k) then return null; end if;
-    if p_report is null then return jsonb_build_object('business_name', k.name); end if;
-    v_report := public.assistant_read_report(g.business_id, p_report, p_from, p_to);
-    return v_report || jsonb_build_object('business_name', k.name);
-  exception when insufficient_privilege then
-    return null;
-  end;
+  select b.* into k
+  from public.kos b join public.kos_members m on m.kos_id = b.id
+  where b.id = g.business_id and b.owner_id = g.user_id and b.suspended_at is null
+    and m.user_id = g.user_id and m.active and m.role = 'pemilik';
+  if k.id is null or not prasara_private.assistant_available(k) then return null; end if;
+  if p_report is null then return jsonb_build_object('business_name', k.name); end if;
+
+  v_report := prasara_private.assistant_read_report(k.id, g.user_id, 'chatgpt', p_report, p_from, p_to);
+  return v_report || jsonb_build_object('business_name', k.name);
 end $$;
 
 create function public.assistant_chatgpt_connection(p_business uuid, p_disconnect boolean default false)
