@@ -6,9 +6,8 @@ import { supabase } from '@/lib/supabase';
 import { useKos } from '@/components/KosProvider';
 import { canArea } from '@/lib/business';
 import { errMsg, rp, tgl, tglTs } from '@/lib/format';
-import { PageHeader, DataTable, FilterToolbar } from '@/components/Page';
-import PageHelp from '@/components/PageHelp';
-import NavIcon from '@/components/NavIcon';
+import { DataTable, FilterToolbar } from '@/components/Page';
+import { ModulePage, ModuleHero, ModuleActions, ModuleNote } from '@/components/ModulePage';
 import Lampiran from '@/components/Lampiran';
 import { Empty, Loading, Sheet, toast } from '@/components/ui';
 import { AdmissionForm, AdmissionActions, useAdmissionForm, EducationPanel, EducationTabs, EducationStats, EducationFacts, registrationNumber } from '@/components/Education';
@@ -52,10 +51,14 @@ export default function Pendaftaran() {
   const rows = data.rows.filter((r) => (status === 'Semua' || r.status === status) && (!program || r.program_id === program) &&
     [r.identity_data.name,r.identity_data.phone,programName(r.program_id),registrationNumber(r.number)].some((v) => v?.toLowerCase().includes(query.trim().toLowerCase())));
   const current = data.rows.find((row) => row.id === open);
-  return <div className={styles.screen}>
-    <PageHeader title={<span className={styles.heading}><NavIcon name="/penghuni"/>Pendaftaran</span>} desc="Kelola pendaftaran calon peserta." help={<PageHelp page="pendaftaran"/>}
-      actions={<button type="button" className="primary" onClick={() => setCreating(true)}>+ Pendaftaran</button>}/>
-    {data.slug ? <Link href={`/b/${data.slug}/pendaftaran`}>Buka portal pendaftaran online ↗</Link> : canArea(kos,'settings') && <p className="small muted">Portal online tersedia setelah Halaman Bisnis diterbitkan dan tarif ditampilkan.</p>}
+  return <ModulePage>
+    <ModuleHero title="Pendaftaran" desc="Kelola calon peserta dari pendaftaran hingga persetujuan."
+      art="persetujuan" help="pendaftaran"/>
+    <ModuleActions items={[
+      { key:'baru', label:'Pendaftaran Baru', icon:'plus', primary:true, onClick:() => setCreating(true) },
+      data.slug && { key:'portal', label:'Portal Online', icon:'/halaman', href:`/b/${data.slug}/pendaftaran` },
+    ]}/>
+    {!data.slug && canArea(kos,'settings') && <ModuleNote>Portal online tersedia setelah Halaman Bisnis diterbitkan dan tarif ditampilkan.</ModuleNote>}
     <EducationStats items={[
       ['Pendaftar',data.rows.length,'/penghuni','blue'],['Menunggu',count('Menunggu'),'/jadwal','gold'],
       ['Diterima',count('Diterima'),'/persetujuan','green'],['Ditolak',count('Ditolak'),'/aktivitas','red'],
@@ -75,7 +78,7 @@ export default function Pendaftaran() {
       : <Empty title="Belum ada pendaftaran yang cocok" text={data.rows.length ? 'Ubah pencarian atau filter status.' : 'Tekan + Pendaftaran untuk menambah calon peserta.'}/>}
     {creating && <NewAdmission kosId={kosId} catalog={catalog} onClose={() => setCreating(false)} onSaved={(id) => {setCreating(false); setOpen(id); bump();}}/>}
     {current && <AdmissionDetail key={current.id} row={current} catalog={catalog} kos={kos} onClose={() => setOpen(null)} onChanged={bump}/>}
-  </div>;
+  </ModulePage>;
 }
 
 function NewAdmission({ kosId,catalog,onClose,onSaved }) {

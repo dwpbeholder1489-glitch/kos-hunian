@@ -5,6 +5,7 @@ import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { useKos } from '@/components/KosProvider';
 import PageHelp from '@/components/PageHelp';
+import { ModulePage, ModuleHero, ModuleActions } from '@/components/ModulePage';
 import { PageHeader, DataTable, FilterToolbar } from '@/components/Page';
 import { Sheet, Field, Loading, Empty, run, toast } from '@/components/ui';
 import Lampiran from '@/components/Lampiran';
@@ -117,10 +118,15 @@ export default function Catatan() {
   if (relatedClass && fields.some((f) => f.key === 'kelas_id')) initialFields.kelas_id = relatedClass;
   const cnt = (id) => (rows || []).filter((r) => r.status_id === id).length;
 
+  const Container = peserta ? ModulePage : 'div';
   return (
-    <div className={`stack ${peserta ? styles.listShell : ''}`}>
-      <PageHeader title={peserta ? <span className={styles.heading}><NavIcon name="/penghuni" size={26}/>Peserta</span> : <>{o.icon} {o.name}</>} help={<PageHelp page={peserta ? 'peserta' : 'catatan'} />} actions={!archived ? <button className="primary" onClick={() => setForm({})}>+ {peserta ? 'Peserta' : o.name}</button> : null} />
-      {peserta && <p className="small muted" style={{margin:0}}>Kelola data peserta, program, kelas, dan perkembangannya.</p>}
+    <Container className={peserta ? styles.listShell : 'stack'}>
+      {peserta ? <>
+        <ModuleHero title="Peserta" desc="Kelola peserta, kelas, dan perkembangan belajar."
+          art="karyawan" help="peserta"/>
+        <ModuleActions items={[!archived && { key:'baru', label:'Tambah Peserta', icon:'plus', primary:true, onClick:() => setForm({}) }]}/>
+      </> : <PageHeader title={<>{o.icon} {o.name}</>} help={<PageHelp page="catatan"/>}
+        actions={!archived ? <button className="primary" onClick={() => setForm({})}>+ {o.name}</button> : null}/>}
       {peserta && rows && <ParticipantSummary rows={rows} cfg={cfg}/>}
       {education && participantKey && <ParticipantNav objects={objects} current={o.key} participantKey={participantKey}/>}
       {(!education || !participantKey) && objects.length > 1 && <div className="seg" style={{ overflowX: 'auto', flexWrap: 'nowrap' }}>{objects.map((x) => <button key={x.id} className={x.id === obj ? 'on' : ''} onClick={() => pick(x)} style={{ whiteSpace: 'nowrap' }}>{x.icon} {x.name}</button>)}</div>}
@@ -168,7 +174,7 @@ export default function Catatan() {
       <button className="sm ghost" onClick={() => setArchived(!archived)}>{archived ? '← Kembali ke catatan aktif' : 'Lihat arsip'}</button>
       {form && <RecordForm defaults={initialFields} peserta={peserta} kosId={kosId} cfg={cfg} o={o} rec={form.rec} onClose={() => setForm(null)} onSaved={(id) => { setForm(null); loadRows(); loadRefs(); bump(); if (!form.rec) setOpen(id); }} />}
       {open && <RecordDetail peserta={peserta} kos={kos} expectedObject={o.id} cfg={cfg} id={open} refs={refs} onClose={() => setOpen(null)} onEdit={(rec) => { setOpen(null); setForm({ rec }); }} onChanged={() => { loadRows(); bump(); }} />}
-    </div>
+    </Container>
   );
 }
 

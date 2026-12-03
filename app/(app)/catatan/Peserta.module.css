@@ -87,8 +87,7 @@
   .summary div { padding-inline: 4px; }
   .detailTabs > * { font-size: .69rem; }
 }
-.heading { display: inline-flex; align-items: center; gap: 8px; }
-.heading svg, .statusText { color: #087732; }
+.statusText { color: #087732; }
 .statusText { font-size: .74rem; font-weight: 700; }
 .profileHero[data-swim] { background: linear-gradient(168deg,#0b829222 0%,#0b829222 28%,#eaf7f8 29%,#fafdfb 78%),url('/peserta-renang.webp') center top/100% auto no-repeat; }
 .chevron { margin-left: auto; font-size: 1.25rem; flex: none; }
