@@ -2,7 +2,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
-import { compressImage } from '@/lib/image';
+import ProfilePhoto from '@/components/ProfilePhoto';
+export { saveProfilePhoto as saveParticipantPhoto } from '@/components/ProfilePhoto';
 import { angka } from '@/lib/format';
 import NavIcon from '@/components/NavIcon';
 import styles from './Peserta.module.css';
@@ -44,32 +45,8 @@ export function useRelated(kosId, cfg, enabled, keys, version) {
   }, [kosId, enabled, ids, version]);
   return records;
 }
-async function getToken() {
-  return (await supabase.auth.getSession()).data.session?.access_token;
-}
-export async function saveParticipantPhoto(file, id, entity = 'bb_record') {
-  const compressed = await compressImage(file, 850, 0.84);
-  const photo = await (await fetch(compressed)).blob();
-  const form = new FormData();
-  form.append('entity',entity);
-  form.append('id',id);
-  form.append('file',photo,'foto-peserta.jpg');
-  const result = await fetch('/api/lampiran',{method:'POST',headers:{authorization:'Bearer ' + await getToken()},body:form});
-  if (!result.ok) throw new Error('Foto belum tersimpan. Unggah ulang dari Detail Peserta.');
-}
-export function ParticipantAvatar({ id, name, entity = 'bb_record' }) {
-  const [photo,setPhoto] = useState(null);
-  useEffect(() => {
-    if (!id) return;
-    const controller = new AbortController();
-    getToken().then((token) => fetch(`/api/lampiran?entity=${encodeURIComponent(entity)}&id=${encodeURIComponent(id)}`,{
-      headers:{authorization:'Bearer ' + token},signal:controller.signal,
-    })).then((result) => result.ok ? result.json() : null).then((data) => {
-      if (!controller.signal.aborted) setPhoto(data?.items?.find((item) => item.name === 'foto-peserta.jpg' && item.url)?.url || null);
-    }).catch(() => {});
-    return () => controller.abort();
-  }, [id,entity]);
-  return <span className={styles.avatar} aria-hidden="true">{photo ? <img src={photo} alt="" /> : initials(name)}</span>;
+export function ParticipantAvatar(props) {
+  return <ProfilePhoto avatarClass={styles.avatar} {...props}/>;
 }
 export function ParticipantNav({ objects, current, participantKey }) {
   const available = new Set(objects.map((item) => item.key));

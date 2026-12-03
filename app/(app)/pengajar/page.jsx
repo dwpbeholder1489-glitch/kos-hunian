@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useKos } from '@/components/KosProvider';
 import NavIcon from '@/components/NavIcon';
+import ProfilePhoto from '@/components/ProfilePhoto';
 import { ModulePage, ModuleHero, ModuleActions, ModuleNote } from '@/components/ModulePage';
 import { EducationPanel, EducationStats, EducationSteps, EducationTabs, EducationFacts, initials } from '@/components/Education';
 import { Empty, Field, Loading, Sheet, toast } from '@/components/ui';
@@ -183,7 +184,7 @@ function InstructorDetail({id,initialTab,programs,onClose,onEdit}) {
     <div className={styles.screen}>
       {result?.error && fresh ? <div role="alert" className="notice bad">{errMsg(result.error)}</div> : !data ? <Loading/> : <>
         <section className={styles.profile}>
-          <div className={styles.profileTop}><Avatar name={p.name}/><div><h2>{p.name}</h2><span>{p.role}</span> <Status active={p.active}/></div></div>
+          <div className={styles.profileTop}><ProfilePhoto key={p.staff_id} id={p.staff_id} name={p.name} entity="edu_instructor" avatarClass={styles.avatar} editable/><div><h2>{p.name}</h2><span>{p.role}</span> <Status active={p.active}/></div></div>
           <p>{[p.specialties,p.certificate].filter(Boolean).join(' · ') || 'Kompetensi belum diisi'}</p>
         </section>
         <EducationTabs tabs={profileTabs} active={tab} onChange={setTab}/>
