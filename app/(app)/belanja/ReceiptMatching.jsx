@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react';
 import { ScanButton } from '@/components/BarcodeScan';
-import { Field, toast } from '@/components/ui';
+import { Field, Sheet, toast } from '@/components/ui';
 import { angka, errMsg, tglTs } from '@/lib/format';
 import { uid } from '@/lib/retail';
 import { supabase } from '@/lib/supabase';
+import styles from './belanja.module.css';
 
 const roundStock = (value) => Math.round(value * 1000) / 1000;
 const decimal = (value, places) => {
@@ -20,33 +21,62 @@ function availableUnits(line, units) {
   return result;
 }
 
-export function ReceiptMatching({ purchase, lines, units, onBusy, onCancel, onSaved }) {
+const remainingQty = (line) => Math.max(0, Number(line.qty) - Number(line.qty_received));
+const remainingStock = (line) => roundStock(remainingQty(line) * Number(line.unit_qty));
+const orderPrice = (line) => Number(line.order_price ?? line.price);
+
+function emptyRow(line, unit = line.unit, id = line.id) {
+  return { id, lineId: line.id, unit, good: '', damaged: '', price: '', expiry: line.expiry || '', lot: line.lot || '' };
+}
+
+function matchingRow(line) {
+  const factor = Number(line.unit_qty);
+  const remaining = remainingStock(line);
+  const qty = roundStock(remainingQty(line));
+  if (roundStock(qty * factor) === remaining) {
+    return { ...emptyRow(line), good: String(qty), price: String(orderPrice(line)) };
+  }
+  // Sisa pecahan kemasan bisa melampaui 3 desimal. Pakai satuan stok agar kuantitas tepat.
+  // Harga kosong meminta RPC memakai harga pesanan dengan rasio konversi penuh.
+  return { ...emptyRow(line, line.products?.base_unit || line.unit), good: String(remaining) };
+}
+
+export function ReceiptMatching({ purchase, lines, units, supplier, metadata, status, exportAction, onClose, onCancel, onSaved, children }) {
   const storageKey = `prasara:penerimaan:${purchase.kos_id}:${purchase.id}`;
   const [draft, setDraft] = useState(() => {
     try {
       const saved = JSON.parse(sessionStorage.getItem(storageKey));
       if (saved?.id && saved.rows?.every((row) => lines.some((line) => line.id === row.lineId))) return saved;
     } catch { /* Penyimpanan per tab bersifat opsional. */ }
-    return { id: uid(), rows: [] };
+    return { id: uid(), rows: [], matching: false };
   });
-  const [selectedLine, setSelectedLine] = useState('');
   const [saving, setSaving] = useState(false);
   const submitting = useRef(false);
-  const { rows } = draft;
+  const disclosures = useRef(new Map());
+  const { rows, matching } = draft;
+  const openLines = lines.filter((line) => remainingStock(line) > 0);
   const orderLines = new Map(lines.map((line) => [line.id, line]));
+  const pending = new Map(lines.map((line) => [line.id, remainingStock(line)]));
+  const grouped = new Map();
+  for (const row of rows) {
+    if (!grouped.has(row.lineId)) grouped.set(row.lineId, []);
+    grouped.get(row.lineId).push(row);
+  }
 
-  const add = (line, unit = line.unit) => {
-    setDraft((previous) => previous.rows.length >= 100 ? previous : {
-      ...previous,
-      rows: [...previous.rows, {
-        id: uid(), lineId: line.id, unit, good: '', damaged: '', price: '',
-        expiry: line.expiry || '', lot: line.lot || '',
-      }],
-    });
-  };
-  const edit = (id, values) => setDraft((previous) => ({
-    ...previous, rows: previous.rows.map((row) => row.id === id ? { ...row, ...values } : row),
-  }));
+  function toggleMatching(checked) {
+    setDraft((previous) => ({
+      ...previous, matching: checked, rows: checked ? openLines.map(matchingRow) : [],
+    }));
+  }
+
+  function edit(row, values) {
+    setDraft((previous) => ({
+      ...previous, matching: false,
+      rows: previous.rows.some((item) => item.id === row.id)
+        ? previous.rows.map((item) => item.id === row.id ? { ...item, ...values } : item)
+        : [...previous.rows, { ...row, ...values }],
+    }));
+  }
 
   async function scan(code) {
     const { data, error } = await supabase.rpc('barcode_find', { p_kos: purchase.kos_id, p_code: code });
@@ -55,30 +85,61 @@ export function ReceiptMatching({ purchase, lines, units, onBusy, onCancel, onSa
     if (!matches.length) { toast('Barcode ini tidak cocok dengan produk di pesanan.'); return null; }
     const sameUnit = matches.filter((line) => line.unit === data.unit);
     const choices = sameUnit.length ? sameUnit : matches;
-    if (choices.length !== 1) { toast('Produk ada di beberapa baris. Pilih baris pesanan secara manual.'); return null; }
-    add(choices[0], data.unit || choices[0].unit);
+    if (choices.length !== 1) { toast('Produk ada di beberapa baris. Buka penyesuaian pada baris yang sesuai.'); return null; }
+    const line = choices[0];
+    const unit = availableUnits(line, units).has(data.unit) ? data.unit : line.unit;
+    const existing = grouped.get(line.id) || [];
+    if (!existing.some((row) => row.unit === unit)) {
+      if (existing.length && rows.length >= 100) {
+        toast('Maksimal 100 rincian dalam satu penerimaan.');
+        return null;
+      }
+      edit(emptyRow(line, unit, existing.length ? uid() : line.id), {});
+    }
+    requestAnimationFrame(() => {
+      const details = disclosures.current.get(line.id);
+      if (!details) return;
+      details.open = true;
+      details.scrollIntoView({ block: 'nearest' });
+      details.querySelector('summary')?.focus({ preventScroll: true });
+    });
     return true;
   }
 
+  let acceptedAny = false;
+  const items = rows.map((row) => {
+    const good = decimal(row.good, 3) ?? 0;
+    const damaged = decimal(row.damaged, 3) ?? 0;
+    const price = decimal(row.price, 2);
+    const factor = availableUnits(orderLines.get(row.lineId), units).get(row.unit);
+    const available = pending.get(row.lineId);
+    const accepted = Math.min(roundStock(good * factor), available);
+    if (accepted > 0) {
+      acceptedAny = true;
+      pending.set(row.lineId, roundStock(available - accepted));
+    }
+    return {
+      line_id: row.lineId, unit: row.unit, good, damaged, price,
+      expiry: row.expiry || null, lot: row.lot || null,
+    };
+  }).filter((item) => item.good !== 0 || item.damaged !== 0);
+  const nextStatus = acceptedAny
+    ? [...pending.values()].some((qty) => qty > 0) ? 'Diterima sebagian' : 'Diterima lengkap'
+    : purchase.status === 'sebagian' ? 'Diterima sebagian' : 'Belum diterima';
+
   async function confirm() {
     if (submitting.current) return;
-    const items = rows.map((row) => ({
-      line_id: row.lineId, unit: row.unit, good: decimal(row.good, 3) ?? 0,
-      damaged: decimal(row.damaged, 3) ?? 0, price: decimal(row.price, 2),
-      expiry: row.expiry || null, lot: row.lot || null,
-    }));
     if (items.some((item) => !Number.isFinite(item.good) || !Number.isFinite(item.damaged)
       || (item.price !== null && !Number.isFinite(item.price)))) {
       toast('Periksa jumlah dan harga. Pakai maksimal 3 desimal untuk jumlah dan 2 untuk harga.');
       return;
     }
-    if (!items.length || items.some((item) => item.good + item.damaged <= 0)) {
-      toast('Isi jumlah barang baik atau rusak di setiap baris.');
+    if (!items.length || items.length > 100) {
+      toast('Isi jumlah barang baik atau rusak untuk 1–100 baris penerimaan.');
       return;
     }
     submitting.current = true;
     setSaving(true);
-    onBusy(true);
     try {
       try { sessionStorage.setItem(storageKey, JSON.stringify(draft)); } catch { /* Tetap gunakan ID yang sama di formulir. */ }
       const { data, error } = await supabase.rpc('purchase_receive_matched', { p_purchase: purchase.id, p_receipt: draft.id, p_lines: items });
@@ -91,60 +152,92 @@ export function ReceiptMatching({ purchase, lines, units, onBusy, onCancel, onSa
     } finally {
       submitting.current = false;
       setSaving(false);
-      onBusy(false);
     }
   }
 
-  const pending = new Map(lines.map((line) => [line.id, roundStock(Math.max(0, Number(line.qty) - Number(line.qty_received)) * Number(line.unit_qty))]));
-  return <div className="stack">
-    <h3>Cocokkan Pesanan dengan Barang Datang</h3>
-    <div className="row">
-      <Field label="Produk dalam pesanan"><select value={selectedLine} onChange={(e) => setSelectedLine(e.target.value)} disabled={saving}>
-        <option value="">Pilih produk</option>
-        {lines.map((line, index) => <option key={line.id} value={line.id}>{index + 1}. {line.name} · {angka(line.qty)} {line.unit}</option>)}
-      </select></Field>
-      <button type="button" className="sm" disabled={saving || !selectedLine || rows.length >= 100} onClick={() => add(orderLines.get(selectedLine))}>Tambah produk</button>
-      {!saving && rows.length < 100 && <ScanButton label="Pindai barcode" onCode={scan} />}
+  return <Sheet title="Penerimaan Pembelian" subtitle={purchase.number} icon="/grosir"
+    onClose={() => { if (!submitting.current) onClose(); }}
+    footer={<div className={styles.receiptFooter}>
+      <span className="small" role="status">Status setelah konfirmasi <b>{nextStatus}</b></span>
+      <button type="button" className="cta" onClick={confirm} disabled={saving || !items.length}>
+        {saving ? 'Menyimpan…' : 'Konfirmasi Penerimaan'}
+      </button>
+    </div>}>
+    <div className={styles.receiptSummary}>
+      <div className="row between"><b>{supplier || 'Tanpa supplier'}</b>{status}</div>
+      <span className="small muted">{metadata}</span>
+      <div className="row between small"><span>Nilai pesanan</span><b>{receiptPrice.format(purchase.order_total)}</b></div>
+      <div className="row between small"><span>Sudah diterima</span><b>{receiptPrice.format(purchase.total)}</b></div>
     </div>
-    <div className="list">{rows.map((row) => {
-      const line = orderLines.get(row.lineId);
-      const options = availableUnits(line, units);
-      const factor = options.get(row.unit);
+    <label className={styles.receiptMatch}>
+      <input type="checkbox" checked={Boolean(matching)} disabled={saving || !openLines.length}
+        onChange={(event) => toggleMatching(event.target.checked)} />
+      <span><b>Sudah Cocok Semua</b><small>Isi sisa jumlah, satuan, dan harga sesuai pesanan.</small></span>
+    </label>
+    <div className="row">
+      {!saving && <ScanButton label="Pindai barcode" onCode={scan} />}
+      {exportAction}
+    </div>
+    <h3 className={styles.receiptHeading}>Produk dalam Pesanan ({lines.length})</h3>
+    <div className={styles.receiptList}>{lines.map((line) => {
+      const lineRows = grouped.get(line.id) || [emptyRow(line)];
+      const remaining = remainingStock(line);
       const baseUnit = line.products?.base_unit || 'satuan stok';
-      const good = roundStock((decimal(row.good, 3) || 0) * (factor || 0));
-      const damaged = roundStock((decimal(row.damaged, 3) || 0) * (factor || 0));
-      const available = pending.get(line.id);
-      const accepted = Math.min(good, available);
-      const remaining = roundStock(available - accepted);
-      pending.set(line.id, remaining);
-      const expected = Number(line.order_price ?? line.price) * (factor || 0) / Number(line.unit_qty);
-      const enteredPrice = decimal(row.price, 2);
-      const difference = Number.isFinite(enteredPrice) ? Math.round(enteredPrice * 100) - Math.round(expected * 100) : 0;
-      return <div className="li" key={row.id} style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
-        <div className="row between"><b>{line.name}</b><button type="button" className="sm ghost" disabled={saving}
-          onClick={() => setDraft((previous) => ({ ...previous, rows: previous.rows.filter((item) => item.id !== row.id) }))}>Hapus</button></div>
-        <div className="row">
-          <Field label="Satuan datang"><select disabled={saving} value={row.unit} onChange={(e) => edit(row.id, { unit: e.target.value, price: '' })}>
-            {[...options.keys()].map((unit) => <option key={unit}>{unit}</option>)}
-          </select></Field>
-          <Field label="Jumlah baik"><input disabled={saving} inputMode="decimal" value={row.good} placeholder="0" onChange={(e) => edit(row.id, { good: e.target.value })} /></Field>
-          <Field label="Jumlah rusak"><input disabled={saving} inputMode="decimal" value={row.damaged} placeholder="0" onChange={(e) => edit(row.id, { damaged: e.target.value })} /></Field>
-          <Field label={`Harga datang per ${row.unit}`}><input disabled={saving} inputMode="decimal" value={row.price} placeholder={receiptPrice.format(expected)} onChange={(e) => edit(row.id, { price: e.target.value })} /></Field>
-        </div>
-        <span className="small muted">Harga pesanan {receiptPrice.format(expected)} per {row.unit} · 1 {row.unit} = {angka(factor)} {baseUnit}</span>
-        {difference !== 0 && <span className="small">Selisih harga {receiptPrice.format(difference / 100)} per {row.unit}</span>}
-        <span className="small">Masuk stok {angka(accepted)} · Belum Diterima {angka(remaining)}{damaged > 0 ? ` · Rusak ${angka(damaged)}` : ''}{good > accepted ? ` · Berlebih ${angka(roundStock(good - accepted))}` : ''} ({baseUnit})</span>
-        {line.products?.track_expiry && <div className="row">
-          <Field label="Tanggal kedaluwarsa"><input disabled={saving} type="date" value={row.expiry} onChange={(e) => edit(row.id, { expiry: e.target.value })} /></Field>
-          <Field label="No. batch (opsional)"><input disabled={saving} maxLength={40} value={row.lot} onChange={(e) => edit(row.id, { lot: e.target.value })} /></Field>
-        </div>}
-      </div>;
+      const options = availableUnits(line, units);
+      const hasDraft = grouped.has(line.id);
+      const enteredRows = lineRows.filter((row) => decimal(row.good, 3) > 0 || decimal(row.damaged, 3) > 0);
+      return <article className={styles.receiptProduct} key={line.id}>
+        <div className="row between"><b>{line.name}</b><b className="small">{receiptPrice.format(orderPrice(line))} / {line.unit}</b></div>
+        <span className="small muted">Dipesan {angka(line.qty)} {line.unit} · Sudah diterima {angka(line.qty_received)} {line.unit}</span>
+        <span className="small">{remaining > 0
+          ? `Sisa ${angka(remainingQty(line))} ${line.unit}${line.unit === baseUnit ? '' : ` (${angka(remaining)} ${baseUnit})`}`
+          : 'Sudah diterima lengkap'}</span>
+        <details ref={(element) => {
+          if (element) disclosures.current.set(line.id, element);
+          else disclosures.current.delete(line.id);
+        }}>
+          <summary className={styles.receiptAdjust}>Sesuaikan produk</summary>
+          {lineRows.map((row, index) => {
+            const expected = orderPrice(line) * options.get(row.unit) / Number(line.unit_qty);
+            const enteredPrice = decimal(row.price, 2);
+            const difference = Number.isFinite(enteredPrice) ? Math.round(enteredPrice * 100) - Math.round(expected * 100) : 0;
+            return <div className={styles.receiptFields} key={row.id}>
+              <Field label="Satuan datang"><select disabled={saving} value={row.unit} onChange={(e) => edit(row, { unit: e.target.value, price: '' })}>
+                {[...options.keys()].map((unit) => <option key={unit}>{unit}</option>)}
+              </select></Field>
+              <Field label="Jumlah baik"><input disabled={saving} inputMode="decimal" value={row.good} placeholder="0" onChange={(e) => edit(row, { good: e.target.value })} /></Field>
+              <Field label="Jumlah rusak"><input disabled={saving} inputMode="decimal" value={row.damaged} placeholder="0" onChange={(e) => edit(row, { damaged: e.target.value })} /></Field>
+              <Field label={`Harga datang per ${row.unit}`}><input disabled={saving} inputMode="decimal" value={row.price} placeholder={receiptPrice.format(expected)} onChange={(e) => edit(row, { price: e.target.value })} /></Field>
+              {difference !== 0 && <span className="small">Selisih harga {receiptPrice.format(difference / 100)} per {row.unit}</span>}
+              {line.products?.track_expiry && <>
+                <Field label="Tanggal kedaluwarsa"><input disabled={saving} type="date" value={row.expiry} onChange={(e) => edit(row, { expiry: e.target.value })} /></Field>
+                <Field label="No. batch (opsional)"><input disabled={saving} maxLength={40} value={row.lot} onChange={(e) => edit(row, { lot: e.target.value })} /></Field>
+              </>}
+              {index > 0 && <button type="button" className="sm ghost" disabled={saving} onClick={() => setDraft((previous) => ({
+                ...previous, rows: previous.rows.filter((item) => item.id !== row.id),
+              }))}>Hapus rincian</button>}
+            </div>;
+          })}
+          <div className="small muted">Masuk stok {angka(roundStock(remaining - pending.get(line.id)))} {baseUnit} · Sisa setelah konfirmasi {angka(pending.get(line.id))} {baseUnit}</div>
+          <button type="button" className="sm ghost" disabled={saving || rows.length >= 100} onClick={() => {
+            setDraft((previous) => ({
+              ...previous, matching: false,
+              rows: [...previous.rows, ...(!hasDraft ? lineRows : []), emptyRow(line, line.unit, uid())],
+            }));
+          }}>Tambah rincian barang datang</button>
+        </details>
+        {enteredRows.map((row) => {
+          const price = decimal(row.price, 2) ?? orderPrice(line) * options.get(row.unit) / Number(line.unit_qty);
+          return <span key={row.id} className="small">
+            {row.good || 0} {row.unit} baik{decimal(row.damaged, 3) > 0 ? ` · ${row.damaged} rusak` : ''}
+            {Number.isFinite(price) ? ` · ${receiptPrice.format(price)} / ${row.unit}` : ''}
+          </span>;
+        })}
+      </article>;
     })}</div>
-    <div className="row">
-      <button type="button" className="cta" onClick={confirm} disabled={saving || !rows.length}>{saving ? 'Menyimpan…' : 'Konfirmasi penerimaan'}</button>
-      <button type="button" className="ghost" onClick={onCancel} disabled={saving}>Kembali ke pesanan</button>
-    </div>
-  </div>;
+    {children}
+    <button type="button" className="ghost" disabled={saving} onClick={onCancel}>Kembali ke pesanan</button>
+  </Sheet>;
 }
 
 const receiptPrice = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 2, minimumFractionDigits: 0 });

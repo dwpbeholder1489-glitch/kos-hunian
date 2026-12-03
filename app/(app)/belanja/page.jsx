@@ -394,15 +394,30 @@ function Detail({ b, supplier, supplierPhone, loc, units, canReceive, matchOnOpe
   const exportLines = (lines || []).map(l=>({name:l.name,unit:l.unit,
     qty:b.status==='selesai' ? l.qty_received : l.qty,
     price:b.status==='selesai' ? Number(l.line_total) : Math.round(Number(l.qty)*Number(l.price)*100)/100}));
+  const metadata = `${tgl(b.purchase_date)} · ${BUY[b.pay_method]}${b.due_date ? ` · jatuh tempo ${tgl(b.due_date)}` : ''}${b.expected_date && open ? ` · perkiraan datang ${tgl(b.expected_date)}` : ''}`;
+  const statusChip = ST[b.status] && <span className={'chip ' + ST[b.status][1]} style={{ alignSelf: 'flex-start' }}>{ST[b.status][0]}</span>;
+  const exportAction = lines?.length > 0 && b.status !== 'batal' && <button type="button" className="sm" onClick={() => setExporting(true)}>Ekspor Catatan Belanja</button>;
+  const exportSheet = exporting && <PurchaseExport kos={kos} supplier={{name:supplier,phone:supplierPhone}} onClose={()=>setExporting(false)} draft={{
+    reference:b.number,status:ST[b.status]?.[0] || 'Selesai',
+    snapshot:{resume:{date:b.purchase_date,note:b.note},exportLines,estimate:exportLines.reduce((sum,l)=>sum+l.price,0)}
+  }}/>;
+  const receiptHistory = <>
+    {receiptError && <p className="small muted" role="status">Riwayat penerimaan belum dapat dimuat. {receiptError}</p>}
+    <ReceiptHistory receipts={receipts} />
+  </>;
+  if (open && canReceive && lines?.length > 0 && recv) {
+    return <ReceiptMatching purchase={b} lines={lines} units={units} supplier={supplier} metadata={metadata}
+      status={statusChip} exportAction={exportAction} onClose={onClose} onCancel={() => setRecv(false)} onSaved={onChanged}>
+      {exportSheet}
+      {receiptHistory}
+    </ReceiptMatching>;
+  }
   return (
     <Sheet title={b.number} onClose={() => { if (!busy) onClose(); }}>
-      {lines?.length>0 && b.status!=='batal' && <button type="button" className="sm" onClick={()=>setExporting(true)}>Ekspor Catatan Belanja</button>}
-      {exporting && <PurchaseExport kos={kos} supplier={{name:supplier,phone:supplierPhone}} onClose={()=>setExporting(false)} draft={{
-        reference:b.number,status:ST[b.status]?.[0] || 'Selesai',
-        snapshot:{resume:{date:b.purchase_date,note:b.note},exportLines,estimate:exportLines.reduce((sum,l)=>sum+l.price,0)}
-      }}/>}
+      {exportAction}
+      {exportSheet}
       <span className="small muted">{tgl(b.purchase_date)} · {supplier || 'Tanpa supplier'} · {BUY[b.pay_method]}{b.due_date ? ` · jatuh tempo ${tgl(b.due_date)}` : ''}{b.expected_date && open ? ` · perkiraan datang ${tgl(b.expected_date)}` : ''}</span>
-      {ST[b.status] && <span className={'chip ' + ST[b.status][1]} style={{ alignSelf: 'flex-start' }}>{ST[b.status][0]}</span>}
+      {statusChip}
       {b.note && <span className="small">Catatan: {b.note}</span>}
       {open && !editingExpected && <button type="button" className="sm ghost" onClick={() => setEditingExpected(true)}>
         {b.expected_date ? 'Ubah perkiraan datang' : 'Isi perkiraan datang'}
@@ -424,20 +439,17 @@ function Detail({ b, supplier, supplierPhone, loc, units, canReceive, matchOnOpe
           </Link>
           <span className="small muted">dipesan {angka(l.qty)} {l.unit} × {rp(l.order_price ?? l.price)}{Number(l.qty_received) !== Number(l.qty) || open ? ` · diterima ${angka(l.qty_received)}` : ''}{open && left(l) > 0 ? ` · Belum Diterima ${angka(left(l))} ${l.unit}` : ''}{returned(l) > 0 ? ` · diretur ${angka(returned(l))}` : ''}</span>
           {ret && canRet(l) > 0 && <Field label={`Dikembalikan (${l.unit}, maks ${angka(canRet(l))})`}><input inputMode="decimal" value={ret.qty[l.id] || ''} onChange={(e) => setRet({ ...ret, qty: { ...ret.qty, [l.id]: e.target.value } })} placeholder="0" /></Field>}
-          {!recv && (l.expiry || l.lot) && <span className="small muted">{l.expiry ? `Exp ${tgl(l.expiry)}` : ''}{l.lot ? ` · batch ${l.lot}` : ''}</span>}
+          {(l.expiry || l.lot) && <span className="small muted">{l.expiry ? `Exp ${tgl(l.expiry)}` : ''}{l.lot ? ` · batch ${l.lot}` : ''}</span>}
         </div>
       ))}</div>}
       <div className="row between"><b>{open ? 'Sudah diterima' : 'Total'}</b><b>{rp(b.total)}</b></div>
       {open && <div className="row between small muted"><span>Nilai pesanan</span><span>{rp(b.order_total)}</span></div>}
-      {open && canReceive && lines?.length > 0 && (recv ? <ReceiptMatching
-        purchase={b} lines={lines} units={units} onBusy={setBusy} onCancel={() => setRecv(false)} onSaved={onChanged}
-      /> : <>
+      {open && canReceive && lines?.length > 0 && <>
         <button className="cta" onClick={() => { setRet(null); setRecv(true); }} disabled={busy}>Cocokkan Pesanan dengan Barang Datang</button>
         <button className="ghost" onClick={closeOrder} disabled={busy}>{lines.some((line) => Number(line.qty_received) > 0) ? 'Tutup pesanan (sisa tidak dikirim)' : 'Batalkan pesanan (tidak jadi)'}</button>
-      </>)}
-      {receiptError && <p className="small muted" role="status">Riwayat penerimaan belum dapat dimuat. {receiptError}</p>}
-      <ReceiptHistory receipts={receipts} />
-      {b.contact_id && b.status !== 'batal' && !recv && !ret && <button onClick={onFaktur}>Faktur supplier</button>}
+      </>}
+      {receiptHistory}
+      {b.contact_id && b.status !== 'batal' && !ret && <button onClick={onFaktur}>Faktur supplier</button>}
       {rets.length > 0 && <>
         <span className="label">Retur ke supplier</span>
         <div className="list">{rets.map((r) => (
@@ -448,7 +460,7 @@ function Detail({ b, supplier, supplierPhone, loc, units, canReceive, matchOnOpe
           </div>
         ))}</div>
       </>}
-      {lines && (b.status === 'selesai' || b.status === 'sebagian') && lines.some((l) => canRet(l) > 0) && !recv && (!ret ? <button className="ghost" onClick={startRet}>Retur ke supplier</button> : <>
+      {lines && (b.status === 'selesai' || b.status === 'sebagian') && lines.some((l) => canRet(l) > 0) && (!ret ? <button className="ghost" onClick={startRet}>Retur ke supplier</button> : <>
         <Field label="Pengembalian dari supplier"><select value={ret.refund} onChange={(e) => setRet({ ...ret, refund: e.target.value })}>
           {(b.pay_method === 'utang' ? ['potong_utang', 'tunai', 'transfer'] : ['tunai', 'transfer']).map((k) => <option key={k} value={k}>{REFUND[k]}</option>)}
         </select></Field>

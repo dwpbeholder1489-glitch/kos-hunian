@@ -121,3 +121,54 @@
 .statusToolbar input { flex:1 1 180px;min-width:0;font-size:16px; }
 .statusToolbar button { min-height:38px;padding:5px 9px;font-size:13px; }
 @media(max-width:580px) { .statusToolbar input { flex-basis:100%; } }
+
+.receiptSummary, .receiptProduct {
+  display: grid;
+  gap: 5px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.receiptSummary, .receiptMatch:has(input:checked) {
+  background: color-mix(in srgb, #08782d 8%, var(--surface));
+}
+
+.receiptMatch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.receiptMatch:has(input:checked) { border-color: #08782d; }
+.receiptMatch input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: #08782d; }
+.receiptMatch small { display: block; color: var(--muted); }
+.receiptHeading { margin: 0; font-size: 1rem; }
+.receiptList { display: grid; gap: 7px; }
+
+.receiptAdjust {
+  padding: 6px 0;
+  color: var(--brand-2);
+  font-size: .875rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.receiptFields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 125px), 1fr));
+  gap: 8px;
+  margin-block: 4px 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.receiptFields > * { min-width: 0; }
+.receiptFields input, .receiptFields select { width: 100%; }
+
+.receiptFooter { display: grid; gap: 6px; }
+.receiptFooter > span { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; }
+.receiptFooter > button { min-height: 44px; width: 100%; background: #08782d; color: #fff; }
