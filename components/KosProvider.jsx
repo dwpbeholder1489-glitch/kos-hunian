@@ -17,6 +17,7 @@ export default function KosProvider({ children }) {
   const [session, setSession] = useState(undefined); // undefined = sedang dicek
   const [list, setList] = useState(null);
   const [kosId, setKosId] = useState(null);
+  const [access, setAccess] = useState(null);
   const [ver, setVer] = useState(0);
   const [isAdmin, setIsAdmin] = useState(false);
 
@@ -89,6 +90,35 @@ export default function KosProvider({ children }) {
     loadKos();
   }, [session, loadKos, path, router]);
 
+  useEffect(() => {
+    if (!session || !kosId || path.startsWith('/api/')) return;
+    let active = true;
+    let lastPlan;
+    let loading = false;
+    async function refreshAccess() {
+      if (loading || document.visibilityState === 'hidden') return;
+      loading = true;
+      try {
+        const { data, error } = await supabase.rpc('my_module_access', { p_kos: kosId });
+        if (!active || error) return;
+        setAccess({ kosId, data });
+        if (lastPlan && data?.plan !== lastPlan) await loadKos();
+        lastPlan = data?.plan;
+      } finally { loading = false; }
+    }
+    const refresh = () => refreshAccess().catch(() => {});
+    refresh();
+    const timer = setInterval(refresh, 45000);
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('online', refresh);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('online', refresh);
+    };
+  }, [session, kosId, path, loadKos]);
+
   // Staf PRASARA (Super Admin, Support, dll.): peran & izin dari database
   const [adminMe, setAdminMe] = useState(undefined); // undefined = sedang dicek
   useEffect(() => {
@@ -111,7 +141,8 @@ export default function KosProvider({ children }) {
   const kos = list?.find((k) => k.id === kosId) || null;
 
   return (
-    <Ctx.Provider value={{ session, user: session?.user || null, list, kos, kosId, pickKos, loadKos, ver, bump, isAdmin, adminMe }}>
+    <Ctx.Provider value={{ session, user: session?.user || null, list, kos, kosId, pickKos, loadKos, ver, bump, isAdmin, adminMe,
+      moduleAccess: access?.kosId === kosId ? access.data : null }}>
       {children}
     </Ctx.Provider>
   );

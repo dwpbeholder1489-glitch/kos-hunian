@@ -1,0 +1,14 @@
+.setup { max-width: 680px; }
+.setup h1 { margin: 0; font-size: clamp(1.5rem, 5vw, 2rem); line-height: 1.15; }
+.setup p { margin: 0; }
+.steps { display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 0; list-style: none; }
+.steps li { flex: 1; padding: 7px 3px; border-radius: 8px; background: var(--sunk); color: var(--muted); font-weight: 650; text-align: center; font-size: .78rem; }
+.steps li[aria-current] { background: #08743b; color: white; }
+.categories { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(125px, 100%), 1fr)); gap: 7px; }
+.categories button { display: grid; align-content: center; justify-items: center; gap: 4px; min-height: 65px; padding: 7px 5px; line-height: 1.22; overflow-wrap: anywhere; }
+.categories button span { font-size: 1.25rem; }
+.categories button b { white-space: normal; font-size: .82rem; }
+.categories button[aria-pressed='true'] { border-color: #08743b; box-shadow: inset 0 0 0 1px #08743b; background: color-mix(in srgb, #08743b 12%, var(--surface)); }
+.ready { display: grid; justify-items: center; text-align: center; gap: 12px; padding: 12px 0; }
+.ready button { width: 100%; }
+.check { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: #08743b; color: white; font-size: 1.8rem; }

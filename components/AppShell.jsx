@@ -4,6 +4,7 @@
 // - Topbar: tombol menu, pencarian menu, aksi cepat, notifikasi, bantuan, bagikan, profil.
 // - HP (<768px) tidak memakai komponen ini: tetap header + menu bawah di app/(app)/layout.jsx.
 // Isi menu SELALU dari sectionsFor/quickFor (profil navigasi per jenis bisnis + pengaturan pemilik; sudah tersaring paket, modul aktif, peran).
+import { moduleDetailsPath, requiredPlan } from '@/components/ModuleAccess';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -77,7 +78,7 @@ function useMini() {
   return m;
 }
 
-export function Sidebar({ kos, path, on, admin, onBiz }) {
+export function Sidebar({ kos, path, on, admin, onBiz, moduleAccess }) {
   const home = homeOf(kos);
   const secs = sectionsFor(kos);
   const pins = pinsFor(kos);
@@ -154,6 +155,19 @@ export function Sidebar({ kos, path, on, admin, onBiz }) {
             {gs.map(group)}
           </div>
         ))}
+        {moduleAccess?.modules.some((entry) => entry.locked) && <div className="side-sec">
+          <span className="side-sh">Modul terkunci</span>
+          {moduleAccess.modules.filter((entry) => entry.locked).map((entry) => {
+            const href = moduleDetailsPath(entry);
+            const label = requiredPlan(moduleAccess, entry)?.name || 'Terkunci';
+            return <Link key={entry.code} href={href} className={'side-i' + (on(href) ? ' on' : '')} data-tip={`${entry.name} · ${label}`}>
+              <NavIcon name="lock" size={18} /><span className="side-t"><b>{entry.name}</b><small> · {label}</small></span>
+            </Link>;
+          })}
+        </div>}
+        <Link href="/operasional" className={'side-i' + (on('/operasional') ? ' on' : '')} data-tip="Semua modul">
+          <NavIcon name="/layers" size={20} /><span className="side-t">Semua modul</span>
+        </Link>
       </nav>
       <div className="side-foot">
         {isKuliner(kos) && <img className="fnb-side-mascot" alt="Maskot PRASARA" src="/retail/prasara-maskot.webp" />}

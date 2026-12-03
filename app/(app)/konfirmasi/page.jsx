@@ -132,7 +132,7 @@ function AddService({ kosId, onDone, onClose, kul }) {
 
 export default function Konfirmasi() {
   const router = useRouter();
-  const { kos, kosId, ver, loadKos, pickKos } = useKos();
+  const { kos, kosId, ver, loadKos, pickKos, moduleAccess } = useKos();
   const [d, setD] = useState(null);
   const [err, setErr] = useState(null);
   const [edit, setEdit] = useState(null);
@@ -233,7 +233,9 @@ export default function Konfirmasi() {
         {!owner && <span className="small muted">Anda bisa melengkapi isian; keputusan setujui/tolak/tunda dan aktivasi hanya oleh pemilik.</span>}
       </section>
 
+      {moduleAccess?.smart && <div className="notice good">Modul disiapkan otomatis sesuai kategori dan dapat dibuka menurut paket. <Link href="/operasional">Lihat Modul Bisnis</Link></div>}
       {SECTIONS.map(([k, title]) => {
+        if (k === 'modul' && moduleAccess?.smart) return null;
         const xs = items.filter((x) => x.kind === k);
         if (!xs.length && !(k === 'layanan' && b.type === 'jasa')) return null;
         return (

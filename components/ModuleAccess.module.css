@@ -1,0 +1,12 @@
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr)); gap: 8px; }
+.card { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; padding: 10px; min-height: 52px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; color: var(--fg); text-decoration: none; overflow-wrap: anywhere; }
+.card svg, .details header svg { color: var(--brand-2); flex: none; }
+.card b { flex: 1 1 85px; font-size: .88rem; }
+.details { display: grid; gap: 12px; width: min(100%, 640px); background: var(--surface); border: 1px solid var(--line); padding: clamp(12px, 4vw, 24px); border-radius: 12px; }
+.details header { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.details h1, .details h2, .details p { margin: 0; }
+.details h1 { font-size: clamp(1.4rem, 4vw, 1.85rem); }
+.details h2 { font-size: 1rem; }
+.plans { display: grid; gap: 4px; list-style: none; margin: 0; padding: 0; }
+.plans li { display: flex; flex-wrap: wrap; gap: 3px 12px; justify-content: space-between; padding: 7px 9px; background: var(--sunk); border-radius: 8px; }
+.plans small { font-weight: 400; color: var(--muted); }

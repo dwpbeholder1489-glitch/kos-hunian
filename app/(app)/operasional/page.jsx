@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useKos } from '@/components/KosProvider';
 import NavIcon from '@/components/NavIcon';
+import { ModuleCards, lockedModuleForPath, moduleDetailsPath, requiredPlan } from '@/components/ModuleAccess';
 import PageHelp from '@/components/PageHelp';
 import { PageHeader } from '@/components/Page';
 import SearchBox from '@/components/search/SearchBox';
@@ -13,7 +14,7 @@ import { useBizSearch, readHistory, pushHistory } from '@/lib/search/useBizSearc
 import { groupsFor, subOf, groupIcon } from '@/lib/menu';
 
 export default function Operasional() {
-  const { kos, kosId, user } = useKos();
+  const { kos, kosId, user, moduleAccess } = useKos();
   const [q, setQ] = useState('');
   const [deb, setDeb] = useState('');
   const [open, setOpen] = useState(null);
@@ -31,6 +32,7 @@ export default function Operasional() {
   return (
     <div className="stack">
       <PageHeader title="Modul Bisnis" help={<PageHelp page="operasional" />} />
+      {!term && <ModuleCards access={moduleAccess} kos={kos} />}
       <SearchBox value={q} onChange={setQ} onSubmit={submit} kos={kos} history={hist} inputRef={ref} placeholder="Cari modul, fitur, data, atau laporan…" />
       {term ? (
         <>
@@ -43,9 +45,14 @@ export default function Operasional() {
             <button className="modrow" aria-expanded={open === k} onClick={() => setOpen(open === k ? null : k)}>
               <span className="modic"><NavIcon name={groupIcon(k)} /></span><span className="t"><b>{name}</b><small>{desc}</small></span><Chev down={open === k} />
             </button>
-            {open === k && <div className="modsub">{items.map(([h, l]) => (
-              <Link key={h} href={h}><NavIcon name={h} size={20} /><span className="t"><b>{l}</b>{subOf(h) && <small>{subOf(h)}</small>}</span><Chev /></Link>
-            ))}</div>}
+            {open === k && <div className="modsub">{items.map(([h, l]) => {
+              const lock = lockedModuleForPath(moduleAccess, h);
+              return <Link key={h} href={lock ? moduleDetailsPath(lock) : h}>
+                <NavIcon name={lock ? 'lock' : h} size={20} /><span className="t"><b>{l}</b>{lock
+                  ? <small>{requiredPlan(moduleAccess, lock)?.name || 'Terkunci'}</small>
+                  : subOf(h) && <small>{subOf(h)}</small>}</span><Chev />
+              </Link>;
+            })}</div>}
           </div>
         ))}</div>
       )}

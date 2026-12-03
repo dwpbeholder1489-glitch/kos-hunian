@@ -10,6 +10,7 @@ import { supabase } from '@/lib/supabase';
 import { useKos } from '@/components/KosProvider';
 import PageHelp from '@/components/PageHelp';
 import FiturUpgrade from '@/components/FiturUpgrade';
+import { FeatureInfo } from '@/components/ModuleAccess';
 import Persiapan from '@/components/Persiapan';
 import NavIcon from '@/components/NavIcon';
 import EventCal from '@/components/EventCal';
@@ -38,6 +39,17 @@ const niceMax = (v) => {
 };
 
 export default function BerandaEvent() {
+  const { kos, moduleAccess } = useKos();
+  const project = moduleAccess?.smart && moduleAccess.modules.find((entry) => entry.code === 'u_proyek' && entry.locked && !entry.existingAccess);
+  if (project) return <div className="stack">
+    <h1>Beranda Event</h1>
+    {canArea(kos, 'settings') && <Persiapan kos={kos} />}
+    <FeatureInfo access={moduleAccess} entry={project} kos={kos} />
+  </div>;
+  return <EventDashboard />;
+}
+
+function EventDashboard() {
   const { kos, kosId, ver, user } = useKos();
   const router = useRouter();
   const [month, setMonth] = useState(null);        // null = bulan berjalan (ditentukan server, zona Jakarta)

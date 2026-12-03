@@ -26,6 +26,7 @@ import { isKuliner, typeOf, pathAllowed, pathOfType, tabsFor, homeOf, roleOf, RO
 import { sectionsFor, fourthTab, mainTabOf, groupIcon, pinsFor } from '@/lib/menu';
 import QuickPanel from '@/components/QuickPanel';
 import HomeTop from '@/components/HomeTop';
+import { FeatureInfo, lockedModuleForPath } from '@/components/ModuleAccess';
 import SmartDetailSheet from '@/components/SmartDetailSheet';
 import { logoUrl } from '@/lib/logo';
 import { GuideBoundary, GuideFallback, OnboardingPrompt } from '@/components/InteractiveGuide';
@@ -100,7 +101,7 @@ function useWide() {
 export default function AppLayout({ children }) {
   const path = usePathname();
   const router = useRouter();
-  const { session, list, kos, kosId, pickKos, isAdmin } = useKos();
+  const { session, list, kos, kosId, pickKos, isAdmin, moduleAccess } = useKos();
   const [sheet, setSheet] = useState(null); // 'biz' | 'menu' | 'quick'
   const wide = useWide();
   // Fase 7: catat menu yang dibuka (jumlah saja) & muat pemakaian sendiri untuk urutan tombol (+)
@@ -114,7 +115,9 @@ export default function AppLayout({ children }) {
   const role = roleOf(kos);
   const portfolio = path === '/bisnis';
   const ownsBusiness = list.some((business) => roleOf(business) === 'pemilik');
-  const allowed = portfolio ? ownsBusiness : pathAllowed(kos, path);
+  const moduleMatch = !isDraft(kos) && lockedModuleForPath(moduleAccess, path);
+  const lockedModule = moduleMatch && !moduleMatch.existingAccess ? moduleMatch : null;
+  const allowed = portfolio ? ownsBusiness : !lockedModule && pathAllowed(kos, path);
   const activeTab = own.reduce((active, [href]) => (path === href || path.startsWith(href + '/')) && href.length > active.length ? href : active, '');
   const on = (h) => path === h || (path.startsWith(h + '/') && !activeTab.startsWith(h + '/'));
   const home = homeOf(kos);
@@ -131,7 +134,7 @@ export default function AppLayout({ children }) {
   return (
     <GuideBoundary key={`${session.user.id}:${kosId}:${role}`} scope={`${session.user.id}:${kosId}:${role}`} path={path} kos={kos}>
     <div className="shell" data-accounting={path === '/pembukuan' || undefined} data-fnb={isKuliner(kos) || undefined}>
-      {wide && <Sidebar kos={kos} path={path} on={on} admin={isAdmin} onBiz={() => setSheet('biz')} />}
+      {wide && <Sidebar kos={kos} moduleAccess={moduleAccess} path={path} on={on} admin={isAdmin} onBiz={() => setSheet('biz')} />}
       <div className="shell-main">
       {wide ? <Topbar kos={kos} path={path} bell={bell} share={!kos.closed_at ? <Bagikan /> : null} admin={isAdmin} onMenu={onMenu} onBiz={() => setSheet('biz')} /> : (
       <header className="top">
@@ -169,6 +172,8 @@ export default function AppLayout({ children }) {
           {list.length > 1 && <span className="small muted">Bisnis lain bisa dibuka dengan mengetuk nama bisnis di kiri atas.</span>}</div>
       ) : allowed ? <>{path === home && path !== '/toko' && path !== '/beranda' && !isKuliner(kos) && !isEvent(kos) && <HomeTop kos={kos} />}{path === home && !isDraft(kos) && <ActivationCard />}<Suspense fallback={<p className="muted">Memuat…</p>}><GuideFallback />{path === home && <OnboardingPrompt />}<div data-guide-content style={{ display: "contents" }}>{children}</div></Suspense></> : isDraft(kos) ? (
         <div className="empty"><h2>{kos.name} masih dalam setup</h2><p className="muted">Menu operasional terbuka setelah pemilik meninjau dan mengaktifkan bisnis di Pusat Konfirmasi.</p>{canArea(kos, 'settings') && <Link href="/konfirmasi"><button className="primary">Buka Pusat Konfirmasi</button></Link>}</div>
+      ) : lockedModule ? (
+        <FeatureInfo access={moduleAccess} entry={lockedModule} kos={kos} />
       ) : pathOfType(kos, path) && pathModuleOff(kos, path) ? (
         <div className="empty"><h2>Modul ini sedang nonaktif</h2><p className="muted">Data lamanya tetap tersimpan. Pemilik atau pengelola bisa mengaktifkannya lagi di Pusat konfigurasi.</p>{canArea(kos, 'settings') && <Link href="/konfigurasi"><button className="primary">Buka Pusat konfigurasi</button></Link>}</div>
       ) : pathOfType(kos, path) ? (
