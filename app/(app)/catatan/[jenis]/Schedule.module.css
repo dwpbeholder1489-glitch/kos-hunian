@@ -1,0 +1,50 @@
+.stack { display: grid; gap: 10px; }
+.controls, .dateNav, .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.controls > :first-child { flex: 2 1 175px; }
+.controls > select { width: auto; flex: 1 1 115px; }
+.dateNav { justify-content: space-between; }
+.dateNav b { text-align: center; flex: 1; }
+.dateField { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; font-size: .77rem; }
+.dateField input { width: auto; }
+.caption { color: var(--muted); font-weight: 700; font-size: .78rem; }
+.calendar { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 3px; }
+.dayName { padding: 3px 0; text-align: center; font-size: .72rem; color: var(--muted); }
+.day { min-width: 0; display: grid; justify-items: center; align-content: center; gap: 3px; padding: 4px 0; min-height: 44px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); }
+.day[data-outside=true] { opacity: .65; }
+.day[aria-pressed=true] { color: white; background: #087738; border-color: #087738; }
+.dots { display: flex; justify-content: center; gap: 2px; height: 5px; }
+.dots i, .legend i { display: block; width: 5px; height: 5px; background: var(--session-ink); border-radius: 50%; }
+.day[aria-pressed=true] .dots i { background: white; }
+.legend { display: flex; flex-wrap: wrap; gap: 7px 10px; }
+.legend span { display: inline-flex; gap: 4px; align-items: center; font-size: .74rem; }
+.session[data-color=green], .dots i[data-color=green], .legend span[data-color=green] { --session-ink: #22844f; --session-bg: #e5f5e9; }
+.session[data-color=blue], .dots i[data-color=blue], .legend span[data-color=blue] { --session-ink: #257caa; --session-bg: #e7f3ff; }
+.session[data-color=gold], .dots i[data-color=gold], .legend span[data-color=gold] { --session-ink: #946515; --session-bg: #fff3d8; }
+.session[data-color=purple], .dots i[data-color=purple], .legend span[data-color=purple] { --session-ink: #884aad; --session-bg: #f6ebfa; }
+.sessions, .conflicts { list-style: none; display: grid; gap: 6px; margin: 0; padding: 0; }
+.session { display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 7px; align-items: center; text-align: left;
+  padding: 7px; width: 100%; min-width: 0; border: 1px solid var(--line); border-inline-start: 4px solid var(--session-ink); border-radius: 10px; background: var(--surface); }
+.time { min-width: 42px; background: var(--session-bg); color: var(--session-ink); border-radius: 7px; text-align: center; padding: 4px; }
+.time b, .time small, .sessionCopy b, .sessionCopy small, .sessionEnd small { display: block; }
+.time small, .sessionCopy small, .sessionEnd small { font-size: .7rem; }
+.sessionCopy, .sessionEnd { min-width: 0; overflow-wrap: anywhere; }
+.sessionEnd { text-align: end; }
+.sessionEnd .chip { white-space: normal; font-size: .66rem; }
+.pair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px; }
+.pair > * { min-width: 0; }
+.actions { justify-content: flex-end; }
+.actions :global(.primary) { flex: 1; }
+.roster { display: grid; gap: 6px; overflow: auto; max-height: 230px; min-width: 0; border: 1px solid var(--line); border-radius: 9px; padding: 8px; }
+.roster label { display: flex; align-items: center; gap: 6px; }
+.roster input { min-height: 0; width: 16px; height: 16px; }
+.conflicts li { border-inline-start: 3px solid #bc6747; padding: 6px; background: color-mix(in srgb,#fb9978 12%,var(--surface)); }
+.conflicts small, .person small { display: block; }
+.hero { background: linear-gradient(145deg,#dbf4e6,#edf8f6); color: #173a2c; display: flex; align-items: center; gap: 9px; border-radius: 11px; padding: 12px; }
+.hero[data-swim] { background: linear-gradient(120deg,#c6ebed 10%,#e7f7f6d9 68%),url('/peserta-renang.webp') center / cover; }
+.hero h3, .hero p { margin: 0 0 5px; }
+.badge { display: grid; place-items: center; width: 45px; height: 45px; flex: none; border-radius: 11px; background: #f5fcf6; color: #087738; }
+.person { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 7px; border-bottom: 1px solid var(--line); padding: 5px 0; color: inherit; text-decoration: none; }
+@media (max-width: 359px) {
+  .session { gap: 4px; padding: 5px; }
+  .sessionEnd .chip { max-width: 77px; }
+}

@@ -177,16 +177,27 @@ export default function Catatan() {
               </div></div>; }} />
       )}
       <button className="sm ghost" onClick={() => setArchived(!archived)}>{archived ? '← Kembali ke catatan aktif' : 'Lihat arsip'}</button>
-      {form && <RecordForm attendanceClass={education && o.key === 'absensi' ? relatedClass : null} defaults={initialFields} peserta={peserta} kosId={kosId} cfg={cfg} o={o} rec={form.rec} onClose={() => setForm(null)} onSaved={(id) => { setForm(null); loadRows(); loadRefs(); bump(); if (!form.rec) setOpen(id); }} />}
+      {form && <RecordForm attendanceClass={education && o.key === 'absensi' ? relatedClass : null} attendanceSession={education && o.key === 'absensi' ? relatedSession : null} defaults={initialFields} peserta={peserta} kosId={kosId} cfg={cfg} o={o} rec={form.rec} onClose={() => setForm(null)} onSaved={(id) => { setForm(null); loadRows(); loadRefs(); bump(); if (!form.rec) setOpen(id); }} />}
       {open && <RecordDetail peserta={peserta} kos={kos} expectedObject={o.id} cfg={cfg} id={open} refs={refs} onClose={() => setOpen(null)} onEdit={(rec) => { setOpen(null); setForm({ rec }); }} onChanged={() => { loadRows(); bump(); }} />}
     </Container>
   );
 }
 
-function RecordForm({ attendanceClass, defaults, peserta, kosId, cfg, o, rec, onClose, onSaved }) {
+function RecordForm({ attendanceClass, attendanceSession, defaults, peserta, kosId, cfg, o, rec, onClose, onSaved }) {
   const { kos, ver } = useKos();
   const enrollment = useRelated(kosId,cfg,peserta,enrollmentKeys,ver);
   const classRoster = useRelated(kosId,cfg,Boolean(attendanceClass),rosterKeys,ver);
+  const [sessionPeople,setSessionPeople] = useState(null);
+  useEffect(() => {
+    if (!attendanceSession) return;
+    let active=true;
+    supabase.rpc('edu_schedule_detail',{p_kos:kosId,p_id:attendanceSession}).then(({data,error}) => {
+      if (!active) return;
+      if (error) toast(errMsg(error));
+      else setSessionPeople(new Set(data.people.map((person) => person.id)));
+    });
+    return () => {active=false;};
+  },[kosId,attendanceSession,ver]);
   const fields = fieldsOf(cfg, o.id).filter((f) => !f.hidden_roles?.includes(roleOf(kos)));
   const program = fields.filter((f) => includesKey(programKeys, f));
   const identification = fields.filter((f) => !program.includes(f));
@@ -244,6 +255,8 @@ function RecordForm({ attendanceClass, defaults, peserta, kosId, cfg, o, rec, on
   const refName = (f) => cfg.objects.find((x) => x.id === f.ref_object)?.name || 'data';
   const refOptions = (f) => {
     if (peserta && f.key === 'kelas_id') return classOptions(opts[f.key]);
+    if (attendanceSession && f.key === 'peserta') return (opts[f.key] || []).filter((option) => sessionPeople?.has(option.id) || option.id === rec?.data.peserta);
+    if (attendanceSession && f.key === 'sesi') return (opts[f.key] || []).filter((option) => option.id === attendanceSession);
     if (attendanceClass && f.key === 'peserta') {
       const objectKey = cfg.objects.find((item) => item.id === f.ref_object)?.key;
       const memberIds = new Set((classRoster[objectKey] || []).filter((item) => item.data.kelas_id === attendanceClass).map((item) => item.id));
