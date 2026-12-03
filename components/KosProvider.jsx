@@ -67,11 +67,11 @@ export default function KosProvider({ children }) {
     if (kustom.length) {
       const [ob, ws] = await Promise.all([
         supabase.from('bb_objects').select('kos_id,key,name,icon,workflow,sort').in('kos_id', kustom).eq('active', true).order('sort').then((r) => r.data || [], () => []),
-        supabase.from('bb_workspace').select('kos_id,status,layout').in('kos_id', kustom).then((r) => r.data || [], () => []),
+        supabase.from('bb_workspace').select('kos_id,status,layout,template').in('kos_id', kustom).then((r) => r.data || [], () => []),
       ]);
       for (const id of kustom) {
         const w = ws.find((x) => x.kos_id === id);
-        bb[id] = { menu: ob.filter((o) => o.kos_id === id).sort((a, b) => Number(b.workflow) - Number(a.workflow) || a.sort - b.sort).map((o) => [o.key, o.name, o.icon]), create: w?.layout?.create || [], active: w?.status === 'aktif' };
+        bb[id] = { template: w?.template, menu: ob.filter((o) => o.kos_id === id).sort((a, b) => Number(b.workflow) - Number(a.workflow) || a.sort - b.sort).map((o) => [o.key, o.name, o.icon]), create: w?.layout?.create || [], active: w?.status === 'aktif' };
       }
     }
     data = data.map((k) => ({ ...k, my_role: roles[k.id] || 'pemilik', ent: ents[k.id] || null, modules: mods && mods[k.id] ? mods[k.id] : null, locs: locs[k.id] || null,

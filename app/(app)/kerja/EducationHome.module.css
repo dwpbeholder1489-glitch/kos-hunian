@@ -1,0 +1,30 @@
+.banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: clamp(16px, 3vw, 28px);
+  min-width: 0;
+  border-radius: 16px;
+  background: linear-gradient(115deg, #103c2a, #16764a);
+  color: #fff;
+}
+.banner span { color: #d0f2d9; font-size: .8rem; font-weight: 700; }
+.banner h2 { margin: 4px 0; color: inherit; overflow-wrap: anywhere; }
+.banner p { margin: 0; color: #e3f7e8; }
+.banner svg { flex: none; color: #c4ebcc; }
+.shortcuts { display: flex; flex-wrap: wrap; gap: 8px; }
+.shortcuts a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid #b7d9c2;
+  border-radius: 10px;
+  color: #155837;
+  background: #f1faf3;
+  font-weight: 650;
+  text-decoration: none;
+}
+.shortcuts a:hover { background: #e2f3e6; }

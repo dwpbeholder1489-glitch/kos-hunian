@@ -4,9 +4,12 @@ import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import { useKos } from '@/components/KosProvider';
 import PageHelp from '@/components/PageHelp';
+import NavIcon from '@/components/NavIcon';
+import Persiapan from '@/components/Persiapan';
+import styles from './EducationHome.module.css';
 import { Loading } from '@/components/ui';
 import { angka, rp, errMsg, tgl, today } from '@/lib/format';
-import { canArea, tabsFor } from '@/lib/business';
+import { canArea, isEducation, tabsFor } from '@/lib/business';
 import { PageHeader } from '@/components/Page';
 import Dashboard, { Widget, QuickActions, ActivityList, useActivity, useDashPrefs, KpiGrid } from '@/components/Dashboard';
 import { quickActions } from '@/lib/menu';
@@ -52,6 +55,7 @@ export default function Kerja() {
   const e = err || e2;
   if (e) return <div className="notice bad">{/bb_/.test(e) ? 'Database sedang diperbarui. Coba lagi beberapa menit lagi.' : e}</div>;
   if (!cfg || !d || !home) return <Loading rows={5} />;
+  const education = isEducation(kos);
   const draft = cfg.ws?.status !== 'aktif';
   const objects = cfg.objects.filter((o) => o.active);
   const n = (oid, sid) => d.counts.filter((c) => c.object_id === oid && (sid === undefined || c.status_id === sid)).reduce((a, c) => a + Number(c.n), 0);
@@ -88,6 +92,7 @@ export default function Kerja() {
   prefs.kpiDefaults = kpiCat.map((x) => x.id); // rekomendasi = semua angka dari tata letak jenis usaha
 
   const widgets = [
+    ...(education ? [{ id: 'kpi', title: 'Ringkasan pendidikan', size: 'full', node: <KpiGrid items={kpiItems} prefs={prefs} /> }] : []),
     { id: 'mulai', title: 'Mulai di sini', size: 'full', node: !draft && empty && create.length > 0 && (
       <Widget title="Tampilan bisnis Anda sudah siap">
         <span className="small muted">Menu, formulir, status, laporan, dan dashboard ini sudah disiapkan sesuai jenis usaha{cfg.ws?.main_process ? ` (${cfg.ws.main_process})` : ''}. Tinggal mulai mencatat — semua angka di sini dihitung dari catatan Anda.</span>
@@ -95,7 +100,7 @@ export default function Kerja() {
         {canArea(kos, 'settings') && <span className="small muted">Perlu kolom atau status lain? Ubah kapan saja di <Link href="/builder">Business Builder</Link> — tidak wajib.</span>}
       </Widget>
     ) },
-    { id: 'kpi', title: 'Angka utama', size: 'full', node: <KpiGrid items={kpiItems} prefs={prefs} /> },
+    ...(!education ? [{ id: 'kpi', title: 'Angka utama', size: 'full', node: <KpiGrid items={kpiItems} prefs={prefs} /> }] : []),
     ...(lay ? lay.lists.map((l, i) => ({ id: 'list-' + i, title: l.title, size: i === 0 ? 'wide' : 'normal', node: (
       <Widget title={`${l.title}${l.total > l.rows.length ? ` (${l.total})` : ''}`} action={<Link href={href(l.object)}>Lihat semua</Link>}>
         {l.rows.length === 0 ? <p className="small muted" style={{ margin: 0 }}>Tidak ada.</p> : (
@@ -132,12 +137,23 @@ export default function Kerja() {
     ) },
     { id: 'aktivitas', title: 'Aktivitas terbaru', size: 'normal', node: feed !== null && feed?.length > 0 && <Widget title="Aktivitas terbaru" action={has('/aktivitas') && <Link href="/aktivitas">Riwayat</Link>}><ActivityList rows={feed} /></Widget> },
     { id: 'aksi', title: 'Aksi cepat', size: 'normal', node: quickActions(kos).length > 0 && <Widget title="Aksi cepat"><QuickActions kos={kos} /></Widget> },
+    education && canArea(kos, 'settings') && { id: 'persiapan', title: 'Persiapan bisnis', size: 'full', node: <Persiapan kos={kos} /> },
     { id: 'catatan', title: 'Catatan notifikasi', size: 'full', node: <span className="small muted">Pengingat saat ini tampil di Dashboard ini (Lewat batas waktu, Tugas saya, daftar terdekat) dan Ringkasan pemilik. Email/WhatsApp otomatis untuk bisnis ini belum tersedia.</span> },
   ];
   return (
-    <Dashboard id="kerja" kosId={kosId} widgets={widgets} prefs={prefs} kpis={kpiCat} header={(atur) => <>
-      <PageHeader title="Dashboard" help={<PageHelp page="kerja" />} desc={cfg.ws?.main_process ? `Alur utama: ${cfg.ws.main_process}` : 'Ringkasan catatan, tugas, dan batas waktu'}
+    <Dashboard id="kerja" kosId={kosId} widgets={widgets.filter(Boolean)} prefs={prefs} kpis={kpiCat} header={(atur) => <>
+      {education && <section className={styles.banner} aria-label="Pendidikan & Pelatihan">
+        <div><span>Pendidikan &amp; Pelatihan</span><h2>{kos.name}</h2><p>Pantau peserta dan tagihan dari satu beranda.</p></div>
+        <NavIcon name="/catatan/siswa" size={44} />
+      </section>}
+      <PageHeader title={education ? 'Beranda Pendidikan' : 'Dashboard'} help={<PageHelp page="kerja" />} desc={cfg.ws?.main_process ? `Alur utama: ${cfg.ws.main_process}` : 'Ringkasan catatan, tugas, dan batas waktu'}
         actions={<>{atur}{!draft && create.slice(0, 1).map((c) => <Link key={c.key} href={`${href(c.key)}?baru=1`}><button className="primary">+ {c.name}</button></Link>)}</>} />
+      {education && !draft && <nav className={styles.shortcuts} aria-label="Modul pendidikan">
+        {tabsFor(kos).filter(([path]) => path.startsWith('/catatan/')).map(([path, label]) => (
+          <Link key={path} href={path}><NavIcon name={path} size={20} />{label}</Link>
+        ))}
+        <Link href="/operasional"><NavIcon name="/operasional" size={20} />Semua modul</Link>
+      </nav>}
       {draft && <div className="notice">Bisnis ini belum diaktifkan. {canArea(kos, 'settings') ? <>Tampilannya sudah disiapkan sesuai jenis usaha — buka <Link href="/konfirmasi">Pusat Konfirmasi</Link> lalu tekan <b>Aktifkan</b>. Mengubah isi di <Link href="/builder">Business Builder</Link> tidak wajib.</> : 'Minta pemilik mengaktifkan bisnis di Pusat Konfirmasi.'}</div>}
     </>} />
   );

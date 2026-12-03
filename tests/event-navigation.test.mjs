@@ -51,3 +51,20 @@ test('event menu groups do not overwrite other business menus (kos "Booking" gro
   assert.ok(g, 'kelompok booking kamar ada');
   assert.notEqual(g[1], 'Booking & Pesanan', 'label kos tidak boleh tertimpa label Event');
 });
+
+test('education workspaces surface the existing student module and keep the center action', () => {
+  const workspace = { business_type: 'kustom', bb: { active: true, create: ['siswa', 'tagihan'], menu: [['tagihan', 'Tagihan les'], ['siswa', 'Siswa']] } };
+  for (const kos of [
+    { ...workspace, category_code: 'pendidikan' },
+    { ...workspace, template_code: 'bb_pendidikan' },
+    { ...workspace, category_code: 'lainnya', bb: { ...workspace.bb, template: 'bb_pendidikan' } },
+  ]) {
+    assert.equal(typeOf(kos).name, 'Pendidikan & Pelatihan');
+    assert.equal(homeOf(kos), '/kerja');
+    assert.equal(mainTabOf(kos)[0], '/catatan/siswa');
+    assert.ok(tabsFor(kos).some(([path]) => path === '/catatan/tagihan'));
+    assert.equal(workspacePreview(kos).bottom[2], '+');
+  }
+  assert.equal(typeOf({ ...workspace, name: 'Les contoh' }).name, 'Bisnis lain (Business Builder)');
+  assert.equal(typeOf({ ...workspace, category_code: 'event', template_code: 'bb_pendidikan' }).name, 'Event Organizer');
+});
