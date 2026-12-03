@@ -65,6 +65,9 @@ test('education workspaces surface the existing student module and keep the cent
     assert.ok(tabsFor(kos).some(([path]) => path === '/catatan/tagihan'));
     assert.equal(workspacePreview(kos).bottom[2], '+');
   }
+  const training = { ...workspace, category_code: 'pendidikan',
+    bb: { ...workspace.bb, menu: [['tagihan', 'Tagihan'], ['peserta', 'Peserta']] } };
+  assert.equal(mainTabOf(training)[0], '/catatan/peserta');
   assert.equal(typeOf({ ...workspace, name: 'Les contoh' }).name, 'Bisnis lain (Business Builder)');
   assert.equal(typeOf({ ...workspace, category_code: 'event', template_code: 'bb_pendidikan' }).name, 'Event Organizer');
 });
