@@ -8,7 +8,7 @@ export const maxDuration = 30;
 
 const BUCKET = 'lampiran';
 const MAX = 4 * 1024 * 1024; // batas body Vercel ±4,5 MB
-const ENTITIES = ['bb_record', 'svc_order', 'maint_ticket', 'occupant', 'expense', 'project', 'room_item', 'room_inspection', 'contract', 'edu_admission'];
+const ENTITIES = ['bb_record', 'svc_order', 'maint_ticket', 'occupant', 'expense', 'project', 'room_item', 'room_inspection', 'contract', 'edu_admission', 'edu_instructor'];
 const json = (b, s = 200) => Response.json(b, { status: s });
 const clean = (m) => String(m || 'Gagal').replace(/^BATAS_GRATIS:\s*/, '');
 
@@ -68,6 +68,9 @@ export async function POST(req) {
   if (buf.length > MAX) return json({ error: 'File terlalu besar (maks 4 MB)' }, 400);
   const mime = sniff(buf);
   if (!mime) return json({ error: 'Jenis file tidak didukung. Pakai foto (JPG/PNG) atau PDF.' }, 400);
+  if (entity === 'edu_instructor' && (mime !== 'image/jpeg' || file.name !== 'foto-pengajar.jpg')) {
+    return json({ error: 'Unggah foto pengajar dalam format JPEG dari profil pengajar.' }, 400);
+  }
   const { data: prep, error: e1 } = await user.rpc('att_prepare', { p_entity: entity, p_id: id, p_name: String(file.name || ''), p_mime: mime, p_size: buf.length });
   if (e1) return json({ error: clean(e1.message), limit: /^BATAS_GRATIS/.test(e1.message) }, 400);
   try {

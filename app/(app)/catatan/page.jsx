@@ -168,7 +168,7 @@ export default function Catatan() {
                 {late && <span className="chip bad">Lewat {s.sla_hours} jam</span>}
               </div>; } },
           ]}
-          card={(r) => { const s = statusById(cfg, r.status_id); const late = s?.sla_hours && !s.is_final && Date.now() - new Date(r.status_since).getTime() > s.sla_hours * 36e5; return <div className="dt-row">{peserta && <ParticipantAvatar id={r.id} name={r.title}/>}<div className="stack" style={{ gap: 2 }}><b className="small">{r.title || r.number}</b>
+          card={(r) => { const s = statusById(cfg, r.status_id); const late = s?.sla_hours && !s.is_final && Date.now() - new Date(r.status_since).getTime() > s.sla_hours * 36e5; return <div className="dt-row">{peserta && <ParticipantAvatar id={r.id} name={r.title} version={ver}/>}<div className="stack" style={{ gap: 2 }}><b className="small">{r.title || r.number}</b>
                 <span className="small muted">{(peserta && r.data.nomor_peserta) || r.number}{listF.map((f) => r.data[f.key] != null && r.data[f.key] !== '' ? ` · ${f.type === 'boolean' ? (r.data[f.key] ? f.label : '') : show(f, r.data[f.key], refs)}` : '').join('')}</span>
                 {peserta ? <span className={styles.statusText}>● {statusOf(r,cfg)}</span> : <span className="small muted">{waktu(r.created_at)}{r.assigned_to ? ` · ${r.assigned_to}` : ''}</span>}</div><div className="stack" style={{ gap: 4, alignItems: 'flex-end' }}>
                 {!peserta && s && <span className={'chip ' + s.tone}>{s.label}</span>}
@@ -381,7 +381,7 @@ function RecordDetail({ peserta, kos, cfg, id, expectedObject, refs, onClose, on
       headerActions={!rec.archived_at && <button type="button" className="sm ghost" aria-label="Ubah peserta" onClick={() => onEdit(rec)}><span aria-hidden="true">✎</span></button>}>
       {peserta && <>
         <div className={styles.profileHero} data-swim={/renang|swim/i.test(kos.name + ' ' + (refs.get(rec.data.program) || rec.data.kelas || '')) || undefined}>
-          <div className={styles.profileIdentity}><ParticipantAvatar id={rec.id} name={rec.title}/>
+          <div className={styles.profileIdentity}><ParticipantAvatar id={rec.id} name={rec.title} version={ver} editable={!rec.archived_at} onChanged={onChanged}/>
             <div><h3>{rec.title || rec.number}</h3><div className="row"><span className="chip info">{displayNumber}</span><span className="chip good">● {statusOf(rec,cfg)}</span></div></div>
           </div>
           <div className={styles.profileMeta}>
