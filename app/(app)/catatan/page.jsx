@@ -148,7 +148,7 @@ export default function Catatan() {
           <button className="sm ghost" aria-pressed={reversed} aria-label="Balik urutan" onClick={() => setReversed(!reversed)}><NavIcon name="swap" size={16}/></button>
         </>}
       </div>}
-      {!rows ? <Loading /> : shown.length === 0 ? <Empty title={archived ? 'Tidak ada arsip' : `Belum ada ${o.name.toLowerCase()}`} text={archived ? '' : `Tekan + ${o.name} untuk mencatat.`} /> : (
+      {!rows ? <Loading /> : shown.length === 0 ? <Empty title={archived ? 'Tidak ada arsip' : `Belum ada ${o.name.toLowerCase()}`} text={archived ? '' : peserta ? 'Tekan Tambah Peserta untuk membuat catatan pertama.' : `Tekan + ${o.name} untuk mencatat.`} /> : (
         <DataTable rows={sorted} caption={peserta ? 'Peserta' : o.name} onRow={(r) => setOpen(r.id)} rowLabel={(r) => r.title || r.number} pageSize={peserta ? 10 : 50}
           columns={[
             { key: 'no', label: 'Nomor', sort: (r) => r.number, render: (r) => <span style={{ whiteSpace: 'nowrap' }}>{peserta ? r.data.nomor_peserta || r.number : r.number}</span> },

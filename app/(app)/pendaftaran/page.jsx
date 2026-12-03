@@ -76,7 +76,7 @@ export default function Pendaftaran() {
         {key:'status',label:'Status',render:(r)=>statusChip(r.status)},
       ]}
       card={(r) => <div className={styles.row}><ParticipantAvatar entity="edu_admission" id={r.id} name={r.identity_data.name}/><span className="main"><b>{r.identity_data.name}</b><small>{programName(r.program_id) || r.package_name}</small><small className="muted">Daftar: {tglTs(r.created_at)} · {r.source}</small></span>{statusChip(r.status)}</div>}/>
-      : <Empty title="Belum ada pendaftaran yang cocok" text={data.rows.length ? 'Ubah pencarian atau filter status.' : 'Tekan + Pendaftaran untuk menambah calon peserta.'}/>}
+      : <Empty title="Belum ada pendaftaran yang cocok" text={data.rows.length ? 'Ubah pencarian atau filter status.' : 'Tekan Pendaftaran Baru untuk menambah calon peserta.'}/>}
     {creating && <NewAdmission kosId={kosId} catalog={catalog} onClose={() => setCreating(false)} onSaved={(id) => {setCreating(false); setOpen(id); bump();}}/>}
     {current && <AdmissionDetail key={current.id} row={current} catalog={catalog} kos={kos} onClose={() => setOpen(null)} onChanged={bump}/>}
   </ModulePage>;
