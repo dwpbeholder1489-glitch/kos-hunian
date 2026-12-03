@@ -11,6 +11,7 @@ import { PageHeader } from '@/components/Page';
 import SearchBox from '@/components/search/SearchBox';
 import SearchResults from '@/components/search/SearchResults';
 import { useBizSearch, readHistory, pushHistory } from '@/lib/search/useBizSearch';
+import { isEducation } from '@/lib/business';
 import { groupsFor, subOf, groupIcon } from '@/lib/menu';
 
 export default function Operasional() {
@@ -31,7 +32,7 @@ export default function Operasional() {
   const submit = (t) => { const v = String(t ?? q).trim(); setQ(v); setDeb(v); if (v) setHist(pushHistory(user?.id, kosId, v)); };
   return (
     <div className="stack">
-      <PageHeader title="Modul Bisnis" help={<PageHelp page="operasional" />} />
+      <PageHeader title={isEducation(kos) ? "Semua Modul" : "Modul Bisnis"} help={<PageHelp page="operasional" />} />
       {!term && <ModuleCards access={moduleAccess} kos={kos} />}
       <SearchBox value={q} onChange={setQ} onSubmit={submit} kos={kos} history={hist} inputRef={ref} placeholder="Cari modul, fitur, data, atau laporan…" />
       {term ? (
