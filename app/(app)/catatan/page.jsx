@@ -21,6 +21,7 @@ import { useBuilder, fieldsOf, statusesOf, statusById, show, initialData, outDat
 const participantKeys = ['siswa', 'peserta'];
 const evaluationKeys = ['evaluasi'];
 const enrollmentKeys = ['kelas'];
+const rosterKeys = ['siswa','peserta','sesi'];
 const relationshipKeys = ['kelas','sesi','absensi','evaluasi','materi_tugas','sertifikat','tagihan'];
 const operationalKeys = relationshipKeys.filter((key) => key !== 'tagihan');
 const programKeys = ['kelas_id','kelas', 'program', 'mulai', 'pelatih', 'tutor', 'pengajar', 'jadwal'];
@@ -45,6 +46,7 @@ export default function Catatan() {
   const requestedForm = search.get('baru');
   const relatedParticipant = search.get('peserta');
   const relatedClass = search.get('kelas');
+  const relatedSession = search.get('sesi');
   const relatedProgram = search.get('program');
   const jenis = params?.jenis ? decodeURIComponent(params.jenis) : null; // /catatan/<jenis> = menu per jenis data (mis. Acara, Klien)
   const [obj, setObj] = useState(null);
@@ -103,7 +105,8 @@ export default function Catatan() {
   const shown = (rows || []).filter((r) => {
     const s = statusById(cfg, r.status_id);
     if (relatedParticipant && r.data.peserta !== relatedParticipant && r.data.siswa !== relatedParticipant) return false;
-    if (relatedClass && r.data.kelas_id !== relatedClass) return false;
+    if (relatedClass && o.key !== 'absensi' && r.data.kelas_id !== relatedClass) return false;
+    if (relatedSession && o.key === 'absensi' && r.data.sesi !== relatedSession) return false;
     if (relatedProgram && r.data.program !== relatedProgram) return false;
     if (peserta && flt.participantStatus && statusOf(r,cfg) !== flt.participantStatus) return false;
     if (o.workflow && !archived) { if (st === 'aktif' ? s?.is_final : st !== 'semua' && r.status_id !== st) return false; }
@@ -116,6 +119,7 @@ export default function Catatan() {
   const initialFields = Object.fromEntries(fields.filter((f) => f.type === 'reference' && f.ref_object === participantObject?.id && relatedParticipant).map((f) => [f.key,relatedParticipant]));
   if (relatedProgram && fields.some((f) => f.key === 'program' && f.type === 'reference')) initialFields.program = relatedProgram;
   if (relatedClass && fields.some((f) => f.key === 'kelas_id')) initialFields.kelas_id = relatedClass;
+  if (relatedSession && o.key === 'absensi' && fields.some((f) => f.key === 'sesi')) initialFields.sesi = relatedSession;
   const cnt = (id) => (rows || []).filter((r) => r.status_id === id).length;
 
   const Container = peserta ? ModulePage : 'div';
@@ -130,6 +134,7 @@ export default function Catatan() {
       {peserta && rows && <ParticipantSummary rows={rows} cfg={cfg}/>}
       {education && participantKey && <ParticipantNav objects={objects} current={o.key} participantKey={participantKey}/>}
       {(!education || !participantKey) && objects.length > 1 && <div className="seg" style={{ overflowX: 'auto', flexWrap: 'nowrap' }}>{objects.map((x) => <button key={x.id} className={x.id === obj ? 'on' : ''} onClick={() => pick(x)} style={{ whiteSpace: 'nowrap' }}>{x.icon} {x.name}</button>)}</div>}
+      {education && relatedClass && <Link href={`/catatan/kelas?buka=${encodeURIComponent(relatedClass)}`}>← Kembali ke kelas</Link>}
       {relatedParticipant && participantKey && <div className="row between"><span className="small">Catatan untuk {refs.get(relatedParticipant) || 'peserta terpilih'}</span><Link href={`/catatan/${participantKey}?buka=${encodeURIComponent(relatedParticipant)}`}>Kembali ke peserta</Link></div>}
       {o.workflow && !archived && rows && <div className="seg" style={{ overflowX: 'auto', flexWrap: 'nowrap' }}>
         {[['aktif', `Belum selesai (${rows.filter((r) => !statusById(cfg, r.status_id)?.is_final).length})`], ...sts.map((s) => [s.id, `${s.label} (${cnt(s.id)})`]), ['semua', 'Semua']].map(([k, l]) => <button key={k} className={st === k ? 'on' : ''} onClick={() => setSt(k)} style={{ whiteSpace: 'nowrap' }}>{l}</button>)}
@@ -172,15 +177,16 @@ export default function Catatan() {
               </div></div>; }} />
       )}
       <button className="sm ghost" onClick={() => setArchived(!archived)}>{archived ? '← Kembali ke catatan aktif' : 'Lihat arsip'}</button>
-      {form && <RecordForm defaults={initialFields} peserta={peserta} kosId={kosId} cfg={cfg} o={o} rec={form.rec} onClose={() => setForm(null)} onSaved={(id) => { setForm(null); loadRows(); loadRefs(); bump(); if (!form.rec) setOpen(id); }} />}
+      {form && <RecordForm attendanceClass={education && o.key === 'absensi' ? relatedClass : null} defaults={initialFields} peserta={peserta} kosId={kosId} cfg={cfg} o={o} rec={form.rec} onClose={() => setForm(null)} onSaved={(id) => { setForm(null); loadRows(); loadRefs(); bump(); if (!form.rec) setOpen(id); }} />}
       {open && <RecordDetail peserta={peserta} kos={kos} expectedObject={o.id} cfg={cfg} id={open} refs={refs} onClose={() => setOpen(null)} onEdit={(rec) => { setOpen(null); setForm({ rec }); }} onChanged={() => { loadRows(); bump(); }} />}
     </Container>
   );
 }
 
-function RecordForm({ defaults, peserta, kosId, cfg, o, rec, onClose, onSaved }) {
+function RecordForm({ attendanceClass, defaults, peserta, kosId, cfg, o, rec, onClose, onSaved }) {
   const { kos, ver } = useKos();
   const enrollment = useRelated(kosId,cfg,peserta,enrollmentKeys,ver);
+  const classRoster = useRelated(kosId,cfg,Boolean(attendanceClass),rosterKeys,ver);
   const fields = fieldsOf(cfg, o.id).filter((f) => !f.hidden_roles?.includes(roleOf(kos)));
   const program = fields.filter((f) => includesKey(programKeys, f));
   const identification = fields.filter((f) => !program.includes(f));
@@ -236,10 +242,23 @@ function RecordForm({ defaults, peserta, kosId, cfg, o, rec, onClose, onSaved })
     toast(photoWarning || (rec ? 'Perubahan disimpan' : `${o.name} ${data.number} dicatat`)); onSaved(id);
   };
   const refName = (f) => cfg.objects.find((x) => x.id === f.ref_object)?.name || 'data';
+  const refOptions = (f) => {
+    if (peserta && f.key === 'kelas_id') return classOptions(opts[f.key]);
+    if (attendanceClass && f.key === 'peserta') {
+      const objectKey = cfg.objects.find((item) => item.id === f.ref_object)?.key;
+      const memberIds = new Set((classRoster[objectKey] || []).filter((item) => item.data.kelas_id === attendanceClass).map((item) => item.id));
+      return (opts[f.key] || []).filter((option) => memberIds.has(option.id) || option.id === rec?.data.peserta);
+    }
+    if (attendanceClass && f.key === 'sesi') {
+      const sessionIds = new Set((classRoster.sesi || []).filter((item) => item.data.kelas_id === attendanceClass).map((item) => item.id));
+      return (opts[f.key] || []).filter((option) => sessionIds.has(option.id) || option.id === rec?.data.sesi);
+    }
+    return opts[f.key];
+  };
   const fieldNode = (f) => f.type === 'boolean'
     ? <div key={f.key}><FieldInput f={f} value={d[f.key]} onChange={(v) => setD({ ...d, [f.key]: v })} />{f.help && <span className="small muted">{f.help}</span>}</div>
     : <Field key={f.key} label={`${f.label}${f.required ? ' *' : ''}`} hint={f.help || (f.type === 'reference' && !(opts[f.key] || []).length ? `Belum ada ${refName(f)}. Tambahkan dari Modul Pendidikan.` : undefined)}>
-        <FieldInput f={f} value={d[f.key]} onChange={(v) => updateField(f.key,v)} refOpts={peserta && f.key === 'kelas_id' ? classOptions(opts[f.key]) : opts[f.key]} />
+        <FieldInput f={f} value={d[f.key]} onChange={(v) => updateField(f.key,v)} refOpts={refOptions(f)} />
       </Field>;
   const chooseFields = (keys) => keys.map((key) => visible.find((f) => f.key === key)).filter(Boolean).map(fieldNode);
   const groupedKeys = [o.title_field,'nomor_peserta','jenis_kelamin','tanggal_lahir','wali','no_hp','hubungan','status_peserta'];

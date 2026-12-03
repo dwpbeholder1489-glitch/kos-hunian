@@ -6,8 +6,8 @@ import { supabase } from '@/lib/supabase';
 import { useKos } from '@/components/KosProvider';
 import { canArea } from '@/lib/business';
 import { angka, errMsg, rp, tgl } from '@/lib/format';
-import { PageHeader, DataTable, FilterToolbar } from '@/components/Page';
-import PageHelp from '@/components/PageHelp';
+import { DataTable, FilterToolbar } from '@/components/Page';
+import { ModulePage, ModuleHero, ModuleActions } from '@/components/ModulePage';
 import NavIcon from '@/components/NavIcon';
 import { Empty, Field, Loading, Sheet } from '@/components/ui';
 import { EducationFacts, EducationPanel, EducationStats, EducationSteps, EducationTabs } from '@/components/Education';
@@ -54,12 +54,14 @@ export default function ProgramPaket() {
   const programs = data.programs.filter((p) => matches(p,p.description) && (tab !== 'curriculum' || p.curriculum.trim()));
   const packages = data.packages.filter((p) => matches(p,findProgram(p.program_id)?.name));
   const detail = selected ? findProgram(selected.id) : null;
-  const capacity = data.programs.filter((p) => p.active).reduce((n,p) => n + p.capacity * p.class_count,0);
+  const capacity = data.classes.filter((c) => c.status !== 'Selesai' && findProgram(c.program_id)?.active).reduce((n,c) => n + Number(c.capacity ?? findProgram(c.program_id)?.capacity ?? 0),0);
   const occupied = data.programs.filter((p) => p.active).reduce((n,p) => n + p.occupied,0);
-  return <div className={styles.screen}>
-    <PageHeader title={<span className={styles.heading}><NavIcon name="/layanan"/>Program &amp; Paket</span>} desc="Kelola program, kurikulum, paket, dan tarif pelatihan." help={<PageHelp page="program-paket"/>}
-      actions={canEdit && (tab === 'packages' ? <button type="button" className="primary" disabled={!data.programs.length} onClick={() => setPack({})}>+ Paket</button> :
-        <button type="button" className="primary" onClick={() => setEditing({})}>+ Program</button>)}/>
+  return <ModulePage>
+    <ModuleHero title="Program & Paket" desc="Kelola program, kurikulum, paket, dan tarif pelatihan." art="konfigurasi" help="program-paket"/>
+    <ModuleActions items={[
+      canEdit && {key:'program',label:'Tambah Program',icon:'plus',primary:tab !== 'packages',onClick:() => setEditing({})},
+      canEdit && {key:'paket',label:'Tambah Paket',icon:'/tagihan',primary:tab === 'packages',disabled:!data.programs.length,onClick:() => setPack({})},
+    ]}/>
     <EducationTabs tabs={[['programs',`Program (${data.programs.length})`],['packages',`Paket (${data.packages.length})`],['curriculum','Kurikulum']]} active={tab} onChange={setTab}/>
     <EducationStats items={[
       ['Program aktif',data.programs.filter((p) => p.active).length,'/layanan','green'],['Paket aktif',data.packages.filter((p) => p.active).length,'/tagihan','gold'],
@@ -86,7 +88,7 @@ export default function ProgramPaket() {
       onEdit={() => {setSelected(null);setEditing(detail);}} onPackage={(value) => setPack(value)}/>}
     {editing && canEdit && <ProgramForm kosId={kosId} program={editing.id ? editing : null} onClose={() => setEditing(null)} onSaved={(id) => {setEditing(null);setSelected({id,tab:'info'});bump();}}/>}
     {pack && canEdit && <PackageForm kosId={kosId} item={pack} programs={data.programs} onClose={() => setPack(null)} onSaved={() => {setPack(null);bump();}}/>}
-  </div>;
+  </ModulePage>;
 }
 
 function ProgramDetail({program:p,tab,packages,classes,onClose,onEdit,canEdit,canFinance,studentKey,onPackage}) {

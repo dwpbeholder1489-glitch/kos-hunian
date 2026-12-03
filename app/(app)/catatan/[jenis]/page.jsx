@@ -1,9 +1,13 @@
 'use client';
-// Menu per jenis data bisnis kustom (mis. /catatan/acara, /catatan/klien) — memakai halaman Catatan yang sama.
 import { useParams } from 'next/navigation';
+import { useKos } from '@/components/KosProvider';
+import { isEducation } from '@/lib/business';
 import Catatan from '../page';
+import Classes from './Classes';
 
 export default function CatatanJenis() {
   const { jenis } = useParams();
-  return <Catatan key={jenis} />;
+  const { kos } = useKos();
+  if (jenis === 'kelas' && isEducation(kos)) return <Classes/>;
+  return <Catatan key={jenis}/>;
 }

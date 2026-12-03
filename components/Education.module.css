@@ -47,3 +47,14 @@
 .photoPick { min-height: 70px; display: grid; place-content: center; justify-items: center; gap: 4px; position: relative; border: 1px dashed #bfccc2; border-radius: 10px; background: #f5faf6; text-align: center; font-size: .74rem; overflow-wrap: anywhere; }
 .photoPick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .photoPick:focus-within { outline: 2px solid #157248; }
+.classOccupancy { display: grid; gap: 4px; min-width: 0; }
+.classOccupancy progress { width: 100%; max-width: 130px; height: 7px; accent-color: #087731; }
+.classFilters { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.classFilters > :first-child { flex: 2 1 210px; }
+.classFilters > select { flex: 1 1 130px; width: auto; }
+.weekdays { border: 1px solid #e0ebe3; border-radius: 8px; display: flex; flex-wrap: wrap; gap: 6px; padding: 7px; min-width: 0; }
+.weekdays label { display: inline-flex; gap: 3px; align-items: center; font-size: .78rem; }
+.weekdays input, .classQueue input { width: 16px; height: 16px; min-height: 0; }
+.classQueue { display: grid; gap: 6px; max-height: 260px; overflow: auto; }
+.classMember { gap: 7px; }
+.classMember small { display: block; }
