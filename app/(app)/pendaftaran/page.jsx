@@ -8,6 +8,7 @@ import { canArea } from '@/lib/business';
 import { errMsg, rp, tgl, tglTs } from '@/lib/format';
 import { DataTable, FilterToolbar } from '@/components/Page';
 import { ModulePage, ModuleHero, ModuleActions, ModuleNote } from '@/components/ModulePage';
+import NavIcon from '@/components/NavIcon';
 import Lampiran from '@/components/Lampiran';
 import { Empty, Loading, Sheet, toast } from '@/components/ui';
 import { AdmissionForm, AdmissionActions, useAdmissionForm, EducationPanel, EducationTabs, EducationStats, EducationFacts, registrationNumber } from '@/components/Education';
