@@ -37,7 +37,7 @@ function ModuleGrid({ access, menu, studentPath }) {
     ['/catatan/kelas','Kelas','/kamar'],['/catatan/sesi','Jadwal','/jadwal'],
     ['/catatan/absensi','Absensi','/persetujuan'],['/catatan/evaluasi','Progres','/analisis'],
     ['/catatan/materi_tugas','Materi & Tugas','/buku-besar'],['/catatan/sertifikat','Sertifikat','/dokumen'],
-    ['/laporan-analisis','Laporan','/laporan'],['/operasional','Semua Modul','/operasional'],
+    ['/laporan-analisis','Laporan','/laporan'],['/pengajar','Pengajar','/karyawan'],['/operasional','Semua Modul','/operasional'],
   ];
   return <nav className={styles.modules} aria-label="Pintasan modul pendidikan">{links.filter(([href]) => href === '/operasional' || menu.has(href) || lockedModuleForPath(access,href)).map(([href,label,icon]) => {
     const locked = lockedModuleForPath(access,href);

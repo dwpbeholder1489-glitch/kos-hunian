@@ -11,6 +11,7 @@ import { EducationFacts, EducationPanel, EducationStats, EducationSteps, Educati
 import { FilterToolbar } from '@/components/Page';
 import { Empty, Field, Loading, Sheet, toast } from '@/components/ui';
 import NavIcon from '@/components/NavIcon';
+import InstructorOptions from '@/components/InstructorOptions';
 import { ParticipantAvatar } from '../ParticipantViews';
 import styles from './Schedule.module.css';
 
@@ -46,6 +47,8 @@ export default function Schedule() {
   const {kos,kosId,ver,bump} = useKos();
   const search = useSearchParams();
   const queryId=search.get('buka'), queryNew=search.get('baru'), queryClass=search.get('kelas');
+  const queryTrainer=search.get('pengajar');
+  const nameKey=(value)=>value?.trim().toLowerCase().replace(/\s+/g,' ');
   const [catalog,setCatalog] = useState(null);
   const [calendar,setCalendar] = useState(null);
   const [error,setError] = useState('');
@@ -81,7 +84,7 @@ export default function Schedule() {
     const hue=Math.round((index*137.508)%360);
     return {style:{'--session-ink':`hsl(${hue} 57% 36%)`,'--session-bg':`hsl(${hue} 62% 93%)`}};
   };
-  const rows = calendar.sessions.filter((s) => (!queryClass || s.class_id===queryClass) && (!status || s.status===status) &&
+  const rows = calendar.sessions.filter((s) => (!queryClass || s.class_id===queryClass) && (!status || s.status===status) && (!queryTrainer || nameKey(s.trainer)===nameKey(queryTrainer)) &&
     [s.name,s.class_name,s.program_name,s.trainer,s.location].some((v) => v?.toLowerCase().includes(q.trim().toLowerCase())));
   const daily = rows.filter((s) => dateOf(s.start_at)===anchor);
   const go = (dir) => setAnchor((current) => mode==='day' ? addDays(current,dir) : mode==='week' ? addDays(current,dir*7) : monthStart(current,dir));
@@ -93,6 +96,7 @@ export default function Schedule() {
       canEdit && {key:'new',label:'Tambah Jadwal / Sesi',icon:'plus',primary:true,onClick:() => setEditing({class_id:queryClass || '',date:anchor})},
       {key:'calendar',label:'Kalender Mingguan',icon:'/jadwal',onClick:() => {setMode('week');setStatus('');}},
     ]}/>
+    {queryTrainer && <ModuleNote>Pengajar: <strong>{queryTrainer}</strong> · <Link href="/catatan/sesi">Lihat semua pengajar</Link></ModuleNote>}
     {queryClass && <Link href={`/catatan/kelas?buka=${encodeURIComponent(queryClass)}`}>← Kembali ke kelas</Link>}
     <EducationStats items={[
       ['Hari ini',angka(calendar.stats.today),'/jadwal','green'],['Minggu ini',angka(calendar.stats.week),'/jadwal','blue'],
@@ -237,7 +241,8 @@ function SessionForm({initial,catalog,sessions,onClose,onSaved}) {
       </>}
       {step===1 && <>
         <EducationPanel title="Pengajar & Peserta" icon="/penghuni">
-          {input('trainer','Nama pengajar / pelatih',{maxLength:120,placeholder:'Contoh: Coach Andi'})}
+          <InstructorOptions id="schedule-instructor-options"/>
+          {input('trainer','Nama pengajar',{list:'schedule-instructor-options',maxLength:120,placeholder:'Pilih atau isi nama pengajar'})}
           {pickedClass&&<Field label="Peserta sesi"><select value={data.people_mode} onChange={(e)=>update('people_mode',e.target.value)}>
             <option value="class">Ikuti anggota kelas</option><option value="selected">Pilih peserta</option></select></Field>}
           {data.people_mode==='selected'&&<fieldset className={styles.roster}><legend>Pilih peserta (opsional)</legend>{participants.filter((p)=>p.status!=='Selesai' || data.participants.includes(p.id)).map((p)=><label key={p.id}>

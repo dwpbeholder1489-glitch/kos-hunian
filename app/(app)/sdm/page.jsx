@@ -8,7 +8,7 @@ import { useKos } from '@/components/KosProvider';
 import { ModulePage, ModuleHero, ModuleTabs, ModuleMetrics, ModuleSection, ModuleNote, ModuleFilter } from '@/components/ModulePage';
 import { Sheet, Field, Loading, Empty, run, toast } from '@/components/ui';
 import { rp, angka, parseRp, tgl, today, errMsg } from '@/lib/format';
-import { canArea } from '@/lib/business';
+import { canArea, isEducation } from '@/lib/business';
 
 const ST = { hadir: ['Hadir', 'good'], izin: ['Izin', 'info'], sakit: ['Sakit', 'info'], cuti: ['Cuti', 'info'], alpa: ['Alpa', 'bad'], libur: ['Libur', 'void'] };
 const PAY = { bulanan: 'Bulanan', harian: 'Harian', per_jam: 'Per jam' };
@@ -26,7 +26,9 @@ export default function SDM() {
   const [payrollPeriod, setPayrollPeriod] = useState(null);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get('tab') !== 'gaji') return;
+    const target = params.get('tab');
+    if (['hari', 'karyawan', 'jadwal'].includes(target)) { setTab(target); return; }
+    if (target !== 'gaji') return;
     const period = params.get('periode');
     if (/^\d{4}-(0[1-9]|1[0-2])$/.test(period || '') && period <= today().slice(0, 7)) setPayrollPeriod(period + '-01');
     setTab('gaji');
@@ -35,6 +37,7 @@ export default function SDM() {
     <ModulePage>
       <ModuleHero title="SDM & Gaji" art="sdm" help="sdm"
         desc={admin ? 'Absensi harian, jadwal shift, data karyawan, kasbon, dan penggajian dalam satu tempat.' : 'Absen masuk & pulang dari HP, lihat jadwal, dan unduh slip gaji Anda.'} />
+      {admin && isEducation(kos) && <Link href="/pengajar">Buka Pengajar</Link>}
       <AbsenSaya kosId={kosId} ver={ver} admin={admin} />
       {admin && <>
         <ModuleTabs label="Bagian SDM" value={tab} onChange={setTab} tabs={[['hari', 'Absensi', 'done'], ['jadwal', 'Jadwal', 'calendar'], ['karyawan', 'Karyawan', '/karyawan'], ['gaji', 'Gaji', 'wallet']]} />
@@ -323,7 +326,7 @@ function Gaji({ kosId, kos, d, onChanged, initialPeriod }) {
         ]} />
         <ModuleSection icon="wallet" title={`Gaji ${bulanNama(month)}`} sub={runRow.status === 'draf' ? 'Ketuk nama untuk mengubah bonus & potongan' : undefined}><div className="list">{lines.map((l) => (
           <button key={l.id} className="li click" style={LI} onClick={() => runRow.status === 'draf' ? setEdit(l) : null}>
-            <div className="main"><b>{l.name}</b><span className="small muted">{PAY[l.pay_type]} · hadir {angka(l.days_present)} hari{Number(l.days_absent) > 0 ? ` · alpa ${angka(l.days_absent)}` : ''}{Number(l.overtime_hours) > 0 ? ` · lembur ${angka(l.overtime_hours)} jam` : ''}{Number(l.advance_deduction) > 0 ? ` · kasbon −${rp(l.advance_deduction)}` : ''}{Number(l.bonus) > 0 ? ` · bonus ${rp(l.bonus)}` : ''}{Number(l.deduction) > 0 ? ` · potongan −${rp(l.deduction)}` : ''}</span></div>
+            <div className="main"><b>{l.name}</b><span className="small muted">{PAY[l.pay_type]} · hadir {angka(l.days_present)} hari{Number(l.days_absent) > 0 ? ` · alpa ${angka(l.days_absent)}` : ''}{Number(l.overtime_hours) > 0 ? ` · lembur ${angka(l.overtime_hours)} jam` : ''}{Number(l.advance_deduction) > 0 ? ` · kasbon −${rp(l.advance_deduction)}` : ''}{Number(l.bonus) > 0 ? ` · bonus ${rp(l.bonus)}` : ''}{Number(l.education_honor) > 0 ? ` (honor mengajar ${rp(l.education_honor)})` : ''}{Number(l.deduction) > 0 ? ` · potongan −${rp(l.deduction)}` : ''}</span></div>
             <div style={{ textAlign: 'right', flex: 'none' }}><b style={{ whiteSpace: 'nowrap' }}>{rp(l.net)}</b><div className="row" style={{ gap: 4, justifyContent: 'flex-end' }}><Link href={`/dokumen/gaji/${runRow.id}?staff=${l.staff_id}`} onClick={(e) => e.stopPropagation()}><span className="small">Slip ›</span></Link></div></div>
           </button>
         ))}</div></ModuleSection>
@@ -366,11 +369,11 @@ function LineSheet({ l, bal, onClose, onDone }) {
     <Sheet title={`Gaji · ${l.name}`} onClose={onClose}>
       <span className="small muted">Hadir {angka(l.days_present)} hari · {angka(l.hours)} jam · lembur {angka(l.overtime_hours)} jam{Number(l.days_absent) ? ` · alpa ${angka(l.days_absent)} hari` : ''}</span>
       <div className="row"><Field label="Gaji pokok"><input inputMode="numeric" value={f.base} onChange={(e) => set('base', e.target.value)} /></Field><Field label="Tunjangan"><input inputMode="numeric" value={f.allowance} onChange={(e) => set('allowance', e.target.value)} /></Field></div>
-      <div className="row"><Field label="Lembur"><input inputMode="numeric" value={f.overtime} onChange={(e) => set('overtime', e.target.value)} /></Field><Field label="Bonus / insentif"><input inputMode="numeric" value={f.bonus} onChange={(e) => set('bonus', e.target.value)} placeholder="0" /></Field></div>
+      <div className="row"><Field label="Lembur"><input inputMode="numeric" value={f.overtime} onChange={(e) => set('overtime', e.target.value)} /></Field><Field label="Bonus / insentif" hint={Number(l.education_honor) > 0 ? `Termasuk honor mengajar ${rp(l.education_honor)}. Ubah honor dari modul Pengajar.` : undefined}><input inputMode="numeric" value={f.bonus} onChange={(e) => set('bonus', e.target.value)} placeholder="0" /></Field></div>
       <div className="row"><Field label="Potongan lain" hint="mis. alpa, denda"><input inputMode="numeric" value={f.deduction} onChange={(e) => set('deduction', e.target.value)} placeholder="0" /></Field><Field label={`Potong kasbon (maks ${rp(bal)})`}><input inputMode="numeric" value={f.advance_deduction} onChange={(e) => set('advance_deduction', e.target.value)} /></Field></div>
       <Field label="Catatan di slip (opsional)"><input value={f.note} maxLength={200} onChange={(e) => set('note', e.target.value)} /></Field>
       <div className="row between" style={{ fontSize: 18 }}><b>Dibayar</b><b style={{ color: net < 0 ? 'var(--bad)' : undefined }}>{rp(net)}</b></div>
-      <button className="cta" onClick={save} disabled={net < 0}>Simpan</button>
+      <button className="cta" onClick={save} disabled={net < 0 || n('bonus') < Number(l.education_honor || 0)}>Simpan</button>
       <button className="ghost danger" onClick={remove}>Keluarkan dari penggajian bulan ini</button>
     </Sheet>
   );

@@ -15,6 +15,7 @@ export function lockedModuleForPath(access, path) {
   if (!access?.smart) return null;
   return access.modules.find((entry) => entry.locked && !['fitur_portal', 'p_portal'].includes(entry.code) &&
     (entry.paths.some((href) => path === href || path.startsWith(href + '/')) ||
+      (entry.code === 'u_sdm' && path === '/pengajar') ||
       (entry.code === 'u_proyek' && ['/booking-event', '/jadwal'].some((href) => path === href || path.startsWith(href + '/')))));
 }
 

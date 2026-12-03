@@ -11,6 +11,7 @@ import { EducationFacts, EducationPanel, EducationStats, EducationSteps, Educati
 import { DataTable, FilterToolbar } from '@/components/Page';
 import { Empty, Field, Loading, Sheet, toast } from '@/components/ui';
 import NavIcon from '@/components/NavIcon';
+import InstructorOptions from '@/components/InstructorOptions';
 import { ParticipantAvatar } from '../ParticipantViews';
 import styles from '@/components/Education.module.css';
 
@@ -158,7 +159,8 @@ function ClassForm({initial,programs,participants,onClose,onSaved}) {
       </>}
       {step === 1 && <>
         <EducationPanel title="Pengajar & Lokasi" icon="/karyawan">
-          {input('trainer','Nama pengajar / pelatih',{maxLength:120,placeholder:'Contoh: Coach Andi'})}
+          <InstructorOptions id="classes-instructor-options"/>
+          {input('trainer','Nama pengajar',{list:'classes-instructor-options',maxLength:120,placeholder:'Pilih atau isi nama pengajar'})}
           {input('location',data.method === 'Online' ? 'Tautan atau ruang kelas online' : 'Lokasi kelas',{maxLength:300,placeholder:data.method === 'Online' ? 'Contoh: Ruang daring A' : 'Contoh: Kolam Utama'})}
         </EducationPanel>
         <EducationPanel title="Jadwal Rutin" icon="/jadwal">
