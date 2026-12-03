@@ -47,28 +47,28 @@ export function useRelated(kosId, cfg, enabled, keys, version) {
 async function getToken() {
   return (await supabase.auth.getSession()).data.session?.access_token;
 }
-export async function saveParticipantPhoto(file, id) {
+export async function saveParticipantPhoto(file, id, entity = 'bb_record') {
   const compressed = await compressImage(file, 850, 0.84);
   const photo = await (await fetch(compressed)).blob();
   const form = new FormData();
-  form.append('entity','bb_record');
+  form.append('entity',entity);
   form.append('id',id);
   form.append('file',photo,'foto-peserta.jpg');
   const result = await fetch('/api/lampiran',{method:'POST',headers:{authorization:'Bearer ' + await getToken()},body:form});
   if (!result.ok) throw new Error('Foto belum tersimpan. Unggah ulang dari Detail Peserta.');
 }
-export function ParticipantAvatar({ id, name }) {
+export function ParticipantAvatar({ id, name, entity = 'bb_record' }) {
   const [photo,setPhoto] = useState(null);
   useEffect(() => {
     if (!id) return;
     const controller = new AbortController();
-    getToken().then((token) => fetch(`/api/lampiran?entity=bb_record&id=${encodeURIComponent(id)}`,{
+    getToken().then((token) => fetch(`/api/lampiran?entity=${encodeURIComponent(entity)}&id=${encodeURIComponent(id)}`,{
       headers:{authorization:'Bearer ' + token},signal:controller.signal,
     })).then((result) => result.ok ? result.json() : null).then((data) => {
       if (!controller.signal.aborted) setPhoto(data?.items?.find((item) => item.name === 'foto-peserta.jpg' && item.url)?.url || null);
     }).catch(() => {});
     return () => controller.abort();
-  }, [id]);
+  }, [id,entity]);
   return <span className={styles.avatar} aria-hidden="true">{photo ? <img src={photo} alt="" /> : initials(name)}</span>;
 }
 export function ParticipantNav({ objects, current, participantKey }) {
@@ -76,7 +76,7 @@ export function ParticipantNav({ objects, current, participantKey }) {
   return <nav className={styles.moduleTabs} aria-label="Modul pendidikan">{sectionTabs.map(([key,label,icon]) => {
     const target = key === 'siswa' ? participantKey : key;
     const content = <><NavIcon name={icon} size={20}/>{label}</>;
-    return available.has(target) ? <Link className={current === target ? styles.selected : ''} aria-current={current === target ? 'page' : undefined} key={key} href={`/catatan/${target}`}>{content}</Link>
+    return available.has(target) ? <Link className={current === target ? styles.selected : ''} aria-current={current === target ? 'page' : undefined} key={key} href={key === 'program' ? '/program-paket' : `/catatan/${target}`}>{content}</Link>
       : <span key={key} aria-disabled="true" title="Modul belum tersedia">{content}</span>;
   })}</nav>;
 }

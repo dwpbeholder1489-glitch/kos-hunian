@@ -1,0 +1,49 @@
+.screen { display: grid; gap: 10px; }
+.heading { display: inline-flex; align-items: center; gap: 7px; }
+.heading svg, .panel h3 svg { color: #087736; flex: none; }
+.tiles { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 6px; }
+.tiles button,.tiles div { display: grid; justify-items: center; align-content: center; gap: 4px; min-width: 0; min-height: 78px; padding: 7px 2px; border: 1px solid #dfe9e2; border-radius: 12px; background: white; color: #134f33; text-align: center; box-shadow: 0 4px 9px #203a2610; }
+.tiles [data-tone="gold"] { background: #fff8e7; color: #80510b; }
+.tiles [data-tone="green"] { background: #edf9f0; color: #087336; }
+.tiles [data-tone="red"] { background: #fff0f2; color: #983444; }
+.tiles [data-tone="blue"] { background: #edf7ff; color: #235b87; }
+.tiles b { color: #16261d; font-size: 1.2rem; line-height: 1; }
+.tiles small { font-size: .69rem; color: inherit; }
+.tabs { display: flex; gap: 3px; overflow: auto; padding: 3px; background: white; border: 1px solid #e3ede6; border-radius: 10px; }
+.tabs button { padding: 6px 7px; flex: 1; min-width: max-content; min-height: 37px; border: 0; background: transparent; border-radius: 7px; font-size: .75rem; font-weight: 700; }
+.tabs button[aria-pressed="true"] { background: #087731; color: white; }
+.panel { display: grid; gap: 9px; padding: 11px; border: 1px solid #e0ebe3; border-radius: 12px; background: white; min-width: 0; }
+.panel h3 { margin: -11px -11px 1px; display: flex; gap: 8px; align-items: center; padding: 8px 11px; border-radius: 12px 12px 0 0; background: #edf7f0; color: #163d2c; font-size: .94rem; }
+.panel p { margin: 0; }
+.hero { display: flex; align-items: center; gap: 12px; padding: 19px 12px 13px; border-radius: 13px; border: 1px solid #deebe5; background: linear-gradient(166deg,#b9e3de 0 37%,#f3fbf8 38%); }
+.hero[data-swim] { background: linear-gradient(166deg,#199caf22 0 36%,#eefafa 37% 100%),url('/peserta-renang.webp') center top / cover; }
+.hero h3 { margin: 0 0 4px; word-break: break-word; }
+.avatar { display: grid; place-items: center; flex: none; width: 40px; height: 40px; background: #e4f3ea; color: #08753b; border-radius: 50%; font-weight: 800; }
+.hero .avatar { width: 59px; height: 59px; border: 3px solid white; box-shadow: 0 3px 6px #2467452b; }
+.row { display: flex; gap: 8px; align-items: center; justify-content: space-between; min-width: 0; }
+.row small { display: block; }
+.row b { overflow-wrap: anywhere; }
+.pair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+.pair > * { min-width: 0; }
+.steps { display: flex; padding: 0; gap: 5px; list-style: none; margin: 0; text-align: center; }
+.steps li { flex: 1; display: grid; justify-items: center; gap: 4px; font-size: .7rem; }
+.steps b { display: grid; place-items: center; width: 27px; height: 27px; border-radius: 50%; border: 1px solid #d7e5dc; }
+.steps [aria-current] { color: #087736; font-weight: 800; }
+.steps [aria-current] b { background: #087736; color: white; }
+.choice { display: flex; align-items: center; gap: 8px; padding: 8px; border: 1px solid #e0ece3; border-radius: 9px; }
+.choice:has(input:checked) { border-color: #2a8b56; background: #f0faf1; }
+.choice input { flex: none; width: 17px; height: 17px; min-height: 0; accent-color: #087736; }
+.choice span { flex: 1; min-width: 0; }
+.choice small { display: block; color: #56695d; }
+.actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 7px; }
+.actions :global(.primary) { flex: 1; }
+.honeypot { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.portal { max-width: 620px; margin: 0 auto; padding: 16px; }
+.portal input,.portal select,.portal textarea { width: 100%; }
+.curriculum { list-style: none; padding: 0; margin: 0; display: grid; gap: 7px; }
+.curriculum li { display: flex; gap: 8px; padding: 7px 0; border-bottom: 1px solid #e9efea; white-space: pre-line; }
+.curriculum li b { display: grid; place-items: center; flex: none; width: 23px; height: 23px; border-radius: 50%; background: #087731; color: white; }
+.photoRow { display: grid; grid-template-columns: 84px minmax(0,1fr); align-items: center; gap: 8px; }
+.photoPick { min-height: 70px; display: grid; place-content: center; justify-items: center; gap: 4px; position: relative; border: 1px dashed #bfccc2; border-radius: 10px; background: #f5faf6; text-align: center; font-size: .74rem; overflow-wrap: anywhere; }
+.photoPick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.photoPick:focus-within { outline: 2px solid #157248; }

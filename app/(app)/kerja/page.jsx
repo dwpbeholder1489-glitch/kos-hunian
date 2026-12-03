@@ -149,7 +149,7 @@ export default function Kerja() {
       <PageHeader title={education ? 'Beranda Pendidikan' : 'Dashboard'} help={<PageHelp page="kerja" />} desc={cfg.ws?.main_process ? `Alur utama: ${cfg.ws.main_process}` : 'Ringkasan catatan, tugas, dan batas waktu'}
         actions={<>{atur}{!draft && create.slice(0, 1).map((c) => <Link key={c.key} href={`${href(c.key)}?baru=1`}><button className="primary">+ {c.name}</button></Link>)}</>} />
       {education && !draft && <nav className={styles.shortcuts} aria-label="Modul pendidikan">
-        {tabsFor(kos).filter(([path]) => path.startsWith('/catatan/')).map(([path, label]) => (
+        {tabsFor(kos).filter(([path]) => path === '/pendaftaran' || path === '/program-paket' || path.startsWith('/catatan/')).map(([path, label]) => (
           <Link key={path} href={path}><NavIcon name={path} size={20} />{label}</Link>
         ))}
         <Link href="/operasional"><NavIcon name="/operasional" size={20} />Semua modul</Link>

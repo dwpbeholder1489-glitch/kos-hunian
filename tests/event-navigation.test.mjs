@@ -61,6 +61,9 @@ test('education workspaces surface the existing student module and keep the cent
   ]) {
     assert.equal(typeOf(kos).name, 'Pendidikan & Pelatihan');
     assert.equal(homeOf(kos), '/kerja');
+    assert.ok(tabsFor(kos).some(([path]) => path === '/pendaftaran'));
+    assert.ok(tabsFor(kos).some(([path]) => path === '/program-paket'));
+    assert.ok(quickFor(kos,'/pendaftaran').some((action) => action.href === '/pendaftaran?baru=1'));
     assert.equal(mainTabOf(kos)[0], '/catatan/siswa');
     assert.ok(tabsFor(kos).some(([path]) => path === '/catatan/tagihan'));
     assert.equal(workspacePreview(kos).bottom[2], '+');

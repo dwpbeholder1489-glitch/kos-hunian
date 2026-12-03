@@ -8,7 +8,7 @@ import PublicPay from '@/components/PublicPay';
 import Linkify from '@/components/Linkify';
 import { logoUrl } from '@/lib/logo';
 import { PublicCover, PublicGallery, ItemThumb } from '@/components/media/PublicPics';
-import { getPublicPage as getPage, getPublicShop, getPublicQuoteCatalog, getPublicCampaigns } from '@/lib/publicPage';
+import { getPublicPage as getPage, getPublicShop, getPublicQuoteCatalog, getPublicCampaigns, getPublicEducation } from '@/lib/publicPage';
 import PublicShop from '@/components/commerce/PublicShop';
 import { linkBannerMetadata } from '@/lib/linkBannerServer';
 import { isBannerId } from '@/lib/linkBanner';
@@ -48,6 +48,7 @@ export default async function PublicPage({ params, searchParams }) {
   if (!p) notFound();
   const query = await searchParams;
   const view = query?.tampilan;
+  const education = p.type === 'kustom' ? await getPublicEducation(slug) : null;
   const retail = p.type === 'retail';
   const [shop, quoteCatalog] = retail ? await Promise.all([getPublicShop(slug), getPublicQuoteCatalog(slug)]) : [null, null];
   const quoteViews = ['layanan', 'penawaran', 'permintaan', 'riwayat-penawaran', 'lacak', 'katalog', 'keranjang', 'produk', 'favorit', 'chat', 'chat-produk', 'info', 'pesanan'];
@@ -103,7 +104,7 @@ export default async function PublicPage({ params, searchParams }) {
           {p.show_prices && <span className="small muted">Harga dapat berubah; harga final dikonfirmasi oleh {p.name}.</span>}
         </section>
       )}
-      <div id="booking">{quoteCatalog
+      <div id="booking">{education?.packages?.length ? <a href={`/b/${p.slug}/pendaftaran`} className="primary">Daftar program →</a> : quoteCatalog
         ? <a href={`/b/${p.slug}?tampilan=layanan`} className="primary">Layanan Toko</a>
         : <PublicForm page={p} initialReservation={view === 'booking'} refCode={refCode} />}</div>
       {p.type === 'jasa' && p.order && <a href={`/b/${p.slug}/cek`} className="small" style={{ textAlign: 'center' }}>Sudah memesan? Cek status pesanan →</a>}

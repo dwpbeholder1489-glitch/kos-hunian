@@ -44,6 +44,7 @@ export default function Catatan() {
   const requestedForm = search.get('baru');
   const relatedParticipant = search.get('peserta');
   const relatedClass = search.get('kelas');
+  const relatedProgram = search.get('program');
   const jenis = params?.jenis ? decodeURIComponent(params.jenis) : null; // /catatan/<jenis> = menu per jenis data (mis. Acara, Klien)
   const [obj, setObj] = useState(null);
   const [rows, setRows] = useState(null);
@@ -102,6 +103,7 @@ export default function Catatan() {
     const s = statusById(cfg, r.status_id);
     if (relatedParticipant && r.data.peserta !== relatedParticipant && r.data.siswa !== relatedParticipant) return false;
     if (relatedClass && r.data.kelas_id !== relatedClass) return false;
+    if (relatedProgram && r.data.program !== relatedProgram) return false;
     if (peserta && flt.participantStatus && statusOf(r,cfg) !== flt.participantStatus) return false;
     if (o.workflow && !archived) { if (st === 'aktif' ? s?.is_final : st !== 'semua' && r.status_id !== st) return false; }
     for (const [k, v] of Object.entries(flt)) if (k !== 'participantStatus' && v !== '' && String(r.data[k] ?? (fields.find((f) => f.key === k)?.type === 'boolean' ? false : '')) !== v) return false;
@@ -111,6 +113,7 @@ export default function Catatan() {
   const sorted = peserta && reversed ? [...shown].reverse() : shown;
   const participantObject = objects.find((item) => item.key === participantKey);
   const initialFields = Object.fromEntries(fields.filter((f) => f.type === 'reference' && f.ref_object === participantObject?.id && relatedParticipant).map((f) => [f.key,relatedParticipant]));
+  if (relatedProgram && fields.some((f) => f.key === 'program' && f.type === 'reference')) initialFields.program = relatedProgram;
   if (relatedClass && fields.some((f) => f.key === 'kelas_id')) initialFields.kelas_id = relatedClass;
   const cnt = (id) => (rows || []).filter((r) => r.status_id === id).length;
 
@@ -266,6 +269,13 @@ function RecordForm({ defaults, peserta, kosId, cfg, o, rec, onClose, onSaved })
 function RecordDetail({ peserta, kos, cfg, id, expectedObject, refs, onClose, onEdit, onChanged }) {
   const { ver } = useKos();
   const related = useRelated(kos.id,cfg,peserta,canArea(kos,'finance') ? relationshipKeys : operationalKeys,ver);
+  const [admission,setAdmission] = useState(null);
+  useEffect(() => {
+    if (!peserta) return;
+    let active = true;
+    supabase.rpc('edu_participant_admission',{p_kos:kos.id,p_participant:id}).then(({data}) => { if (active) setAdmission(data); });
+    return () => { active = false; };
+  },[kos.id,id,peserta,ver]);
   const [tab, setTab] = useState('detail');
   const [x, setX] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -367,6 +377,10 @@ function RecordDetail({ peserta, kos, cfg, id, expectedObject, refs, onClose, on
             </Link>
           ))}</div> : <p className="small muted">Belum ada catatan.</p>}
           {panelObject && scopedParams && (tab !== 'tagihan' || canArea(kos,'finance')) && !rec.archived_at && <Link href={`/catatan/${tab}?baru=1&${scopedParams}`}>+ {panelObject.name}</Link>}
+        </section>}
+        {tab === 'program' && admission && <section className="panel"><h3>Paket terdaftar</h3>
+          <p>{admission.package_name}{admission.valid_until ? ` · Berlaku sampai ${tgl(admission.valid_until)}` : ''}</p>
+          <Link href={`/pendaftaran?buka=${admission.id}`}>Lihat pendaftaran asal</Link>
         </section>}
         {tab === 'program' && currentClass && <section className="panel"><h3>Kelas terdaftar</h3><Link href={`/catatan/kelas?buka=${encodeURIComponent(currentClass.id)}`}>{currentClass.title}</Link></section>}
       </>}
