@@ -147,3 +147,22 @@
   font-weight: 700;
   text-decoration: none;
 }
+.header .screenBack {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  font-size: 25px;
+}
+@media (max-width: 719px) {
+  .viewport[data-screen] .panel { height: 100%; max-height: 100%; border: 0; border-radius: 0; background: var(--bg); }
+  .viewport[data-screen] .handle { display: none; }
+  .viewport[data-screen] .header { padding-top: max(8px, env(safe-area-inset-top)); background: var(--surface); }
+  .viewport[data-screen] .content { flex: 1; }
+  .viewport[data-screen] .footer { background: var(--surface); }
+}

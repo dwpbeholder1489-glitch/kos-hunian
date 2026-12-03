@@ -22,7 +22,7 @@ export function useActiveSheet() {
 }
 
 export default function SmartDetailSheet({
-  title, subtitle, icon = "/catatan", onClose, children, footer, side = false, wide = false, onKeyDown,
+  title, subtitle, icon = "/catatan", onClose, children, footer, side = false, wide = false, onKeyDown, screen = false, headerActions,
 }) {
   const [mounted, setMounted] = useState(false);
   const dialog = useRef(null);
@@ -77,7 +77,7 @@ export default function SmartDetailSheet({
   return createPortal(
     <dialog ref={dialog} className={styles.viewport} data-smart-sheet aria-modal="true"
       aria-labelledby={titleId} aria-describedby={subtitle ? descriptionId : undefined}
-      data-side={side || undefined} onCancel={(event) => { event.preventDefault(); event.stopPropagation(); onClose(); }}
+      data-side={side || undefined} data-screen={screen || undefined} onCancel={(event) => { event.preventDefault(); event.stopPropagation(); onClose(); }}
       onKeyDown={(event) => {
         if (event.key === 'Escape') event.stopPropagation();
         onKeyDown?.(event);
@@ -94,9 +94,10 @@ export default function SmartDetailSheet({
         }} onPointerUp={(event) => endDrag(event, true)} onPointerCancel={(event) => endDrag(event, false)}
           onLostPointerCapture={(event) => endDrag(event, false)}><span /></div>
         <header className={styles.header}>
-          {icon && <span className={styles.icon}><NavIcon name={icon} /></span>}
+          {screen && <button type="button" className={styles.screenBack} ref={closeButton} onClick={onClose} aria-label="Kembali"><span aria-hidden="true">←</span></button>}
+          {!screen && icon && <span className={styles.icon}><NavIcon name={icon} /></span>}
           <div><h2 id={titleId} ref={heading} tabIndex={-1}>{title}</h2>{subtitle && <p id={descriptionId}>{subtitle}</p>}</div>
-          <button type="button" className={styles.close} ref={closeButton} onClick={onClose}><span aria-hidden="true">×</span> Tutup</button>
+          {screen ? headerActions : <button type="button" className={styles.close} ref={closeButton} onClick={onClose}><span aria-hidden="true">×</span> Tutup</button>}
         </header>
         <div className={`sheet ${styles.content}`}>{children}</div>
         <div className={styles.assist} data-smart-sheet-assist />

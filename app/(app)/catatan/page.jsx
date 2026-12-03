@@ -9,24 +9,23 @@ import { PageHeader, DataTable, FilterToolbar } from '@/components/Page';
 import { Sheet, Field, Loading, Empty, run, toast } from '@/components/ui';
 import Lampiran from '@/components/Lampiran';
 import styles from './Peserta.module.css';
-import { angka, errMsg } from '@/lib/format';
+import NavIcon from '@/components/NavIcon';
+import { categories, detailTabs, latestProgress, ParticipantAvatar, ParticipantNav, ParticipantSummary, saveParticipantPhoto, statusOf, useRelated } from './ParticipantViews';
+import { angka, errMsg, tgl } from '@/lib/format';
 import { uid } from '@/lib/retail';
 import { canArea, isEducation, roleOf } from '@/lib/business';
 import { withApproval } from '@/lib/approval';
 import { useBuilder, fieldsOf, statusesOf, statusById, show, initialData, outData, FieldInput, nextSteps, waktu, umur } from '@/lib/builder';
 
 const participantKeys = ['siswa', 'peserta'];
-const programKeys = ['kelas', 'program', 'mulai', 'pelatih', 'tutor', 'pengajar', 'jadwal'];
+const evaluationKeys = ['evaluasi'];
+const enrollmentKeys = ['kelas'];
+const relationshipKeys = ['kelas','sesi','absensi','evaluasi','materi_tugas','sertifikat','tagihan'];
+const operationalKeys = relationshipKeys.filter((key) => key !== 'tagihan');
+const programKeys = ['kelas_id','kelas', 'program', 'mulai', 'pelatih', 'tutor', 'pengajar', 'jadwal'];
 const progressKeys = ['progres', 'progress'];
 const identityKeys = ['nama', 'tanggal_lahir', 'tgl_lahir', 'jenis_kelamin', 'wali', 'no_hp', 'hubungan'];
-const initials = (name) => String(name || '?').trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
 const includesKey = (keys, field) => keys.includes(field.key);
-const percentOf = (row, field) => {
-  const value = row.data[field?.key];
-  if (value == null || value === '') return null;
-  const number = Number(value);
-  return Number.isFinite(number) && number >= 0 && number <= 100 ? number : null;
-};
 
 function ProgressCell({ value }) {
   return value == null ? <span className="muted">—</span> : <span className={styles.progressCell}>
@@ -43,6 +42,8 @@ export default function Catatan() {
   const search = useSearchParams();
   const requestedRecord = search.get('buka');
   const requestedForm = search.get('baru');
+  const relatedParticipant = search.get('peserta');
+  const relatedClass = search.get('kelas');
   const jenis = params?.jenis ? decodeURIComponent(params.jenis) : null; // /catatan/<jenis> = menu per jenis data (mis. Acara, Klien)
   const [obj, setObj] = useState(null);
   const [rows, setRows] = useState(null);
@@ -50,10 +51,14 @@ export default function Catatan() {
   const [q, setQ] = useState('');
   const [st, setSt] = useState('aktif');
   const [flt, setFlt] = useState({});
+  const [reversed, setReversed] = useState(false);
   const [archived, setArchived] = useState(false);
   const [form, setForm] = useState(null); // { rec? }
   const [open, setOpen] = useState(null);
   const objects = cfg ? cfg.objects.filter((o) => o.active) : [];
+  const education = isEducation(kos);
+  const participantKey = objects.find((item) => participantKeys.includes(item.key))?.key;
+  const progressRecords = useRelated(kosId, cfg, education && participantKeys.includes(jenis), evaluationKeys, ver);
   useEffect(() => {
     if (!cfg || obj) return;
     const want = jenis || search.get('jenis');
@@ -84,79 +89,89 @@ export default function Catatan() {
       <div className="notice">Bisnis ini belum diaktifkan. {canArea(kos, 'settings') ? <>Tampilannya sudah disiapkan sesuai jenis usaha — buka <Link href="/konfirmasi">Pusat Konfirmasi</Link> lalu tekan <b>Aktifkan</b>. Mengubah isi di <Link href="/builder">Business Builder</Link> tidak wajib.</> : 'Minta pemilik mengaktifkan bisnis di Pusat Konfirmasi.'}</div></div>);
   const o = cfg.objects.find((x) => x.id === obj);
   if (!o) return <Empty title="Belum ada jenis data" text="Tambahkan di Business Builder." />;
-  const peserta = isEducation(kos) && participantKeys.includes(o.key);
+  const peserta = education && participantKeys.includes(o.key);
   const fields = fieldsOf(cfg, o.id).filter((f) => !f.hidden_roles?.includes(roleOf(kos)));
-  const program = fields.find((f) => ['kelas', 'program'].includes(f.key));
-  const progress = fields.find((f) => includesKey(progressKeys, f) && f.type === 'number');
   const sts = statusesOf(cfg, o.id);
   const listF = fields.filter((f) => f.in_list && f.key !== o.title_field).slice(0, 3);
-  const filterF = fields.filter((f) => (f.filterable || (peserta && ['kelas', 'program'].includes(f.key))) && ['select', 'boolean', 'text', 'reference'].includes(f.type));
-  const participantGroups = program ? new Set((rows || []).map((r) => r.data[program.key]).filter(Boolean)).size : 0;
+  const filterF = fields.filter((f) => (f.filterable || (peserta && ['kelas', 'kelas_id', 'program'].includes(f.key))) && ['select', 'boolean', 'text', 'reference'].includes(f.type));
+  const participantFilters = peserta ? ['program','kelas_id','kelas'].map((key) => filterF.find((f) => f.key === key)).filter(Boolean) : filterF;
+  const activeFilters = peserta ? participantFilters.filter((f) => f.key !== 'kelas' || !participantFilters.some((other) => other.key === 'kelas_id') || rows?.some((r) => r.data.kelas && !r.data.kelas_id)) : filterF;
   const term = q.trim().toLowerCase();
   const searchF = fields.filter((f) => f.searchable || (peserta && ['nama', 'wali', 'no_hp', 'kelas', 'program'].includes(f.key)));
   const shown = (rows || []).filter((r) => {
     const s = statusById(cfg, r.status_id);
+    if (relatedParticipant && r.data.peserta !== relatedParticipant && r.data.siswa !== relatedParticipant) return false;
+    if (relatedClass && r.data.kelas_id !== relatedClass) return false;
+    if (peserta && flt.participantStatus && statusOf(r,cfg) !== flt.participantStatus) return false;
     if (o.workflow && !archived) { if (st === 'aktif' ? s?.is_final : st !== 'semua' && r.status_id !== st) return false; }
-    for (const [k, v] of Object.entries(flt)) if (v !== '' && String(r.data[k] ?? (fields.find((f) => f.key === k)?.type === 'boolean' ? false : '')) !== v) return false;
+    for (const [k, v] of Object.entries(flt)) if (k !== 'participantStatus' && v !== '' && String(r.data[k] ?? (fields.find((f) => f.key === k)?.type === 'boolean' ? false : '')) !== v) return false;
     if (!term) return true;
-    return [r.number, r.title, ...searchF.map((f) => String(r.data[f.key] ?? ''))].some((x) => (x || '').toLowerCase().includes(term));
+    return [r.number, r.title, ...(peserta ? [r.data.nomor_peserta || ''] : []), ...searchF.map((f) => String(r.data[f.key] ?? ''))].some((x) => (x || '').toLowerCase().includes(term));
   });
+  const sorted = peserta && reversed ? [...shown].reverse() : shown;
+  const participantObject = objects.find((item) => item.key === participantKey);
+  const initialFields = Object.fromEntries(fields.filter((f) => f.type === 'reference' && f.ref_object === participantObject?.id && relatedParticipant).map((f) => [f.key,relatedParticipant]));
+  if (relatedClass && fields.some((f) => f.key === 'kelas_id')) initialFields.kelas_id = relatedClass;
   const cnt = (id) => (rows || []).filter((r) => r.status_id === id).length;
 
   return (
-    <div className="stack">
-      <PageHeader title={peserta ? 'Daftar Peserta' : <>{o.icon} {o.name}</>} help={<PageHelp page={peserta ? 'peserta' : 'catatan'} />} actions={!archived ? <button className="primary" onClick={() => setForm({})}>+ {peserta ? 'Peserta' : o.name}</button> : null} />
-      {peserta && <div className={styles.hero}><span className={styles.avatar} aria-hidden="true">🎓</span><div>
-        <b>{kos.name}</b><small>Pendidikan &amp; Pelatihan</small>
-      </div></div>}
-      {peserta && rows && <section className={styles.summary} aria-label="Ringkasan daftar peserta">
-        <div><b>{angka(rows.length)}</b><small>{archived ? 'Peserta di arsip' : 'Peserta tercatat'}</small></div>
-        <div><b>{program ? angka(participantGroups) : '—'}</b><small>{program?.label || 'Kelas / program'}</small></div>
-        <div><b>{angka(shown.length)}</b><small>Ditampilkan</small></div>
-      </section>}
-      {objects.length > 1 && <div className="seg" style={{ overflowX: 'auto', flexWrap: 'nowrap' }}>{objects.map((x) => <button key={x.id} className={x.id === obj ? 'on' : ''} onClick={() => pick(x)} style={{ whiteSpace: 'nowrap' }}>{x.icon} {x.name}</button>)}</div>}
+    <div className={`stack ${peserta ? styles.listShell : ''}`}>
+      <PageHeader title={peserta ? <span className={styles.heading}><NavIcon name="/penghuni" size={26}/>Peserta</span> : <>{o.icon} {o.name}</>} help={<PageHelp page={peserta ? 'peserta' : 'catatan'} />} actions={!archived ? <button className="primary" onClick={() => setForm({})}>+ {peserta ? 'Peserta' : o.name}</button> : null} />
+      {peserta && <p className="small muted" style={{margin:0}}>Kelola data peserta, program, kelas, dan perkembangannya.</p>}
+      {peserta && rows && <ParticipantSummary rows={rows} cfg={cfg}/>}
+      {education && participantKey && <ParticipantNav objects={objects} current={o.key} participantKey={participantKey}/>}
+      {(!education || !participantKey) && objects.length > 1 && <div className="seg" style={{ overflowX: 'auto', flexWrap: 'nowrap' }}>{objects.map((x) => <button key={x.id} className={x.id === obj ? 'on' : ''} onClick={() => pick(x)} style={{ whiteSpace: 'nowrap' }}>{x.icon} {x.name}</button>)}</div>}
+      {relatedParticipant && participantKey && <div className="row between"><span className="small">Catatan untuk {refs.get(relatedParticipant) || 'peserta terpilih'}</span><Link href={`/catatan/${participantKey}?buka=${encodeURIComponent(relatedParticipant)}`}>Kembali ke peserta</Link></div>}
       {o.workflow && !archived && rows && <div className="seg" style={{ overflowX: 'auto', flexWrap: 'nowrap' }}>
         {[['aktif', `Belum selesai (${rows.filter((r) => !statusById(cfg, r.status_id)?.is_final).length})`], ...sts.map((s) => [s.id, `${s.label} (${cnt(s.id)})`]), ['semua', 'Semua']].map(([k, l]) => <button key={k} className={st === k ? 'on' : ''} onClick={() => setSt(k)} style={{ whiteSpace: 'nowrap' }}>{l}</button>)}
       </div>}
-      <FilterToolbar q={q} onQ={setQ} placeholder={`Cari ${[...new Set(['nomor', 'judul', ...searchF.map((f) => f.label.toLowerCase())])].join(', ')}`} />
-      {filterF.length > 0 && <div className="row">{filterF.map((f) => (
+      <FilterToolbar q={q} onQ={setQ} placeholder={peserta ? 'Cari nama, nomor peserta, atau no. HP' : `Cari ${[...new Set(['nomor', 'judul', ...searchF.map((f) => f.label.toLowerCase())])].join(', ')}`} />
+      {(peserta || activeFilters.length > 0) && <div className={peserta ? styles.filterBar : "row"}>{activeFilters.map((f) => (
         <select key={f.key} value={flt[f.key] ?? ''} onChange={(e) => setFlt({ ...flt, [f.key]: e.target.value })} aria-label={`Saring ${f.label}`} style={{ width: 'auto', flex: '1 1 130px' }}>
-          <option value="">{f.label}: semua</option>
+          <option value="">{peserta ? (f.key === 'program' ? 'Program' : 'Kelas') : `${f.label}: semua`}</option>
           {f.type === 'boolean' ? <><option value="true">Ya</option><option value="false">Tidak</option></> : f.type === 'select' ? f.choices.map((c) => <option key={c} value={c}>{c}</option>)
             : [...new Set((rows || []).map((r) => r.data[f.key]).filter(Boolean))].sort().map((c) => <option key={c} value={c}>{show(f, c, refs)}</option>)}
-        </select>))}</div>}
+        </select>))}
+        {peserta && <>
+          <select aria-label="Saring status peserta" value={flt.participantStatus || ''} onChange={(event) => setFlt({...flt,participantStatus:event.target.value})}>
+            <option value="">Status</option>{[...new Set(['Aktif','Baru','Selesai',...(rows || []).map((r) => statusOf(r,cfg))])].map((label) => <option key={label}>{label}</option>)}
+          </select>
+          <button className="sm ghost" aria-pressed={reversed} aria-label="Balik urutan" onClick={() => setReversed(!reversed)}><NavIcon name="swap" size={16}/></button>
+        </>}
+      </div>}
       {!rows ? <Loading /> : shown.length === 0 ? <Empty title={archived ? 'Tidak ada arsip' : `Belum ada ${o.name.toLowerCase()}`} text={archived ? '' : `Tekan + ${o.name} untuk mencatat.`} /> : (
-        <DataTable rows={shown} caption={peserta ? 'Peserta' : o.name} onRow={(r) => setOpen(r.id)} rowLabel={(r) => r.title || r.number} pageSize={50}
+        <DataTable rows={sorted} caption={peserta ? 'Peserta' : o.name} onRow={(r) => setOpen(r.id)} rowLabel={(r) => r.title || r.number} pageSize={peserta ? 10 : 50}
           columns={[
-            { key: 'no', label: 'Nomor', sort: (r) => r.number, render: (r) => <span style={{ whiteSpace: 'nowrap' }}>{r.number}</span> },
+            { key: 'no', label: 'Nomor', sort: (r) => r.number, render: (r) => <span style={{ whiteSpace: 'nowrap' }}>{peserta ? r.data.nomor_peserta || r.number : r.number}</span> },
             { key: 'title', label: peserta ? 'Nama peserta' : 'Judul', sort: (r) => (r.title || r.number).toLowerCase(), render: (r) => <b className="small">{r.title || r.number}</b> },
             ...listF.map((f) => ({ key: 'f_' + f.key, label: f.label, hide: 'tablet', align: f.type === 'number' || f.type === 'currency' ? 'right' : undefined,
               sort: f.type === 'number' || f.type === 'currency' ? (r) => Number(r.data[f.key]) || 0 : (r) => String(r.data[f.key] ?? ''),
               render: (r) => (r.data[f.key] != null && r.data[f.key] !== '' ? <span className="small">{f.type === 'boolean' ? (r.data[f.key] ? 'Ya' : 'Tidak') : show(f, r.data[f.key], refs)}</span> : <span className="muted">—</span>) })),
-            ...(peserta && progress ? [{ key: 'progres', label: 'Progres', sort: (r) => percentOf(r, progress), render: (r) => <ProgressCell value={percentOf(r, progress)} /> }] : []),
+            ...(peserta ? [{ key: 'progres', label: 'Progres', sort: (r) => latestProgress(progressRecords.evaluasi, r), render: (r) => <ProgressCell value={latestProgress(progressRecords.evaluasi, r)} /> }] : []),
             { key: 'at', label: 'Dibuat', sort: (r) => r.created_at, render: (r) => <span className="small">{waktu(r.created_at)}{r.assigned_to ? ` · ${r.assigned_to}` : ''}</span> },
             { key: 'st', label: 'Status', render: (r) => { const s = statusById(cfg, r.status_id); const late = s?.sla_hours && !s.is_final && Date.now() - new Date(r.status_since).getTime() > s.sla_hours * 36e5; return <div className="stack" style={{ gap: 4, alignItems: 'flex-end' }}>
-                {s && <span className={'chip ' + s.tone}>{s.label}</span>}
+                {peserta ? <span className={'chip ' + (statusOf(r,cfg) === 'Aktif' ? 'good' : 'info')}>{statusOf(r,cfg)}</span> : s && <span className={'chip ' + s.tone}>{s.label}</span>}
                 {late && <span className="chip bad">Lewat {s.sla_hours} jam</span>}
               </div>; } },
           ]}
-          card={(r) => { const s = statusById(cfg, r.status_id); const late = s?.sla_hours && !s.is_final && Date.now() - new Date(r.status_since).getTime() > s.sla_hours * 36e5; return <div className="dt-row">{peserta && <span className={styles.avatar} aria-hidden="true">{initials(r.title)}</span>}<div className="stack" style={{ gap: 2 }}><b className="small">{r.title || r.number}</b>
-                <span className="small muted">{r.number}{listF.map((f) => r.data[f.key] != null && r.data[f.key] !== '' ? ` · ${f.type === 'boolean' ? (r.data[f.key] ? f.label : '') : show(f, r.data[f.key], refs)}` : '').join('')}</span>
-                <span className="small muted">{waktu(r.created_at)}{r.assigned_to ? ` · ${r.assigned_to}` : ''}</span></div><div className="stack" style={{ gap: 4, alignItems: 'flex-end' }}>
-                {s && <span className={'chip ' + s.tone}>{s.label}</span>}
+          card={(r) => { const s = statusById(cfg, r.status_id); const late = s?.sla_hours && !s.is_final && Date.now() - new Date(r.status_since).getTime() > s.sla_hours * 36e5; return <div className="dt-row">{peserta && <ParticipantAvatar id={r.id} name={r.title}/>}<div className="stack" style={{ gap: 2 }}><b className="small">{r.title || r.number}</b>
+                <span className="small muted">{(peserta && r.data.nomor_peserta) || r.number}{listF.map((f) => r.data[f.key] != null && r.data[f.key] !== '' ? ` · ${f.type === 'boolean' ? (r.data[f.key] ? f.label : '') : show(f, r.data[f.key], refs)}` : '').join('')}</span>
+                {peserta ? <span className={styles.statusText}>● {statusOf(r,cfg)}</span> : <span className="small muted">{waktu(r.created_at)}{r.assigned_to ? ` · ${r.assigned_to}` : ''}</span>}</div><div className="stack" style={{ gap: 4, alignItems: 'flex-end' }}>
+                {!peserta && s && <span className={'chip ' + s.tone}>{s.label}</span>}
                 {late && <span className="chip bad">Lewat {s.sla_hours} jam</span>}
-                {peserta && progress && <ProgressCell value={percentOf(r, progress)} />}
+                {peserta && <ProgressCell value={latestProgress(progressRecords.evaluasi, r)} />}
               </div></div>; }} />
       )}
       <button className="sm ghost" onClick={() => setArchived(!archived)}>{archived ? '← Kembali ke catatan aktif' : 'Lihat arsip'}</button>
-      {form && <RecordForm peserta={peserta} kosId={kosId} cfg={cfg} o={o} rec={form.rec} onClose={() => setForm(null)} onSaved={(id) => { setForm(null); loadRows(); loadRefs(); bump(); if (!form.rec) setOpen(id); }} />}
+      {form && <RecordForm defaults={initialFields} peserta={peserta} kosId={kosId} cfg={cfg} o={o} rec={form.rec} onClose={() => setForm(null)} onSaved={(id) => { setForm(null); loadRows(); loadRefs(); bump(); if (!form.rec) setOpen(id); }} />}
       {open && <RecordDetail peserta={peserta} kos={kos} expectedObject={o.id} cfg={cfg} id={open} refs={refs} onClose={() => setOpen(null)} onEdit={(rec) => { setOpen(null); setForm({ rec }); }} onChanged={() => { loadRows(); bump(); }} />}
     </div>
   );
 }
 
-function RecordForm({ peserta, kosId, cfg, o, rec, onClose, onSaved }) {
-  const { kos } = useKos();
+function RecordForm({ defaults, peserta, kosId, cfg, o, rec, onClose, onSaved }) {
+  const { kos, ver } = useKos();
+  const enrollment = useRelated(kosId,cfg,peserta,enrollmentKeys,ver);
   const fields = fieldsOf(cfg, o.id).filter((f) => !f.hidden_roles?.includes(roleOf(kos)));
   const program = fields.filter((f) => includesKey(programKeys, f));
   const identification = fields.filter((f) => !program.includes(f));
@@ -165,7 +180,19 @@ function RecordForm({ peserta, kosId, cfg, o, rec, onClose, onSaved }) {
   const [step, setStep] = useState(0);
   const confirming = wizard && step === labels.length - 1;
   const visible = !wizard ? fields : step === 0 ? identification : program;
-  const [d, setD] = useState(() => initialData(fields, rec?.data));
+  const [d, setD] = useState(() => initialData(fields, rec?.data || defaults));
+  const [photo, setPhoto] = useState(null);
+  const classOptions = (opts) => {
+    if (!d.program || !enrollment.kelas) return opts;
+    const matches = new Set(enrollment.kelas.filter((item) => item.data.program === d.program).map((item) => item.id));
+    return (opts || []).filter((item) => matches.has(item.id) || item.id === d.kelas_id);
+  };
+  const updateField = (key,value) => {
+    const choice = key === 'kelas_id' && enrollment.kelas?.find((item) => item.id === value);
+    if (peserta && key === 'program' && value !== d.program) setD({...d,program:value,kelas_id:''});
+    else if (peserta && choice?.data?.program && fields.some((f) => f.key === 'program')) setD({...d,kelas_id:value,program:choice.data.program});
+    else setD({...d,[key]:value});
+  };
   const reviewed = confirming ? outData(fields, d) : null;
   const [who, setWho] = useState(rec?.assigned_to || '');
   const [people, setPeople] = useState([]);
@@ -182,36 +209,63 @@ function RecordForm({ peserta, kosId, cfg, o, rec, onClose, onSaved }) {
       d[f.key] == null || (typeof d[f.key] === 'string' && !d[f.key].trim()) || (Array.isArray(d[f.key]) && !d[f.key].length)
     ));
     if (missing) return toast(`"${missing.label}" wajib diisi`);
+    if (o.key === 'evaluasi' && fields.some((f) => f.key === 'progres') && !['', null, undefined].includes(d.progres)) {
+      const score = Number(outData(fields,d).progres);
+      if (!Number.isFinite(score) || score < 0 || score > 100) return toast('Progres harus antara 0 dan 100%.');
+    }
     if (wizard && !confirming) { setStep(step + 1); return; }
     setBusy(true);
-    const { data, error } = await supabase.rpc('bb_record_save', { p_id: id, p_kos: kosId, p_object: o.id, p_data: outData(fields, d), p_assigned: who });
+    const input = outData(fields, d);
+    if (wizard && fields.some((f) => f.key === 'status_peserta') && !input.status_peserta) input.status_peserta = 'Baru';
+    const { data, error } = await supabase.rpc('bb_record_save', { p_id: id, p_kos: kosId, p_object: o.id, p_data: input, p_assigned: who });
+    let photoWarning;
+    if (!error && photo) {
+      try { await saveParticipantPhoto(photo,id); } catch (exception) { photoWarning = exception.message; }
+    }
     setBusy(false);
     if (error) return toast(errMsg(error));
-    toast(rec ? 'Perubahan disimpan' : `${o.name} ${data.number} dicatat`); onSaved(id);
+    toast(photoWarning || (rec ? 'Perubahan disimpan' : `${o.name} ${data.number} dicatat`)); onSaved(id);
   };
   const refName = (f) => cfg.objects.find((x) => x.id === f.ref_object)?.name || 'data';
+  const fieldNode = (f) => f.type === 'boolean'
+    ? <div key={f.key}><FieldInput f={f} value={d[f.key]} onChange={(v) => setD({ ...d, [f.key]: v })} />{f.help && <span className="small muted">{f.help}</span>}</div>
+    : <Field key={f.key} label={`${f.label}${f.required ? ' *' : ''}`} hint={f.help || (f.type === 'reference' && !(opts[f.key] || []).length ? `Belum ada ${refName(f)}. Tambahkan dari Modul Pendidikan.` : undefined)}>
+        <FieldInput f={f} value={d[f.key]} onChange={(v) => updateField(f.key,v)} refOpts={peserta && f.key === 'kelas_id' ? classOptions(opts[f.key]) : opts[f.key]} />
+      </Field>;
+  const chooseFields = (keys) => keys.map((key) => visible.find((f) => f.key === key)).filter(Boolean).map(fieldNode);
+  const groupedKeys = [o.title_field,'nomor_peserta','jenis_kelamin','tanggal_lahir','wali','no_hp','hubungan','status_peserta'];
+  const buttons = <div className={peserta ? styles.formActions : 'row'}>{wizard && step > 0 && <button disabled={busy} onClick={() => setStep(step - 1)}>Kembali</button>}
+    <button className="cta" disabled={busy} onClick={save}>{busy ? 'Menyimpan…' : wizard && !confirming ? 'Lanjutkan →' : peserta && !rec ? 'Simpan peserta' : 'Simpan'}</button>
+  </div>;
   return (
-    <Sheet title={rec ? `Ubah ${rec.number}` : peserta ? 'Tambah Peserta' : `${o.name} baru`} onClose={onClose}>
+    <Sheet screen={peserta} footer={peserta ? buttons : undefined} title={rec ? `Ubah ${rec.number}` : peserta ? 'Tambah Peserta' : `${o.name} baru`} onClose={onClose}>
       {wizard && <ol className={styles.steps} aria-label="Langkah pendaftaran">{labels.map((label, i) => (
         <li key={label} aria-current={i === step ? 'step' : undefined}><b>{i + 1}</b>{label}</li>
       ))}</ol>}
       {confirming && <dl className="kv">{fields.map((f) => (
         <div key={f.key} style={{ display: 'contents' }}><dt>{f.label}</dt><dd>{show(f, reviewed[f.key], new Map((opts[f.key] || []).map((r) => [r.id, r.title])))}</dd></div>
       ))}{who && <><dt>Penanggung jawab</dt><dd>{who}</dd></>}</dl>}
-      {!confirming && visible.map((f) => f.type === 'boolean'
-        ? <div key={f.key}><FieldInput f={f} value={d[f.key]} onChange={(v) => setD({ ...d, [f.key]: v })} />{f.help && <span className="small muted">{f.help}</span>}</div>
-        : <Field key={f.key} label={`${f.label}${f.required ? ' *' : ''}`} hint={f.help || (f.type === 'reference' && !(opts[f.key] || []).length ? `Belum ada ${refName(f)} — catat dulu di menu Catatan › ${refName(f)}` : undefined)}>
-            <FieldInput f={f} value={d[f.key]} onChange={(v) => setD({ ...d, [f.key]: v })} refOpts={opts[f.key]} />
-          </Field>)}
+      {wizard && step === 0 ? <>
+        <section className={styles.formPanel}><h3><NavIcon name="/penghuni" size={20}/>Data Peserta</h3>
+          <div className={styles.photoRow}><label className={styles.photoPick}><NavIcon name="/media" size={22}/>{photo?.name || 'Tambah Foto'}
+            <input type="file" aria-label="Tambah foto peserta" accept="image/jpeg,image/png,image/webp,image/heic" onChange={(event) => setPhoto(event.target.files[0] || null)}/>
+          </label><div className="stack">{chooseFields([o.title_field,'nomor_peserta'])}</div></div>
+          <div className={styles.formPair}>{chooseFields(['jenis_kelamin','tanggal_lahir'])}</div>
+          {visible.filter((f) => !groupedKeys.includes(f.key)).map(fieldNode)}
+        </section>
+        <section className={styles.formPanel}><h3><NavIcon name="/karyawan" size={20}/>Kontak &amp; Wali</h3>
+          {chooseFields(['wali','no_hp','hubungan'])}
+        </section>
+      </> : !confirming && (wizard ? <section className={styles.formPanel}><h3>Program &amp; Kelas</h3>{visible.map(fieldNode)}</section> : visible.map(fieldNode))}
       {!confirming && (!wizard || step === labels.length - 2) && <Field label="Penanggung jawab (opsional)" hint="Muncul di Dashboard › Tugas saya untuk orang itu"><select value={who} onChange={(e) => setWho(e.target.value)}><option value="">— tidak ada —</option>{people.map((p) => <option key={p.email} value={p.email}>{p.email}</option>)}{who && !people.some((p) => p.email === who) && <option value={who}>{who}</option>}</select></Field>}
-      <div className="row">{wizard && step > 0 && <button disabled={busy} onClick={() => setStep(step - 1)}>Kembali</button>}
-        <button className="cta" disabled={busy} onClick={save}>{busy ? 'Menyimpan…' : wizard && !confirming ? 'Lanjutkan' : peserta && !rec ? 'Simpan peserta' : 'Simpan'}</button>
-      </div>
+      {!peserta && buttons}
     </Sheet>
   );
 }
 
 function RecordDetail({ peserta, kos, cfg, id, expectedObject, refs, onClose, onEdit, onChanged }) {
+  const { ver } = useKos();
+  const related = useRelated(kos.id,cfg,peserta,canArea(kos,'finance') ? relationshipKeys : operationalKeys,ver);
   const [tab, setTab] = useState('detail');
   const [x, setX] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -250,24 +304,80 @@ function RecordDetail({ peserta, kos, cfg, id, expectedObject, refs, onClose, on
       <li key={i}><b className="small">{e.text}</b><small className="muted">{waktu(e.at)}{e.actor ? ` · ${e.actor}` : ''}</small></li>
     ))}</ol> : <p className="small muted">Belum ada riwayat tercatat.</p>}
   </section>;
+  const classes = related.kelas || [];
+  const currentClass = classes.find((item) => item.id === rec.data.kelas_id);
+  const displayNumber = rec.data.nomor_peserta || rec.number;
+  const attendance = (related.absensi || []).filter((item) => item.data.peserta === rec.id);
+  const attendanceBySession = [...new Map([...attendance].reverse().map((item) => [item.data.sesi,item])).values()].reverse();
+  const attended = attendanceBySession.filter((item) => item.data.kehadiran === 'Hadir').length;
+  const schedule = (related.sesi || []).filter((item) => item.data.kelas_id && item.data.kelas_id === rec.data.kelas_id);
+  const evaluations = (related.evaluasi || []).filter((item) => item.data.peserta === rec.id);
+  const bills = canArea(kos,'finance') ? (related.tagihan || []).filter((item) => item.data.siswa === rec.id || item.data.peserta === rec.id) : [];
+  const certificates = (related.sertifikat || []).filter((item) => item.data.peserta === rec.id);
+  const materials = (related.materi_tugas || []).filter((item) => item.data.peserta === rec.id);
+  const latest = latestProgress(evaluations,rec);
+  const paymentStatus = !canArea(kos,'finance') ? 'Akses terbatas' : bills.some((item) => statusById(cfg,item.status_id)?.label === 'Belum bayar') ? 'Belum lunas'
+    : bills.some((item) => statusById(cfg,item.status_id)?.label === 'Lunas') ? 'Lunas' : 'Belum tercatat';
+  const panel = {
+    sesi:['Jadwal',schedule], absensi:['Riwayat Absensi',attendanceBySession], evaluasi:['Evaluasi & Perkembangan',evaluations],
+    tagihan:['Tagihan & Pembayaran',bills], sertifikat:['Sertifikat',certificates], materi_tugas:['Materi & Tugas',materials],
+  }[tab];
+  const panelObject = cfg.objects.find((item) => item.key === tab && item.active);
+  const scopedParams = tab === 'sesi' ? (rec.data.kelas_id ? `kelas=${encodeURIComponent(rec.data.kelas_id)}` : '') : `peserta=${encodeURIComponent(rec.id)}`;
+  const detailMenu = ([key,label,desc,icon,tone]) => (
+    <button key={key} onClick={() => setTab(key)}><span className={styles.menuIcon} data-tone={tone}><NavIcon name={icon} size={17}/></span>
+      <span><b>{label}</b><small>{desc}</small></span><span className={styles.chevron} aria-hidden="true">›</span></button>
+  );
   return (
-    <Sheet title={peserta ? 'Detail Peserta' : `${rec.number} · ${rec.title}`} onClose={onClose}>
+    <Sheet screen={peserta} title={peserta ? 'Detail Peserta' : `${rec.number} · ${rec.title}`} onClose={onClose}
+      headerActions={!rec.archived_at && <button type="button" className="sm ghost" aria-label="Ubah peserta" onClick={() => onEdit(rec)}><span aria-hidden="true">✎</span></button>}>
       {peserta && <>
-        <div className={styles.hero}><span className={styles.avatar} aria-hidden="true">{initials(rec.title)}</span><div>
-          <b>{rec.title || rec.number}</b><small>{rec.number}</small>
-        </div></div>
-        <div className="seg" aria-label="Tampilan peserta">{[['detail', 'Ringkasan'], ['history', 'Riwayat']].map(([key, label]) => (
-          <button key={key} className={tab === key ? 'on' : ''} aria-pressed={tab === key} onClick={() => setTab(key)}>{label}</button>
+        <div className={styles.profileHero} data-swim={/renang|swim/i.test(kos.name + ' ' + (refs.get(rec.data.program) || rec.data.kelas || '')) || undefined}>
+          <div className={styles.profileIdentity}><ParticipantAvatar id={rec.id} name={rec.title}/>
+            <div><h3>{rec.title || rec.number}</h3><div className="row"><span className="chip info">{displayNumber}</span><span className="chip good">● {statusOf(rec,cfg)}</span></div></div>
+          </div>
+          <div className={styles.profileMeta}>
+            <span><NavIcon name="/layanan" size={15}/>{refs.get(rec.data.program || currentClass?.data.program) || rec.data.kelas || 'Program belum dipilih'}</span>
+            <span><NavIcon name="/jadwal" size={15}/>Mulai: {rec.data.mulai ? tgl(rec.data.mulai) : '—'}</span>
+            <span><NavIcon name="/penghuni" size={15}/>Pelatih: {rec.data.pelatih || currentClass?.data.pelatih || '—'}</span>
+          </div>
+        </div>
+        <div className={styles.detailTabs} aria-label="Tampilan peserta">{detailTabs.map(([key,label]) => (
+          <button key={key} className={tab === key ? styles.selected : ''} aria-pressed={tab === key} onClick={() => setTab(key)}>{label}</button>
         ))}</div>
+        {tab === 'detail' && <>
+          <div className={styles.detailStats}>{[
+            ['absensi','Kehadiran',attendanceBySession.length || schedule.length ? `${attended}/${Math.max(attendanceBySession.length,schedule.length)} sesi` : 'Belum tercatat','/jadwal'],
+            ['evaluasi','Progres',latest == null ? 'Belum tercatat' : `${angka(latest)}%`,'/analisis'],
+            ['tagihan','Pembayaran',paymentStatus,'/tagihan'],
+            ['sertifikat','Sertifikat',certificates.length ? `${certificates.length} tersedia` : 'Belum tersedia','/layanan'],
+          ].map(([key,label,value,icon]) => <button key={key} onClick={() => setTab(key)}><NavIcon name={icon} size={22}/><span><small>{label}</small><b>{value}</b>{key === 'evaluasi' && latest != null && <progress aria-label="Progres belajar" max={100} value={latest}/>}</span></button>)}</div>
+          <div className={styles.detailMenu}>{categories.map(detailMenu)}</div>
+        </>}
+        {tab === 'lainnya' && <div className={styles.detailMenu}>{[...categories,['sertifikat','Sertifikat','Bukti kelulusan dan pencapaian','/layanan','gold']].map(detailMenu)}</div>}
+        {tab === 'history' && history}
+        {panel && <section className="panel">
+          <div className="row between"><h3>{panel[0]}</h3>
+            {panelObject && scopedParams && (tab !== 'tagihan' || canArea(kos,'finance')) && <Link href={`/catatan/${tab}?${scopedParams}`}>Lihat semua</Link>}
+          </div>
+          {tab === 'tagihan' && !canArea(kos,'finance') ? <p className="small muted">Akses pembayaran terbatas.</p> : panel[1].length ? <div className="list">{panel[1].map((item) => (
+            <Link className="li" key={item.id} href={`/catatan/${tab}?buka=${encodeURIComponent(item.id)}&${scopedParams}`}>
+              <span><b>{tab === 'absensi' ? refs.get(item.data.sesi) || item.title : item.title || item.number}</b><small className="muted"> {item.data.tanggal ? tgl(item.data.tanggal) : item.data.mulai ? waktu(item.data.mulai) : statusById(cfg,item.status_id)?.label || item.data.kehadiran}</small></span>
+              {tab === 'evaluasi' && <ProgressCell value={latestProgress([item],rec)}/>}
+            </Link>
+          ))}</div> : <p className="small muted">Belum ada catatan.</p>}
+          {panelObject && scopedParams && (tab !== 'tagihan' || canArea(kos,'finance')) && !rec.archived_at && <Link href={`/catatan/${tab}?baru=1&${scopedParams}`}>+ {panelObject.name}</Link>}
+        </section>}
+        {tab === 'program' && currentClass && <section className="panel"><h3>Kelas terdaftar</h3><Link href={`/catatan/kelas?buka=${encodeURIComponent(currentClass.id)}`}>{currentClass.title}</Link></section>}
       </>}
-      {peserta && tab === 'history' ? history : <>
+      {(!peserta || tab === 'biodata' || tab === 'program' || tab === 'lainnya') && <>
       <div className="row">{s && <span className={'chip ' + s.tone}>{s.label}</span>}{s && !s.is_final && <span className="small muted">sejak {umur(rec.status_since)}{s.sla_hours ? ` · batas ${s.sla_hours} jam` : ''}</span>}{rec.archived_at && <span className="chip void">Diarsipkan</span>}</div>
       {peserta ? [
         ['Biodata & kontak wali', fields.filter((f) => includesKey(identityKeys, f) || f.key === o.title_field)],
         ['Program, kelas & pelatih', fields.filter((f) => includesKey(programKeys, f) && f.key !== o.title_field)],
         ['Kehadiran & perkembangan', fields.filter((f) => ['absensi', 'kehadiran', 'evaluasi', 'nilai', ...progressKeys].includes(f.key))],
         ['Data peserta lainnya', fields.filter((f) => !includesKey(identityKeys, f) && !includesKey(programKeys, f) && !['absensi', 'kehadiran', 'evaluasi', 'nilai', ...progressKeys].includes(f.key) && f.key !== o.title_field)],
-      ].map(([label, group]) => group.length > 0 && <section className="panel" key={label}><h3>{label}</h3>
+      ].filter(([label]) => tab === 'lainnya' || (tab === 'biodata' && label === 'Biodata & kontak wali') || (tab === 'program' && label === 'Program, kelas & pelatih')).map(([label, group]) => group.length > 0 && <section className="panel" key={label}><h3>{label}</h3>
         <dl className="kv">{group.map((f) => <div key={f.key} style={{ display: 'contents' }}><dt>{f.label}</dt><dd>{f.hidden_roles?.includes(role) ? 'Disembunyikan' : show(f, rec.data[f.key], refs)}</dd></div>)}</dl>
       </section>) : <dl className="kv">
         {fields.map((f) => <span key={f.key} style={{ display: 'contents' }}><dt>{f.label}</dt><dd style={{ whiteSpace: 'pre-line' }}>{f.hidden_roles?.includes(role) ? 'disembunyikan' : show(f, rec.data[f.key], refs)}</dd></span>)}
@@ -281,8 +391,8 @@ function RecordDetail({ peserta, kos, cfg, id, expectedObject, refs, onClose, on
         <button className="sm" onClick={() => onEdit(rec)}>Ubah isi</button>
         {canArea(kos, 'settings') && <button className="sm ghost danger" onClick={archive}>Arsipkan</button>}
       </div>}
-      <Lampiran entity="bb_record" id={rec.id} hint={peserta ? "Tambahkan foto peserta atau dokumen pendukung." : "Tambahkan foto (mis. kondisi barang, nota) atau PDF."} />
-      {x.refs.length > 0 && <section className="panel"><span className="label">{peserta ? 'Catatan terkait' : 'Dipakai di'}</span>
+      {(!peserta || tab === 'biodata' || tab === 'lainnya') && <Lampiran entity="bb_record" id={rec.id} hint={peserta ? "Tambahkan foto peserta atau dokumen pendukung." : "Tambahkan foto (mis. kondisi barang, nota) atau PDF."} />}
+      {!peserta && x.refs.length > 0 && <section className="panel"><span className="label">{peserta ? 'Catatan terkait' : 'Dipakai di'}</span>
         <div className="list">{x.refs.map((y) => <div className="li" key={y.id}><span className="small">{y.object} · {y.title}</span><span className="small muted">{y.number}{statusById(cfg, y.status_id) ? ` · ${statusById(cfg, y.status_id).label}` : ''}</span></div>)}</div></section>}
       {!peserta && <section className="panel"><span className="label">Riwayat</span>
         <div className="list">{x.events.map((e, i) => <div className="li" key={i}><span className="small">{e.text}</span><span className="small muted" style={{ textAlign: 'right' }}>{waktu(e.at)}<br />{e.actor}</span></div>)}</div>
