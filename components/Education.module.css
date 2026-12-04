@@ -59,3 +59,10 @@
 .classQueue { display: grid; gap: 6px; max-height: 260px; overflow: auto; }
 .classMember { gap: 7px; }
 .classMember small { display: block; }
+
+.requiredPhoto { display:grid; gap:5px; min-width:0; }
+.requiredPhoto label { display:grid; gap:6px; }
+.requiredPhoto img { width:76px; height:76px; object-fit:cover; border-radius:10px; }
+.requiredPhoto input { background:#f4faf5; }
+.requiredPhoto small { color:#53675b; }
+.requiredPhoto small[role="alert"] { color:#9e261e; }

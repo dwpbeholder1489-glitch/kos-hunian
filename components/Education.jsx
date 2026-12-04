@@ -24,7 +24,7 @@ export const initials = (name) => String(name || '').trim().split(/\s+/).slice(0
 export const registrationNumber = (number) => 'REG-' + String(number).padStart(5,'0');
 
 const labels = ['Data Calon Peserta','Program & Jadwal','Konfirmasi'];
-export function useAdmissionForm(catalog, submit, initialPackage='', initialSession=null) {
+export function useAdmissionForm(catalog, submit, initialPackage='', initialSession=null, validatePhoto) {
   const [step,setStep] = useState(0);
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
@@ -42,9 +42,11 @@ export function useAdmissionForm(catalog, submit, initialPackage='', initialSess
   const next = async (event) => {
     event.preventDefault();
     if (busy) return;
+    const photoError=step===0&&validatePhoto?.();
+    if(photoError)return setError(photoError);
     if (step === 0 && (!data.name.trim() || !data.gender || !data.birth || !data.guardian.trim() || !data.phone.trim())) return setError('Lengkapi nama, tanggal lahir, jenis kelamin, dan kontak wali.');
     if (step === 1 && !pack) return setError('Pilih paket untuk melanjutkan.');
-    if (step < 2) { setStep(step+1); return; }
+    if (step < 2) { setError(''); setStep(step+1); return; }
     if (!requestKey) return;
     setError('');
     setBusy(true);
@@ -60,7 +62,8 @@ export function AdmissionForm({ id, form, catalog, portal = false, photoInput })
     <EducationSteps labels={labels} step={step}/>
     {step === 0 && <>
       <EducationPanel title="Data Calon Peserta" icon="/penghuni">
-        {photoInput ? <div className={styles.photoRow}>{photoInput}{input('name','Nama lengkap *',{required:true,maxLength:120,autoComplete:'off'})}</div> : input('name','Nama lengkap *',{required:true,maxLength:120,autoComplete:'off'})}
+        {portal&&photoInput}
+        {!portal&&photoInput ? <div className={styles.photoRow}>{photoInput}{input('name','Nama lengkap *',{required:true,maxLength:120,autoComplete:'off'})}</div> : input('name','Nama lengkap *',{required:true,maxLength:120,autoComplete:'off'})}
         <div className={styles.pair}><Field label="Jenis kelamin *"><select required value={data.gender} onChange={(e) => change('gender',e.target.value)}><option value="">Pilih</option><option>Perempuan</option><option>Laki-laki</option></select></Field>
           {input('birth','Tanggal lahir *',{required:true,type:'date',max:new Date().toISOString().slice(0,10)})}</div>
       </EducationPanel>
@@ -95,7 +98,7 @@ export function AdmissionForm({ id, form, catalog, portal = false, photoInput })
     {error && <div role="alert" className="notice bad">{error}</div>}
   </form>;
 }
-export function AdmissionActions({ id, form, portal }) {
+export function AdmissionActions({ id, form, portal, disabled }) {
   return <div className={styles.actions}>{form.step > 0 && <button type="button" disabled={form.busy} onClick={form.back}>Kembali</button>}
-    <button form={id} type="submit" className="primary" disabled={form.busy}>{form.busy ? 'Menyimpan…' : form.step < 2 ? 'Lanjutkan →' : portal ? 'Kirim pendaftaran' : 'Simpan pendaftaran'}</button></div>;
+    <button form={id} type="submit" className="primary" disabled={form.busy||disabled}>{form.busy ? 'Menyimpan…' : form.step < 2 ? 'Lanjutkan →' : portal ? 'Kirim pendaftaran' : 'Simpan pendaftaran'}</button></div>;
 }
