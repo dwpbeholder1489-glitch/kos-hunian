@@ -30,16 +30,17 @@
 .steps b { display: grid; place-items: center; width: 27px; height: 27px; border-radius: 50%; border: 1px solid #d7e5dc; }
 .steps [aria-current] { color: #087736; font-weight: 800; }
 .steps [aria-current] b { background: #087736; color: white; }
-.choice { display: flex; align-items: center; gap: 8px; padding: 8px; border: 1px solid #e0ece3; border-radius: 9px; }
+.choice { display: grid; grid-template-columns: auto minmax(0,1fr) minmax(0,35%); min-width: 0; align-items: center; gap: 8px; padding: 8px; border: 1px solid #e0ece3; border-radius: 9px; }
 .choice:has(input:checked) { border-color: #2a8b56; background: #f0faf1; }
-.choice input { flex: none; width: 17px; height: 17px; min-height: 0; accent-color: #087736; }
-.choice span { flex: 1; min-width: 0; }
+.choice input[type="radio"] { width: 17px; height: 17px; min-height: 0; margin: 0; padding: 0; accent-color: #087736; }
+.choice span, .choice > b { min-width: 0; overflow-wrap: anywhere; }
+.choice > b { text-align: right; }
 .choice small { display: block; color: #56695d; }
 .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 7px; }
 .actions :global(.primary) { flex: 1; }
 .honeypot { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .portal { max-width: 620px; margin: 0 auto; padding: 16px; }
-.portal input,.portal select,.portal textarea { width: 100%; }
+.portal input:not([type="radio"],[type="checkbox"]),.portal select,.portal textarea { width: 100%; }
 .curriculum { list-style: none; padding: 0; margin: 0; display: grid; gap: 7px; }
 .curriculum li { display: flex; gap: 8px; padding: 7px 0; border-bottom: 1px solid #e9efea; white-space: pre-line; }
 .curriculum li b { display: grid; place-items: center; flex: none; width: 23px; height: 23px; border-radius: 50%; background: #087731; color: white; }
