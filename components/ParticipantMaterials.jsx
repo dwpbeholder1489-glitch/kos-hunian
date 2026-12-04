@@ -21,7 +21,7 @@ export function LearningContent({item}) {
   </div>;
 }
 
-export default function ParticipantMaterials({token}) {
+export default function ParticipantMaterials({token,examsOnly=null}) {
   const [items,setItems]=useState(null);
   const [error,setError]=useState('');
   const [open,setOpen]=useState(null);
@@ -33,9 +33,10 @@ export default function ParticipantMaterials({token}) {
     return ()=>{current=false;};
   },[token]);
   const update=(item)=>setItems((rows)=>rows.map((i)=>i.id===item.id?item:i));
+  const visible=items?.filter((item)=>examsOnly==null||(item.kind==='Ujian')===examsOnly);
   return <section className="panel stack">
-    <h2>Materi & Tugas</h2>
-    {error?<p role="alert">{error}</p>:!items?<p>Memuat materi…</p>:!items.length?<p>Belum ada materi yang tersedia untuk program Anda.</p>:items.map((item)=>(
+    <h2>{examsOnly?'Ujian':'Materi & Tugas'}</h2>
+    {error?<p role="alert">{error}</p>:!items?<p>Memuat materi…</p>:!visible.length?<p>{examsOnly?'Belum ada ujian untuk program Anda.':'Belum ada materi yang tersedia untuk program Anda.'}</p>:visible.map((item)=>(
       <div key={item.id}>
         <button type="button" className="row between" aria-expanded={item.id===open} style={{width:'100%',textAlign:'left'}}
           onClick={()=>setOpen(item.id===open?null:item.id)}>

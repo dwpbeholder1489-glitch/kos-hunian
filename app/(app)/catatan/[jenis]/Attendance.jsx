@@ -316,22 +316,29 @@ function PersonAttendance({id,onClose,onSession}) {
 
 function PortalPass({id}) {
   const {kosId}=useKos();
+  const [email,setEmail]=useState('');
   const [url,setUrl]=useState('');
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
-  const change=async(revoke)=>{
+  const change=async(revoke,invite=false)=>{
     if(busy)return;
     if(!window.confirm(revoke?'Cabut akses Portal Peserta?':'Buat tautan baru? Tautan sebelumnya akan berhenti berlaku.'))return;
     setBusy(true);setError('');
-    const {data,error}=await supabase.rpc('edu_att_pass',{p_kos:kosId,p_person:id,p_revoke:revoke});
+    const {data,error}=invite
+      ? await supabase.rpc('edu_portal_invite',{p_kos:kosId,p_person:id,p_email:email})
+      : await supabase.rpc('edu_att_pass',{p_kos:kosId,p_person:id,p_revoke:revoke});
     setBusy(false);
     if(error)return setError(errMsg(error));
-    setUrl(data?window.location.origin+'/cek-kehadiran#'+data:'');
+    setUrl(data?window.location.origin+'/c/peserta#'+(invite?'undangan=':'')+data:'');
     toast(revoke?'Akses portal dicabut':'Tautan siap dibagikan');
   };
   const matrix=useMemo(()=>url?qrMatrix(url):null,[url]);
   return <EducationPanel title="Akses Pribadi Portal Peserta" icon="/halaman">
     <p>Bagikan tautan atau QR hanya kepada peserta dan wali. Tautan berlaku 30 hari dan dapat dicabut. Check-in mandiri mengikuti aturan bisnis dan jadwal sesi.</p>
+    <form onSubmit={(e)=>{e.preventDefault();change(false,true);}} className="stack">
+      <label>Email akun wali<input type="email" required maxLength={254} value={email} onChange={(e)=>setEmail(e.target.value)}/></label>
+      <button type="submit" disabled={busy}>Buat undangan akun wali</button>
+    </form>
     {matrix&&<div className={styles.qr}>
       <svg width="180" height="180" viewBox={`-4 -4 ${matrix.length+8} ${matrix.length+8}`} role="img" aria-label="QR akses Portal Peserta" shapeRendering="crispEdges">
         <rect x="-4" y="-4" width={matrix.length+8} height={matrix.length+8} fill="white"/>

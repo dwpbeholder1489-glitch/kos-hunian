@@ -1,0 +1,35 @@
+.shell { min-height:100dvh; background:#f2f7f5; color:#122920; }
+.frame { max-width:1020px; min-height:100dvh; margin:auto; display:flex; flex-direction:column; background:#f8fbf9; }
+.brand { display:flex; align-items:center; gap:12px; background:white; padding:14px clamp(14px,4vw,34px); border-bottom:1px solid #dce9e2; }
+.brand h1 { margin:0; font-size:clamp(1.05rem,4vw,1.4rem); overflow-wrap:anywhere; }
+.brand p,.session p { margin:2px 0; color:#50695e; }
+.brand img,.brandIcon { border-radius:13px; width:48px; height:48px; flex:none; object-fit:contain; }
+.brandIcon { display:grid; place-items:center; background:#d9f0e2; color:#085b33; font-weight:800; font-size:1.4rem; }
+.iconButton { margin-left:auto; }
+.content { display:grid; gap:14px; padding:16px clamp(12px,4vw,34px); }
+.content h2,.content h3 { margin:0; }
+.hero { padding:clamp(17px,4vw,34px); min-height:145px; background:radial-gradient(ellipse at 95% 110%,#359254,transparent 56%),linear-gradient(115deg,#063b35,#087745); color:white; border-radius:18px; display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.hero h2 { font-size:clamp(1.45rem,5vw,2.4rem); overflow-wrap:anywhere; }
+.hero p { margin:4px 0; color:#e5f8eb; }
+.hero svg { flex:none; max-width:24%; color:#b8ecc9; }
+.shortcuts,.columns { display:grid; gap:10px; grid-template-columns:repeat(2,minmax(0,1fr)); }
+.shortcuts { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.shortcuts button,.nav button { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:5px; padding:8px 2px; line-height:1.15; font-size:.76rem; overflow-wrap:anywhere; }
+.shortcuts button { min-height:66px; }
+.shortcuts svg,.nav svg { color:#10834a; }
+.amount { font-size:1.35rem; }
+.footer { margin-top:auto; padding:12px; text-align:center; color:#587266; font-size:.76rem; }
+.nav { position:sticky; bottom:0; z-index:2; background:white; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); padding:6px 5px max(6px,env(safe-area-inset-bottom)); border-top:1px solid #dce9e2; }
+.nav button { border:0; border-radius:10px; background:white; }
+.nav button[aria-current] { background:#dbf2e4; color:#075b32; font-weight:700; }
+.segment { display:flex; flex-wrap:wrap; gap:6px; }
+.segment [aria-pressed=true] { background:#086235; color:white; }
+.session { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding:10px; border-radius:10px; background:#edf6f1; }
+.session p,.session span { font-size:.82rem; }
+.session span { color:#075b32; white-space:nowrap; }
+.meter { display:flex; align-items:center; gap:12px; }
+.meter progress { flex:1; min-width:0; accent-color:#098447; }
+.switcher { display:grid; gap:4px; font-weight:650; }
+.switcher select { width:100%; }
+@media(max-width:530px) { .columns { grid-template-columns:1fr; } }
+.hero[data-swimming=true] { background:linear-gradient(90deg,#073d39 15%,#075742e8 52%,#074e47a8),url('/peserta-renang.webp') center right / cover; }

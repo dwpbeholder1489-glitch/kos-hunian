@@ -4,7 +4,7 @@ import {supabase} from '@/lib/supabase';
 import {rp,tgl} from '@/lib/format';
 import {BillDocument} from '@/components/EducationBillDocuments';
 
-export default function ParticipantBills({token}) {
+export default function ParticipantBills({token,onPaymentHelp}) {
   const [result,setResult]=useState(null);
   useEffect(()=>{
     let current=true;
@@ -22,6 +22,7 @@ export default function ParticipantBills({token}) {
         <dl className="kv">{b.lines.map((line,i)=><div key={i} style={{display:'contents'}}><dt>{line.label}</dt><dd>{rp(line.amount)}</dd></div>)}
           <dt>Pembayaran diterima</dt><dd>{rp(b.paid)}</dd><dt>Sisa tagihan</dt><dd>{rp(b.balance)}</dd></dl>
         <BillDocument bill={b} business={b.business}/>
+        {b.balance>0&&onPaymentHelp&&<button type="button" onClick={()=>onPaymentHelp(b.number)}>Instruksi atau bukti pembayaran</button>}
         {b.receipts.map((p)=><div className="row between" key={p.id}><span>{tgl(p.date)} · {p.method} · {rp(p.amount)}</span>
           <BillDocument bill={b} business={b.business} receipt={p}/></div>)}
       </details>)}

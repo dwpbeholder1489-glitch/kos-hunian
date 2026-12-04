@@ -18,7 +18,7 @@ async function fileRequest(token,op,id,file) {
   return data;
 }
 
-export default function ParticipantCommunication({token}) {
+export default function ParticipantCommunication({token,request}) {
   const [view,setView]=useState('closed');
   const [result,setResult]=useState(null);
   const [messages,setMessages]=useState([]);
@@ -30,6 +30,7 @@ export default function ParticipantCommunication({token}) {
   const seen=useRef(null);
   const stick=useRef(true);
   const pending=usePendingId();
+  useEffect(()=>{if(request?.mode)setView(request.mode);},[request]);
   const load=useCallback(async(before)=>{
     const {data,error}=await rpc(token,'list',before?{before}:{});
     if(error){setResult({error});return;}
@@ -89,7 +90,7 @@ export default function ParticipantCommunication({token}) {
           <MessageList messages={messages} side="customer" emptyText="Ketik pesan untuk memulai percakapan." listRef={list}
             older={more} loadOlder={()=>{stick.current=false;load(messages[0]?.id);}} openFile={async(id)=>(await fileRequest(token,'file',id)).url}/>
         </div>
-        <Composer onSend={send} onFile={sendFile} busy={busy} disabled={!result.data.enabled} placeholder="Ketik pesan untuk pengelola…"/>
+        <Composer prefill={request?.text?request:undefined} onSend={send} onFile={sendFile} busy={busy} disabled={!result.data.enabled} placeholder="Ketik pesan untuk pengelola…"/>
         {!result.data.enabled&&<p className="small muted">Pengiriman chat sedang dinonaktifkan oleh pengelola.</p>}
       </>)}
       {view==='announce'&&(!announcements?<p>Memuat pengumuman…</p>:announcements.error?<p role="alert">Pengumuman belum dapat dimuat.</p>:
