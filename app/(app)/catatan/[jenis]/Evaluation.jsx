@@ -269,8 +269,7 @@ function EvalDetail({id,catalog,onClose,onEdit,onPerson}) {
   const {kosId,ver,bump}=useKos();
   const [result,setResult]=useState(null);
   const [tab,setTab]=useState('summary');
-  const [busy,setBusy]=useState(false);
-  const [err,setErr]=useState('');
+
   useEffect(()=>{
     let current=true;
     supabase.rpc('edu_eval_detail',{p_kos:kosId,p_id:id}).then((r)=>{if(current)setResult(r);});
@@ -295,17 +294,9 @@ function EvalDetail({id,catalog,onClose,onEdit,onPerson}) {
           <div className={styles.actions}>
             {person&&<button type="button" onClick={()=>onPerson(person,e.program_id)}>Perkembangan Peserta</button>}
             {e.lesson_id&&<Link href={'/catatan/materi_tugas?buka='+e.lesson_id}>Materi / Tugas Terkait</Link>}
-            {e.certificate_id?<Link href={'/catatan/sertifikat?buka='+e.certificate_id}>Buka Sertifikat</Link>:e.published&&e.score>=e.target&&
-              <button type="button" disabled={busy} onClick={async()=>{
-                if(!window.confirm('Buat catatan sertifikat berdasarkan evaluasi ini?'))return;
-                setBusy(true);setErr('');
-                const {error}=await supabase.rpc('edu_eval_certificate',{p_kos:kosId,p_id:e.id});setBusy(false);
-                if(error)return setErr(errMsg(error));
-                toast('Catatan sertifikat tersimpan');bump();
-              }}>Buat Catatan Sertifikat</button>}
+            <Link href={'/catatan/sertifikat?program='+e.program_id+'&peserta='+e.participant_id}>Verifikasi Kelulusan & Sertifikat</Link>
           </div>
-          {err&&<div role="alert" className="notice bad">{err}</div>}
-        </>:<EducationPanel title="Indikator Penilaian" icon="/persetujuan">
+                </>:<EducationPanel title="Indikator Penilaian" icon="/persetujuan">
           <div className={styles.actions}>{['Teori','Praktik'].map((aspect)=>{
             const rows=e.indicators.filter((i)=>i.aspect===aspect&&i.normalized!=null);
             return <span className="chip info" key={aspect}>{aspect} · {display(mean(rows.length?[rows.reduce((s,i)=>s+i.normalized*i.weight,0)/rows.reduce((s,i)=>s+i.weight,0)]:[]))}</span>;
@@ -358,7 +349,7 @@ function History({person,initial,catalog,onClose,onOpen,onAdd}) {
           <Link href={'/catatan/absensi?peserta='+person.id}>Buka Absensi & Portal</Link>
           <Link href={'/catatan/'+person.object_key+'?buka='+person.id}>Profil Peserta</Link>
           <Link href={'/catatan/materi_tugas?program='+program}>Materi, Tugas & Ujian</Link>
-          <Link href={'/catatan/sertifikat?peserta='+person.id}>Sertifikat ({data.certificates.length})</Link>
+          <Link href={'/catatan/sertifikat?program='+program+'&peserta='+person.id}>Sertifikat ({data.certificates.length})</Link>
         </div>
       </>)}
     </div>

@@ -1,0 +1,13 @@
+.screen,.choices { display:grid; gap:12px; min-width:0; }
+.choices { max-height:320px; overflow:auto; }
+.filters,.actions,.ribbon,.line { display:flex; flex-wrap:wrap; align-items:center; gap:9px; }
+.filters>* { flex:1 1 148px; min-width:0; }
+.ribbon { background:linear-gradient(120deg,#deF4e9,#f6fffb); color:#13492e; padding:13px; border-radius:13px; margin:4px 0 10px; }
+.ribbon[data-swim] { background:linear-gradient(100deg,#dff5ee 48%,#dcf4ea99),url('/peserta-renang.webp') center / cover; }
+.ribbon h2 { margin:0; }
+.ribbon>div { flex:1; min-width:0; }
+.person { display:grid; grid-template-columns:auto minmax(0,1fr) auto auto; text-align:left; gap:8px; align-items:center; width:100%; margin:6px 0; }
+.person small { display:block; overflow-wrap:anywhere; color:var(--muted); }
+.line { justify-content:space-between; border-bottom:1px solid var(--line); padding:7px 0; }
+.line progress { width:min(100px,25vw); accent-color:#157643; }
+@media (max-width:360px) { .person { grid-template-columns:auto minmax(0,1fr) auto; } .person>svg { display:none; } }

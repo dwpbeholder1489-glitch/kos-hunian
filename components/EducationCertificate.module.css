@@ -1,0 +1,10 @@
+.certificate { margin:6px 0; padding:clamp(10px,4vw,28px); display:grid; justify-items:center; gap:6px; text-align:center; background:#fffdf7; color:var(--cert); border:5px solid var(--cert); outline:1px solid #b99049; outline-offset:-9px; border-radius:7px; overflow-wrap:anywhere; }
+.certificate h2,.certificate h3 { margin:0; font-family:Georgia,serif; }
+.certificate h2 { font-size:clamp(1.7rem,5vw,2.8rem); }
+.certificate h3 { font-size:clamp(1.25rem,4vw,2rem); }
+.logo { max-width:72px; max-height:48px; object-fit:contain; }
+.foot { margin-top:8px; display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; justify-content:center; }
+.sign { display:grid; gap:2px; min-width:105px; }
+.sign em { font-family:Georgia,serif; border-bottom:1px solid #b99049; }
+.actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+.actions small { overflow-wrap:anywhere; }
