@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import SmartDetailSheet from './SmartDetailSheet';
-import { playScanSuccess, prepareScanSound } from '@/lib/scan-sound';
+import { playScanError, playScanSuccess, prepareScanSound } from '@/lib/scan-sound';
 import { createBarcodeReader, loadFallbackDecoder, openBarcodeCamera, previewBarcodeCamera, readBarcodePhoto, stopCamera } from '@/lib/barcode-scanner.mjs';
 import styles from './barcode-scan.module.css';
 
@@ -74,6 +74,7 @@ function Scanner({ onCode, onClose, productUnit, product, continuous }) {
       const result = await onCode(code);
       if (!active.current) return;
       if (result === false) {
+        if (source !== 'manual') playScanError();
         setUnknown(code);
         if (source !== 'manual') setTyped((value) => value || code);
       } else {
