@@ -6,6 +6,7 @@ import {errMsg} from '@/lib/format';
 import ParticipantMaterials from '@/components/ParticipantMaterials';
 import ParticipantEvaluations from '@/components/ParticipantEvaluations';
 import ParticipantCertificates from '@/components/ParticipantCertificates';
+import ParticipantBills from '@/components/ParticipantBills';
 
 const localTime=(value)=>new Date(value).toLocaleString('id-ID',{timeZone:'Asia/Jakarta',dateStyle:'medium',timeStyle:'short'});
 const validToken=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -54,7 +55,7 @@ export default function ParticipantPortal() {
       <p>{data.enrollment.used} sesi terpakai · {data.enrollment.remaining??'—'} sesi tersisa</p>
       {data.enrollment.bill_status&&<small>Status tagihan · {data.enrollment.bill_status}</small>}
     </section>}
-    {data&&<><ParticipantMaterials key={'materials-'+token} token={token}/><ParticipantEvaluations key={'evaluations-'+token} token={token}/><ParticipantCertificates key={'certificates-'+token} token={token}/></>}
+    {data&&<><ParticipantMaterials key={'materials-'+token} token={token}/><ParticipantEvaluations key={'evaluations-'+token} token={token}/><ParticipantCertificates key={'certificates-'+token} token={token}/><ParticipantBills key={'billing-'+token} token={token}/></>}
     {data&&<section className="panel"><h2>Jadwal & Kehadiran</h2>
       {!data.sessions.length&&<p>Belum ada jadwal atau absensi yang tercatat.</p>}
       {[...data.sessions].sort((a,b)=>Number(b.can_checkin)-Number(a.can_checkin)||b.start_at.localeCompare(a.start_at)).map((s)=>

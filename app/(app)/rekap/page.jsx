@@ -16,7 +16,7 @@ import PageHelp from '@/components/PageHelp';
 import { PageHeader, useMedia } from '@/components/Page';
 import { Loading, Sheet, toast } from '@/components/ui';
 import { angka, errMsg, rp, tgl, today } from '@/lib/format';
-import { canArea, isKuliner } from '@/lib/business';
+import { canArea, isKuliner, isEducation } from '@/lib/business';
 import { srcHref } from '@/lib/journalSource';
 import { useKuotaEkspor } from '@/lib/ekspor';
 import { COMPARE, KINDS, STOCK_GROUPS, compareOf, derive, exportSheets, isDate, orderedSections, pct, periodOf, rangeLabel, recapChanges, sectionsFor, seriesOf, share, shiftPeriod, shortLabel, statusOf } from '@/lib/recap';
@@ -262,7 +262,7 @@ function Center({ kos, kosId, ver }) {
       journal: { kinds: ['kas'] }, links: [[retailLike ? '/kas' : `/pengeluaran?bulan=${ym}`, 'Buka Kas'], [`/pembukuan?tab=laporan&bulan=${ym}`, 'Arus kas di Pembukuan'], [`/pembukuan?tab=bank&bulan=${ym}`, 'Rekonsiliasi bank']] }),
     piutang: () => ({ title: 'Piutang', value: rp(dv.piutang.akhir), formula: 'Saldo akun piutang di jurnal: awal + piutang baru − penerimaan = akhir.',
       rows: [['Saldo awal', rp(dv.piutang.awal)], ['Piutang baru', rp(dv.piutang.tambah)], ['Diterima / dikurangi', rp(-dv.piutang.kurang)], ['Saldo akhir', rp(dv.piutang.akhir)], liveIssues?.piutang_pelanggan != null && ['Pelanggan dengan piutang terbuka (hari ini)', angka(liveIssues.piutang_pelanggan)]],
-      journal: { sys: ['piutang', 'piutang_jasa'] }, links: [['/pembukuan?tab=umur', 'Umur piutang'], ['/kas', 'Terima pembayaran kasbon']] }),
+      journal: { sys: ['piutang', 'piutang_jasa'] }, links: isEducation(kos) ? [['/catatan/tagihan?tab=arrears','Piutang Pendidikan'],['/pembukuan?tab=jurnal','Jurnal Akuntansi']] : [['/pembukuan?tab=umur', 'Umur piutang'], ['/kas', 'Terima pembayaran kasbon']] }),
     utang: () => ({ title: 'Utang usaha', value: rp(dv.utang.akhir), formula: 'Saldo akun utang usaha (supplier) di jurnal: awal + utang baru − pembayaran = akhir.',
       rows: [['Saldo awal', rp(dv.utang.awal)], ['Utang baru', rp(dv.utang.tambah)], ['Dibayar / dikurangi', rp(-dv.utang.kurang)], ['Saldo akhir', rp(dv.utang.akhir)], liveIssues?.utang_supplier != null && ['Supplier dengan utang terbuka (hari ini)', angka(liveIssues.utang_supplier)],
         Math.abs(dv.pinjaman.akhir) >= 1 && ['Pinjaman (saldo akhir)', rp(dv.pinjaman.akhir)]],

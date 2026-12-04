@@ -118,6 +118,7 @@ function ProgramDetail({program:p,tab,packages,classes,onClose,onEdit,canEdit,ca
       <EducationPanel title="Target Hasil & Evaluasi" icon="/analisis"><Link href={`/catatan/evaluasi?program=${p.id}`}>Buka Evaluasi & Progres</Link> · <Link href={`/catatan/sertifikat?program=${p.id}`}>Kelulusan & Sertifikat</Link><EducationFacts items={[['Target hasil',p.outcome || null],['Sistem evaluasi',p.evaluation || null]]}/></EducationPanel>
     </>}
     {view === 'packages' && <EducationPanel title="Paket & Tarif" icon="/tagihan">
+      {canFinance&&<Link href={`/catatan/tagihan?program=${p.id}`}>Tagihan Program</Link>}
       {packages.map((pack) => <div className={styles.row} key={pack.id}><span><b>{pack.name}</b><small>{pack.kind} · {pack.sessions} sesi · {pack.valid_days} hari</small>
         {Number(pack.effective_price) < Number(pack.price) && <small>Promosi s.d. {tgl(pack.promo_until)} · Normal {rp(pack.price)}</small>}</span>
         <span><b>{rp(pack.effective_price)}</b><small>{activeChip(pack.active)}</small></span>{canEdit && <button type="button" className="sm" onClick={() => onPackage(pack)}>Ubah</button>}</div>)}

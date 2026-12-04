@@ -1,0 +1,16 @@
+.screen { display:grid; gap:12px; min-width:0; }
+.filters,.actions,.line,.profile { display:flex; flex-wrap:wrap; align-items:center; gap:9px; }
+.filters>* { flex:1 1 150px; min-width:0; }
+.back { justify-self:start; }
+.line { justify-content:space-between; padding:8px 0; border-bottom:1px solid var(--line); }
+.line small,.billRow small { display:block; color:var(--muted); overflow-wrap:anywhere; }
+.line progress { width:min(112px,24vw); accent-color:#168349; }
+.billRow { display:grid; grid-template-columns:auto minmax(0,1fr) auto auto; align-items:center; gap:9px; padding:9px 2px; border-bottom:1px solid var(--line); text-decoration:none; color:var(--fg); }
+.billRow>span:nth-child(3) { display:grid; gap:4px; justify-items:end; }
+.billRow b { overflow-wrap:anywhere; }
+.icon { width:34px; height:34px; border-radius:9px; background:#def5e7; color:#157340; display:grid; place-items:center; }
+.profile { background:linear-gradient(110deg,#dbf4e7,#f6fffa); border-radius:13px; color:#123f29; padding:13px; }
+.profile>div { flex:1; min-width:0; }
+.profile h2 { margin:0; }
+.roster { display:grid; gap:6px; max-height:320px; overflow:auto; }
+@media (max-width:360px) { .billRow { grid-template-columns:auto minmax(0,1fr) auto; } .billRow>svg:last-child { display:none; } }

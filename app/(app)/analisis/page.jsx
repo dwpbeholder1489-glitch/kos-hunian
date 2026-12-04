@@ -15,7 +15,7 @@ import FiturUpgrade from '@/components/FiturUpgrade';
 import { PageHeader, useMedia } from '@/components/Page';
 import { Empty, Loading, Sheet, toast } from '@/components/ui';
 import { BLN, angka, errMsg, rp, tgl, today } from '@/lib/format';
-import { canArea, isKuliner, pathAllowed } from '@/lib/business';
+import { canArea, isKuliner, pathAllowed, isEducation } from '@/lib/business';
 import { useKuotaEkspor } from '@/lib/ekspor';
 import { COMPARE, HARI, HEALTH_RULES, PRESETS, compareRange, dasarFloor, daysBetween, healthScore, insights, kpis, monthName, presetRange, projection, terms } from '@/lib/bizIntel';
 import { C, Donut, Gauge, GroupBars, Heatmap, NetBars, TrendChart, Waterfall } from './Charts';
@@ -348,7 +348,7 @@ function Center({ kos, kosId, ver }) {
     } catch (e) { if (e?.name !== 'AbortError') toast('Tidak bisa membagikan dari perangkat ini.'); }
   }
 
-  const sheet = detail && <DetailView detail={detail} d={d} k={k} T={T} health={health} ins={ins} proj={proj} extra={extra} kosId={kosId} kas={kas} range={range} retail={kasRetail}
+  const sheet = detail && <DetailView education={isEducation(kos)} detail={detail} d={d} k={k} T={T} health={health} ins={ins} proj={proj} extra={extra} kosId={kosId} kas={kas} range={range} retail={kasRetail}
     branchNote={branchNote} reportHref={reportHref} pembukuan={pembukuan} metric={metric} open={open} onClose={() => setDetail(null)} lanjut={lanjut} lock={lock} vs={vs} />;
 
   const modNav = <nav className={styles.modnav} aria-label="Modul analisis">{MODS.map(([key, label]) =>
@@ -619,7 +619,7 @@ function BranchCard({ d, onPick }) {
 }
 
 // ---------- Lembar rincian ----------
-function DetailView({ detail, d, k, T, health, ins, proj, extra, kosId, kas, range, retail, branchNote, reportHref, pembukuan, metric, open, onClose, lanjut, lock, vs }) {
+function DetailView({ education, detail, d, k, T, health, ins, proj, extra, kosId, kas, range, retail, branchNote, reportHref, pembukuan, metric, open, onClose, lanjut, lock, vs }) {
   const common = { onClose };
   if (detail.type === 'metric') return <DetailSheet {...common} title={detail.title} period={fmtRange(range.from, range.to)} value={detail.value} formula={detail.formula} rows={detail.rows}
     links={[[reportHref, 'Buka laporan'], [pembukuan('laporan'), 'Laba rugi di Pembukuan']]}>
@@ -640,7 +640,7 @@ function DetailView({ detail, d, k, T, health, ins, proj, extra, kosId, kas, ran
 
   if (detail.type === 'risk') return <DetailSheet {...common} title="Risiko bisnis" value={health.riskLevel || '—'}
     formula={HEALTH_RULES.find((r) => r[0] === 'risiko')[3] + ' Skor ≥75 = Rendah, 50–74 = Sedang, <50 = Tinggi.'}
-    links={[[d.jenis === 'properti' ? '/tagihan' : '/pembukuan?tab=umur', 'Piutang & tagihan'], ['/kas', 'Kas & bank']]}>
+    links={[[education ? '/catatan/tagihan?tab=arrears' : d.jenis === 'properti' ? '/tagihan' : '/pembukuan?tab=umur', 'Piutang & tagihan'], ['/kas', 'Kas & bank']]}>
     {health.risks.length ? <ul className={styles.plain}>{health.risks.map((r) => <li key={r.key}>{r.text}</li>)}</ul> : <p>Tidak ada faktor risiko dari aturan di atas pada periode ini.</p>}
     <dl className={styles.kvs}>
       <div><dt>Saldo kas & bank</dt><dd>{rp(d.posisi.kas)}</dd></div>
@@ -791,7 +791,7 @@ function DetailView({ detail, d, k, T, health, ins, proj, extra, kosId, kas, ran
     </DetailSheet>;
   }
   if (key === 'risiko') {
-    return <DetailSheet {...common} title="Prediksi & risiko bisnis" value={`Risiko ${health.riskLevel || '—'}`} links={[[d.jenis === 'properti' ? '/tagihan' : '/pembukuan?tab=umur', 'Piutang & tagihan'], ['/kas', 'Kas']]}>
+    return <DetailSheet {...common} title="Prediksi & risiko bisnis" value={`Risiko ${health.riskLevel || '—'}`} links={[[education ? '/catatan/tagihan?tab=arrears' : d.jenis === 'properti' ? '/tagihan' : '/pembukuan?tab=umur', 'Piutang & tagihan'], ['/kas', 'Kas']]}>
       <h3 className={styles.sh}>Proyeksi</h3>
       {proj ? <><p className={styles.formula}><b>{monthName(proj.month)}: ±{rp(proj.value)}</b> (rentang {rp(proj.low)}–{rp(proj.high)}). Regresi linier pendapatan {proj.n} bulan penuh terakhir. Tren {proj.slope >= 0 ? 'naik' : 'turun'} ±{rp(Math.abs(proj.slope))} per bulan. PROYEKSI — bukan angka aktual.</p>
         <ul className={styles.rows}>{proj.basis.map(([m, v]) => <li key={m}><div><b>{monthName(m)}</b><small>aktual</small></div><span>{rp(v)}</span></li>)}</ul></>

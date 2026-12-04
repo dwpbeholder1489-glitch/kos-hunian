@@ -18,7 +18,7 @@ import { rp, angka, parseRp, tgl, today, errMsg, ENTRY } from '@/lib/format';
 import { uid } from '@/lib/retail';
 import LokasiBar from '@/components/LokasiBar';
 import Lampiran from '@/components/Lampiran';
-import { multiLoc } from '@/lib/business';
+import { multiLoc, isEducation } from '@/lib/business';
 import Pinjaman from '@/components/Pinjaman';
 
 const ACC = { kas: 'Kas (laci)', bank: 'Bank' };
@@ -143,7 +143,8 @@ function CashWorkspace({ kos, kosId, ver }) {
   const displayAmount = (item) => <b className={styles.amount} data-direction={item.amt > 0 ? 'in' : item.amt < 0 ? 'out' : 'transfer'}>
     {item.amt > 0 ? '+ ' : item.amt < 0 ? '− ' : ''}{rp(item.amt === 0 ? item.raw : Math.abs(item.amt))}
   </b>;
-  const acts = (item) => <div className="row" style={{ flexWrap: 'nowrap', gap: 4 }}>
+  const acts = (item) => isEducation(kos)&&item.t==='cash'&&item.note?.startsWith('Pembayaran pendidikan · ')
+    ? <Link href="/catatan/tagihan?tab=payments">Pembayaran Pendidikan</Link> : <div className="row" style={{ flexWrap: 'nowrap', gap: 4 }}>
     {item.t === 'exp' && <button className="sm ghost" aria-label="Foto nota" onClick={() => setSheet({ t: 'att', f: item })}>📎</button>}
     <button className="sm ghost" aria-label="Hapus atau batalkan" onClick={() => setSheet({ t: 'del', f: item })}>✕</button>
   </div>;
@@ -178,7 +179,7 @@ function CashWorkspace({ kos, kosId, ver }) {
       </section>}
       <div className={styles.tabs} aria-label="Menu kas">{[['kas', 'Kas & Bank'], ...(jasa ? [] : [['kasbon', 'Kasbon Pelanggan']]), ...(kustom ? [] : [['utang', 'Utang Supplier']]), ['pinjaman', 'Pinjaman'], ['arus', 'Arus Kas']].map(([key, label]) => <button key={key} aria-pressed={tab === key} onClick={() => setTab(key)}>{label}</button>)}</div>
       {tab === 'kas' && <>
-        <aside className={styles.notice}><NavIcon name="info" /><p><b>Saldo</b> mengikuti transaksi, pelunasan, dan catatan kas. Transfer antar akun hanya memindahkan dana.{kustom && <> Sumber catatan diatur di <Link href="/builder?langkah=data">Business Builder</Link>.</>}{jasa && !kustom && <> Sisa bayar pelanggan ada di <Link href="/pesanan">Pesanan</Link>.</>}</p></aside>
+        <aside className={styles.notice}><NavIcon name="info" /><p><b>Saldo</b> mengikuti transaksi, pelunasan, dan catatan kas. Transfer antar akun hanya memindahkan dana.{kustom && <> Sumber catatan diatur di <Link href="/builder?langkah=data">Business Builder</Link>.</>}{jasa && !kustom && <> Sisa bayar pelanggan ada di <Link href="/pesanan">Pesanan</Link>.</>}{isEducation(kos)&&<> Lihat <Link href="/catatan/tagihan?tab=arrears">Piutang Pendidikan</Link> dan riwayat kuitansi di Tagihan &amp; Pembayaran.</>}</p></aside>
         <div className={styles.toolbar}>
           <FilterToolbar q={q} onQ={setQ} placeholder="Cari jenis, akun, atau keterangan" />
           <button onClick={() => { setDraft(filters); setSheet({ t: 'filters' }); }}><NavIcon name="filter" size={17} />{filtered ? 'Filter Aktif' : 'Filter'}</button>
