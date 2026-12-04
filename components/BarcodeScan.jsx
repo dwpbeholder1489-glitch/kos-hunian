@@ -3,11 +3,10 @@
 import { useEffect, useRef, useState } from 'react';
 import SmartDetailSheet from './SmartDetailSheet';
 import { playScanError, playScanSuccess, prepareScanSound } from '@/lib/scan-sound';
-import { createBarcodeReader, loadFallbackDecoder, openBarcodeCamera, previewBarcodeCamera, readBarcodePhoto, stopCamera } from '@/lib/barcode-scanner.mjs';
+import { readBarcodePhoto } from '@/lib/barcode-scanner.mjs';
+import { useBarcodeCamera } from './useBarcodeCamera';
 import styles from './barcode-scan.module.css';
 
-const NO_READ_MS = 8000;
-const READ_INTERVAL_MS = 160;
 const SAME_CODE_MS = 2500;
 
 // codes="product": kode barang (barcode garis EAN/UPC/Code 128) — kamera tajam, fokus terus, area pindai di tengah.
@@ -20,20 +19,8 @@ export function ScanButton({ onCode, label = 'Pindai', icon = '📷', className 
   </>;
 }
 
-function cameraMessage(error) {
-  const name = error?.name;
-  if (['NotAllowedError', 'SecurityError'].includes(name)) {
-    return 'Izin kamera belum diberikan. Di Safari iPhone, buka menu halaman → Pengaturan Situs Web → Kamera, lalu izinkan akses dan coba lagi.';
-  }
-  if (name === 'NotSupportedError') return 'Kamera tidak tersedia di browser ini. Ketik kode atau gunakan scanner Bluetooth/USB.';
-  if (name === 'NotFoundError') return 'Kamera tidak ditemukan. Ketik kode atau gunakan scanner Bluetooth/USB.';
-  if (name === 'NotReadableError') return 'Kamera tidak bisa dipakai. Tutup aplikasi atau tab lain yang memakai kamera, lalu coba lagi.';
-  return 'Tampilan kamera tidak bisa dimulai. Coba buka kamera lagi atau ketik kode di bawah.';
-}
-
 function Scanner({ onCode, onClose, productUnit, product, continuous }) {
   const [video, setVideo] = useState(null);
-  const switchDecoder = useRef(null);
   const lastCameraCode = useRef({ code: null, at: 0 });
   const busy = useRef(false);
   const readingPhoto = useRef(false);
@@ -46,10 +33,6 @@ function Scanner({ onCode, onClose, productUnit, product, continuous }) {
   const [photoPending, setPhotoPending] = useState(false);
   const [format, setFormat] = useState(product ? 'linear' : undefined);
   const [added, setAdded] = useState(null);
-  const [zoom, setZoom] = useState(null);
-  const trackRef = useRef(null);
-  const [camera, setCamera] = useState({ mode: 'loading', message: 'Membuka kamera…' });
-  const [preview, setPreview] = useState(false);
 
   useEffect(() => {
     active.current = true;
@@ -118,108 +101,10 @@ function Scanner({ onCode, onClose, productUnit, product, continuous }) {
     }
   }
 
-  useEffect(() => {
-    if (!video) return;
-    const controller = new AbortController();
-    const { signal } = controller;
-    const element = video;
-    let stream;
-    let timer;
-    let reader;
-    let lastNativeRead;
-    let track;
-
-    function release() {
-      controller.abort();
-      clearTimeout(timer);
-      switchDecoder.current = null;
-      track?.removeEventListener('ended', ended);
-      trackRef.current = null;
-      stopCamera(stream);
-      if (element.srcObject === stream) element.srcObject = null;
-      stream = null;
-    }
-
-    function fail(message) {
-      if (signal.aborted) return;
-      release();
-      setPreview(false);
-      setCamera({ mode: 'error', message });
-    }
-
-    function ended() {
-      fail('Koneksi kamera terputus. Coba buka kamera lagi atau ketik kode di bawah.');
-    }
-
-    async function tick() {
-      if (signal.aborted) return;
-      try {
-        if (!busy.current && !readingPhoto.current && element.readyState >= 2 && element.videoWidth > 0) {
-          if (reader.usingNative && Date.now() - lastNativeRead >= NO_READ_MS) await reader.useFallback();
-          const code = await reader.read(element);
-          if (signal.aborted) return;
-          if (code && !readingPhoto.current) {
-            lastNativeRead = Date.now();
-            await handleLatest.current(code, 'camera');
-          }
-        }
-      } catch {
-        fail('Pemindai cadangan gagal membaca kamera. Coba lagi atau ketik kode di bawah.');
-      }
-      if (!signal.aborted) timer = setTimeout(tick, READ_INTERVAL_MS);
-    }
-
-    async function start() {
-      setPreview(false);
-      setCamera({ mode: 'loading', message: 'Membuka kamera…' });
-      try {
-        stream = await openBarcodeCamera(navigator.mediaDevices, signal, { detailed: true });
-        if (signal.aborted) { stopCamera(stream); return; }
-        track = stream.getVideoTracks()[0];
-        track?.addEventListener('ended', ended);
-        trackRef.current = track || null;
-        const caps = track?.getCapabilities?.() || {};
-        if (caps.focusMode?.includes('continuous')) {
-          track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
-        }
-        // HP dengan beberapa lensa sering tidak bisa fokus dari dekat: perbesar 2× agar barcode bisa dipindai dari jarak ±20 cm.
-        const zoomRange = caps.zoom && caps.zoom.max >= 1.5 ? { min: caps.zoom.min || 1, max: Math.min(caps.zoom.max, 3) } : null;
-        setZoom(zoomRange ? { ...zoomRange, value: track.getSettings?.().zoom || zoomRange.min } : null);
-        await previewBarcodeCamera(element, stream, signal);
-        if (signal.aborted) return;
-        setPreview(true);
-      } catch (error) {
-        fail(cameraMessage(error));
-        return;
-      }
-
-      try {
-        reader = await createBarcodeReader({
-          Detector: window.BarcodeDetector,
-          loadFallback: () => loadFallbackDecoder({ format }),
-          format,
-          onFallback: (state) => {
-            if (signal.aborted) return;
-            setCamera(state === 'loading'
-              ? { mode: 'loading', message: 'Menyiapkan pemindai cadangan…' }
-              : { mode: 'fallback', message: 'Pemindai cadangan aktif. Arahkan kamera ke barcode.' });
-          },
-        });
-        if (signal.aborted) return;
-        if (reader.usingNative) setCamera({ mode: 'native', message: 'Arahkan kamera ke barcode sampai terlihat jelas.' });
-        lastNativeRead = Date.now();
-        switchDecoder.current = () => {
-          reader.useFallback().catch(() => fail('Pemindai cadangan gagal dimuat. Coba lagi atau ketik kode di bawah.'));
-        };
-        tick();
-      } catch {
-        fail('Pemindai cadangan gagal dimuat. Periksa koneksi atau ketik kode di bawah.');
-      }
-    }
-
-    start();
-    return release;
-  }, [attempt, format, video]);
+  const { camera, preview, zoom, setZoomLevel, useFallback } = useBarcodeCamera({
+    video, format, attempt, paused: readingPhoto,
+    onCode: (code) => handleLatest.current(code, 'camera'),
+  });
 
   return (
     <SmartDetailSheet title="Pindai barcode" icon="barcode" onClose={onClose}>
@@ -234,16 +119,12 @@ function Scanner({ onCode, onClose, productUnit, product, continuous }) {
         <video ref={setVideo} muted autoPlay playsInline aria-label="Pratinjau kamera" />
         {preview && <span className={format === 'linear' ? styles.frame : styles.guide} aria-hidden="true" />}
         {preview && zoom && <button type="button" className={styles.zoom} aria-pressed={zoom.value > zoom.min}
-          onClick={() => {
-            const next = zoom.value > zoom.min ? zoom.min : Math.min(2, zoom.max);
-            trackRef.current?.applyConstraints({ advanced: [{ zoom: next }] })
-              .then(() => setZoom((z) => z && { ...z, value: next })).catch(() => {});
-          }}>{zoom.value > zoom.min ? '1×' : '2×'}</button>}
+          onClick={() => setZoomLevel(zoom.value > zoom.min ? zoom.min : 2)}>{zoom.value > zoom.min ? '1×' : '2×'}</button>}
       </div>
       <div className={camera.mode === 'error' ? 'notice bad' : 'small muted'} role="status">{camera.message}</div>
       {product && format === 'linear' && <p className="small muted" style={{ margin: 0 }}>Penuhi kotak dengan barcode garis (jarak ±15–20 cm). Bila buram, jauhkan sedikit{zoom ? ' atau tekan 2×' : ''}. Miringkan sedikit jika ada pantulan.</p>}
       {added && <div className="notice good" role="status">✓ {added.n} kode diterima · terakhir <b>{added.label || added.code}</b>. Arahkan ke barang berikutnya, atau tekan Selesai. Barang yang sama: jauhkan kamera sebentar lalu pindai lagi, atau tambah jumlahnya di keranjang.</div>}
-      {camera.mode === 'native' && <button type="button" className="sm ghost" onClick={() => switchDecoder.current?.()}>Pakai pemindai cadangan</button>}
+      {camera.mode === 'native' && <button type="button" className="sm ghost" onClick={useFallback}>Pakai pemindai cadangan</button>}
       {camera.mode === 'error' && <button type="button" className="sm ghost" onClick={() => setAttempt((value) => value + 1)}>Coba kamera lagi</button>}
       {unknown && <div className="notice" role="status"><b>{unknown}</b> belum terdaftar. Periksa kodenya atau daftarkan melalui Barang &amp; stok.</div>}
       {submitError && <div className="notice bad" role="alert">{submitError}</div>}

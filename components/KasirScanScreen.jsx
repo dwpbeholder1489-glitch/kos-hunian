@@ -1,0 +1,278 @@
+'use client';
+
+// Layar pindai Kasir layar penuh (gambar acuan pemilik 5 Des 2026):
+// kamera besar + kartu "Produk ditemukan" (jumlah, satuan, harga, stok, + Keranjang) + "Terakhir dipindai" + total.
+// Kamera memakai mesin yang sama dengan lembar Pindai barcode (useBarcodeCamera).
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import ListThumb from '@/components/media/ListThumb';
+import { useBarcodeCamera } from './useBarcodeCamera';
+import { playScanError, playScanSuccess, prepareScanSound } from '@/lib/scan-sound';
+import { logoUrl } from '@/lib/logo';
+import { angka, parseRp, rp } from '@/lib/format';
+import css from './kasir-scan.module.css';
+
+const SAME_CODE_MS = 2500;
+const AUTO_KEY = 'prasara-scan-auto';
+
+const I = {
+  back: <path d="M15 5l-7 7 7 7M8 12h13" />,
+  flash: <path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z" />,
+  swap: <><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.2" /></>,
+  gear: <><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z" /></>,
+  expand: <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />,
+  shrink: <path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" />,
+  scan: <path d="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3M7 12h10" />,
+  cart: <><path d="M3 4h2l2.4 11h10.2L20 7H6.2" /><circle cx="9" cy="19" r="1.4" /><circle cx="17" cy="19" r="1.4" /></>,
+  check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
+  box: <><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z" /><path d="M4 7.5l8 4.5 8-4.5M12 12v9" /></>,
+  pencil: <path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4" />,
+  more: <><circle cx="12" cy="5" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="12" cy="19" r="1.6" /></>,
+  arrow: <path d="M5 12h14M13 6l6 6-6 6" />,
+  alert: <><circle cx="12" cy="12" r="9" /><path d="M12 7.5v5.5M12 16.5v.01" /></>,
+};
+const Icon = ({ n, size = 22 }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{I[n]}</svg>;
+
+const round3 = (n) => Math.round(Number(n) * 1000) / 1000;
+
+export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unitsFor, priceOf, lookup, onAdd, onLine, onRemove, onClose, onOpenCart }) {
+  const [video, setVideo] = useState(null);
+  const [facing, setFacing] = useState('environment');
+  const [attempt, setAttempt] = useState(0);
+  const [big, setBig] = useState(false);
+  const [found, setFound] = useState(null); // { product, unit, code, added } | { unknown: code, reason }
+  const [qty, setQty] = useState(1);
+  const [unitName, setUnitName] = useState('');
+  const [price, setPrice] = useState(null); // string saat diubah manual
+  const [editPrice, setEditPrice] = useState(false);
+  const [recent, setRecent] = useState([]); // kunci baris keranjang, terbaru di depan
+  const [menu, setMenu] = useState(null);
+  const [opts, setOpts] = useState(false);
+  const [typed, setTyped] = useState('');
+  const [auto, setAuto] = useState(() => { try { return localStorage.getItem(AUTO_KEY) === '1'; } catch { return false; } });
+  const [mounted, setMounted] = useState(false);
+  const last = useRef({ code: null, at: 0 });
+  const paused = useRef(false);
+  paused.current = opts || editPrice;
+
+  useEffect(() => {
+    const html = document.documentElement;
+    const prev = html.style.overflow;
+    html.style.overflow = 'hidden';
+    prepareScanSound();
+    setMounted(true);
+    return () => { html.style.overflow = prev; };
+  }, []);
+
+  function show(code, fromCamera) {
+    const now = Date.now();
+    if (fromCamera) {
+      const repeat = last.current.code === code && now - last.current.at < SAME_CODE_MS;
+      last.current = { code, at: now };
+      if (repeat) return;
+    }
+    const hit = lookup(code);
+    if (!hit?.product) {
+      playScanError();
+      setFound({ unknown: code, reason: hit?.reason || 'kode' });
+      return;
+    }
+    const units = unitsFor(hit.product);
+    const unit = hit.unit || units[0];
+    if (!unit || !(priceOf(unit) > 0)) {
+      playScanError();
+      setFound({ unknown: code, reason: 'harga', product: hit.product, unit });
+      return;
+    }
+    playScanSuccess();
+    setQty(1);
+    setUnitName(unit.name);
+    setPrice(null);
+    setEditPrice(false);
+    if (auto) {
+      const key = onAdd(hit.product, unit, 1, null);
+      remember(key);
+      setFound({ product: hit.product, unit, code, added: true });
+    } else {
+      setFound({ product: hit.product, unit, code, added: false });
+    }
+  }
+
+  const { camera, preview, zoom, setZoomLevel, torch, toggleTorch } = useBarcodeCamera({
+    video, format: 'linear', attempt, facing, paused,
+    onCode: (code) => show(code, true),
+  });
+
+  function remember(key) {
+    if (!key) return;
+    setRecent((list) => [key, ...list.filter((k) => k !== key)].slice(0, 30));
+  }
+
+  const product = found?.product && !found.unknown ? found.product : null;
+  const units = useMemo(() => (product ? unitsFor(product) : []), [product, unitsFor]);
+  const unit = units.find((u) => u.name === unitName) || found?.unit || null;
+  const autoPrice = unit ? priceOf(unit) : 0;
+  const manualPrice = price !== null ? parseRp(price) : null;
+  const shownPrice = manualPrice ?? autoPrice;
+  const available = product ? Number(product.stock || 0) - Number(product.reserved || 0) - Number(product.held || 0) : 0;
+  const stockInUnit = unit ? round3(available / Number(unit.qty || 1)) : 0;
+  const content = unit && Number(unit.qty) > 1 ? `Isi: ${angka(unit.qty)} ${product?.base_unit || ''}` : null;
+
+  function addFound() {
+    if (!product || !unit || !(qty > 0)) return;
+    prepareScanSound();
+    const key = onAdd(product, unit, qty, manualPrice && manualPrice > 0 && manualPrice !== autoPrice ? manualPrice : null);
+    remember(key);
+    playScanSuccess();
+    setFound((f) => f && { ...f, added: true });
+    setQty(1);
+    setPrice(null);
+    setEditPrice(false);
+  }
+
+  const lines = recent.map((key) => cart.find((c) => c.key === key)).filter(Boolean);
+  const itemCount = cart.length;
+  const subtotal = cart.reduce((sum, c) => sum + Number(c.qty) * Number(c.price), 0);
+  const logo = logoUrl(kos?.profile?.logo_path);
+
+  const screen = (
+    <div className={css.screen} data-scan-screen role="dialog" aria-modal="true" aria-label="Kasir · Pindai Barcode">
+      <header className={css.head}>
+        <button type="button" className={css.back} onClick={onClose} aria-label="Kembali ke Kasir"><Icon n="back" size={26} /></button>
+        {logo ? <img className={css.logo} src={logo} alt="" /> : <span className={css.logo + ' ' + css.logoText}>{(kos?.name || 'P').slice(0, 1)}</span>}
+        <div className={css.title}><b>{kos?.name || 'Kasir'}</b><small>Kasir · Pindai Barcode</small></div>
+        <div className={css.tools}>
+          <button type="button" onClick={toggleTorch} disabled={!torch.supported} aria-pressed={torch.on}
+            title={torch.supported ? 'Senter' : 'Senter tidak didukung kamera/browser ini'}><Icon n="flash" /><span>Flash</span></button>
+          <button type="button" onClick={() => setFacing((f) => (f === 'environment' ? 'user' : 'environment'))}><Icon n="swap" /><span>Ganti</span></button>
+          <button type="button" onClick={() => setOpts(true)}><Icon n="gear" /><span>Opsi</span></button>
+        </div>
+      </header>
+
+      <div className={css.cam + (big ? ' ' + css.camBig : '')}>
+        <video ref={setVideo} muted autoPlay playsInline aria-label="Pratinjau kamera" />
+        {preview && <div className={css.frame} aria-hidden="true"><i /><i /><i /><i /><span className={css.laser} /></div>}
+        <div className={css.side}>
+          {zoom && <>
+            <button type="button" aria-pressed={zoom.value >= 1.9} onClick={() => setZoomLevel(2)}>2×</button>
+            <button type="button" aria-pressed={zoom.value < 1.9} onClick={() => setZoomLevel(zoom.min)}>1×</button>
+          </>}
+          <button type="button" onClick={() => setBig((b) => !b)} aria-label={big ? 'Perkecil kamera' : 'Perbesar kamera'}><Icon n={big ? 'shrink' : 'expand'} /></button>
+        </div>
+        <div className={css.hint + (camera.mode === 'error' ? ' ' + css.hintBad : '')} role="status">
+          <Icon n={camera.mode === 'error' ? 'alert' : 'scan'} size={20} /><span>{camera.message}</span>
+          {camera.mode === 'error' && <button type="button" onClick={() => setAttempt((n) => n + 1)}>Coba lagi</button>}
+        </div>
+      </div>
+
+      <div className={css.body}>
+        {!found && <div className={css.card + ' ' + css.empty}>
+          <b>Belum ada barang terpindai</b>
+          <span>Penuhi kotak hijau dengan barcode dari jarak ±15–20 cm. {auto ? 'Barang langsung masuk keranjang.' : 'Periksa jumlah & satuan, lalu tekan + Keranjang.'}</span>
+        </div>}
+
+        {found?.unknown && <div className={css.card + ' ' + css.bad} role="alert">
+          <Icon n="alert" />
+          <div>
+            <b>{found.reason === 'harga' ? `Harga ${found.unit?.name || ''} ${found.product?.name || ''} belum diisi` : `Kode ${found.unknown} belum terdaftar`}</b>
+            <span>{found.reason === 'harga' ? 'Isi harga jualnya di Barang & stok.' : 'Periksa kodenya, atau daftarkan barcode di Barang & stok › Ubah barang.'}</span>
+          </div>
+        </div>}
+
+        {product && unit && <section className={css.card} aria-label="Produk ditemukan">
+          <div className={css.top}>
+            <div className={css.thumb}>{thumbs[product.id] ? <ListThumb path={thumbs[product.id]} size={104} radius={14} /> : <Icon n="box" size={40} />}</div>
+            <div className={css.info}>
+              <span className={css.ok}><span className={css.okDot}><Icon n="check" size={14} /></span>{found.added ? 'Masuk keranjang' : 'Produk ditemukan'}</span>
+              <h2>{product.name}</h2>
+              <span className={css.code}>Kode: {found.code}</span>
+              <div className={css.chips}><span className={css.chipGreen}>{unit.name}</span>{content && <span className={css.chip}>{content}</span>}</div>
+            </div>
+          </div>
+          <div className={css.priceRow}>
+            <div>
+              <small>Harga Jual</small>
+              {editPrice
+                ? <input className={css.priceInput} inputMode="numeric" autoFocus value={price ?? String(autoPrice)}
+                    onChange={(e) => setPrice(e.target.value)} onBlur={() => setEditPrice(false)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') setEditPrice(false); }} aria-label="Harga jual manual" />
+                : <button type="button" className={css.price} onClick={() => setEditPrice(true)} aria-label="Ubah harga">
+                    <b>{rp(shownPrice)}</b><span>/ {unit.name}</span><Icon n="pencil" size={20} />
+                  </button>}
+              {manualPrice !== null && manualPrice !== autoPrice && <em>Harga manual · tidak ikut promo</em>}
+            </div>
+            <div className={css.stock}>
+              <small>Stok</small>
+              <span className={stockInUnit <= 0 ? css.stockBad : ''}><Icon n="box" size={22} /><b>{angka(Math.max(0, Math.floor(stockInUnit * 1000) / 1000))}</b> {unit.name}</span>
+            </div>
+          </div>
+          <div className={css.actions}>
+            <label className={css.qty}><span>Jumlah</span>
+              <span className={css.stepper}>
+                <button type="button" onClick={() => setQty((q) => Math.max(1, round3(q - 1)))} aria-label="Kurangi jumlah">−</button>
+                <input inputMode="decimal" value={qty} onChange={(e) => { const n = Number(String(e.target.value).replace(',', '.')); setQty(Number.isFinite(n) && n > 0 ? n : 1); }} aria-label="Jumlah" />
+                <button type="button" className={css.plus} onClick={() => setQty((q) => round3(q + 1))} aria-label="Tambah jumlah">+</button>
+              </span>
+            </label>
+            <label className={css.unit}><span>Satuan</span>
+              <span className={css.select}><Icon n="box" size={20} />
+                <select value={unit.name} onChange={(e) => { setUnitName(e.target.value); setPrice(null); }} aria-label="Satuan">
+                  {units.map((u) => <option key={u.name} value={u.name}>{u.name}</option>)}
+                </select>
+              </span>
+            </label>
+            <button type="button" className={css.add} onClick={addFound}><Icon n="cart" /> {found.added ? '+ Lagi' : '+ Keranjang'}</button>
+          </div>
+        </section>}
+
+        <div className={css.recentHead}>
+          <b>Terakhir dipindai <span>({lines.length})</span></b>
+          <button type="button" onClick={onOpenCart}>Lihat Keranjang <Icon n="arrow" size={18} /></button>
+        </div>
+        {lines.length ? <ul className={css.recent}>
+          {lines.map((c) => <li key={c.key}>
+            <span className={css.rThumb}>{thumbs[c.product_id] ? <ListThumb path={thumbs[c.product_id]} size={52} radius={10} /> : <Icon n="box" size={24} />}</span>
+            <span className={css.rName}><b>{c.name}</b><small>{angka(c.qty)} {c.unit} × {rp(c.price)} = {rp(Number(c.qty) * Number(c.price))}</small></span>
+            <b className={css.rTotal}>{rp(Number(c.qty) * Number(c.price))}</b>
+            <span className={css.rQty}>{angka(c.qty)} {c.unit}</span>
+            <span className={css.rMore}>
+              <button type="button" aria-label={`Atur ${c.name}`} aria-expanded={menu === c.key} onClick={() => setMenu(menu === c.key ? null : c.key)}><Icon n="more" /></button>
+              {menu === c.key && <span className={css.menu} role="menu">
+                <button type="button" role="menuitem" onClick={() => onLine(c.key, { qty: round3(c.qty + 1) })}>Tambah 1</button>
+                <button type="button" role="menuitem" onClick={() => (c.qty <= 1 ? onRemove(c.key) : onLine(c.key, { qty: round3(c.qty - 1) }))}>Kurangi 1</button>
+                <button type="button" role="menuitem" className={css.danger} onClick={() => { onRemove(c.key); setMenu(null); }}>Hapus</button>
+              </span>}
+            </span>
+          </li>)}
+        </ul> : <p className={css.none}>Barang yang dipindai dari layar ini muncul di sini.</p>}
+      </div>
+
+      <footer className={css.foot}>
+        <div className={css.sum}>
+          <span className={css.count}><Icon n="cart" size={24} /> {itemCount} item</span>
+          <span className={css.total}><small>Total Belanja</small><b>{rp(subtotal)}</b></span>
+        </div>
+        <button type="button" className={css.done} onClick={onClose}><Icon n="check" size={26} /> Selesai</button>
+      </footer>
+
+      {opts && <div className={css.optsWrap} onClick={(e) => { if (e.target === e.currentTarget) setOpts(false); }}>
+        <div className={css.opts} role="dialog" aria-label="Opsi pemindai">
+          <b>Opsi pemindai</b>
+          <label className={css.toggle}>
+            <input type="checkbox" checked={auto} onChange={(e) => { setAuto(e.target.checked); try { localStorage.setItem(AUTO_KEY, e.target.checked ? '1' : '0'); } catch { /* perangkat menolak penyimpanan */ } }} />
+            <span><b>Langsung masuk keranjang</b><small>Barang yang terpindai langsung ditambah 1 tanpa menekan + Keranjang.</small></span>
+          </label>
+          <form className={css.manual} onSubmit={(e) => { e.preventDefault(); if (typed.trim()) { show(typed.trim(), false); setTyped(''); setOpts(false); } }}>
+            <label>Ketik kode barcode
+              <input value={typed} onChange={(e) => setTyped(e.target.value)} autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="off" enterKeyHint="done" placeholder="Masukkan kode" />
+            </label>
+            <button type="submit" disabled={!typed.trim()}>Cari kode</button>
+          </form>
+          <small className={css.note}>Bunyi bip mengikuti volume HP. Di iPhone, matikan mode senyap agar terdengar. Senter hanya tersedia bila kamera & browser mendukung.</small>
+          <button type="button" className={css.close} onClick={() => setOpts(false)}>Tutup</button>
+        </div>
+      </div>}
+    </div>
+  );
+  return mounted ? createPortal(screen, document.body) : null;
+}
