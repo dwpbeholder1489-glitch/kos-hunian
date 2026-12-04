@@ -401,6 +401,7 @@ function RecordDetail({ peserta, kos, cfg, id, expectedObject, refs, onClose, on
             ['sertifikat','Sertifikat',certificates.length ? `${certificates.length} tersedia` : 'Belum tersedia','/layanan'],
           ].map(([key,label,value,icon]) => <button key={key} onClick={() => setTab(key)}><NavIcon name={icon} size={22}/><span><small>{label}</small><b>{value}</b>{key === 'evaluasi' && latest != null && <progress aria-label="Progres belajar" max={100} value={latest}/>}</span></button>)}</div>
           <div className={styles.detailMenu}>{categories.map(detailMenu)}</div>
+          <Link href={'/chat?peserta='+rec.id}>Buka Komunikasi Peserta</Link>
         </>}
         {tab === 'lainnya' && <div className={styles.detailMenu}>{[...categories,['sertifikat','Sertifikat','Bukti kelulusan dan pencapaian','/layanan','gold']].map(detailMenu)}</div>}
         {tab === 'history' && history}

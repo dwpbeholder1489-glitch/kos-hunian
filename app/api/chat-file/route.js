@@ -40,9 +40,13 @@ export async function POST(req) {
   if (check.error) return json({ error: 'Percakapan tidak ditemukan.' }, 404);
   const stored = await storeChatFile(sb, parsed.file, b.kos.toLowerCase());
   if (stored.error) return json({ error: stored.error }, 400);
-  const { data, error } = await user.rpc('cx_thread', { p_conv: b.conversation, p_op: 'send', p: {
-    id: b.id, kind: stored.mime === 'application/pdf' ? 'dokumen' : 'gambar', body: typeof b.body === 'string' ? b.body.slice(0, 2000) : '', file: stored,
-  } });
+  const caller = b.education ? (await user.auth.getUser()).data.user : null;
+  const { data, error } = b.education
+    ? caller ? await sb.rpc('edu_comm_staff_file', { p_user:caller.id,p_kos:b.kos,p_conv:b.conversation,p_id:b.id,p_file:stored }) : {error:{message:'Silakan masuk lagi.'}}
+    : await user.rpc('cx_thread', { p_conv: b.conversation, p_op: 'send', p: {
+      id: b.id, kind: stored.mime === 'application/pdf' ? 'dokumen' : 'gambar', body: typeof b.body === 'string' ? b.body.slice(0, 2000) : '', file: stored,
+    } });
+  if(data?.duplicate) await sb.storage.from(CHAT_BUCKET).remove([stored.path]).catch(()=>{});
   if (error || !data?.ok) {
     await sb.storage.from(CHAT_BUCKET).remove([stored.path]).catch(() => {});
     return json({ error: data?.error || error?.message || 'Lampiran gagal dikirim.' }, 400);

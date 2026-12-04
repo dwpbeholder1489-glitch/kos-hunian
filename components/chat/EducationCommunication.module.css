@@ -1,0 +1,11 @@
+.grid,.screen,.list { display:grid; gap:12px; min-width:0; }
+.filters,.actions { display:flex; align-items:center; flex-wrap:wrap; gap:9px; }
+.filters>* { flex:1 1 120px; min-width:0; }
+.row { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:8px; padding:8px 6px; text-decoration:none; color:var(--fg); border-bottom:1px solid var(--line); }
+.row[aria-current] { background:#e0f5e8; color:#164b30; }
+.row small,.feed small { display:block; color:var(--muted); overflow-wrap:anywhere; }
+.row .avatar { display:grid; place-items:center; flex:none; width:37px; height:37px; border-radius:50%; color:#116b3c; background:#dcf3e5; font-weight:800; }
+.feed { display:block; padding:8px 3px; text-decoration:none; border-bottom:1px solid var(--line); color:var(--fg); }
+.text { white-space:pre-wrap; overflow-wrap:anywhere; }
+@media (min-width:1024px) { .grid[data-room] { grid-template-columns:minmax(215px,1fr) minmax(0,2fr); } }
+.portalMessages { display:flex; flex-direction:column; min-height:150px; max-height:440px; overflow:auto; background:#f4f8f5; border-radius:12px; }

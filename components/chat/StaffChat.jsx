@@ -20,7 +20,7 @@ import cs from '@/components/commerce/customer-chat.module.css';
 import styles from './chat.module.css';
 
 const token = async () => (await supabase.auth.getSession()).data.session?.access_token;
-const CHANNEL = { toko: 'Portal toko', grosir: 'Portal grosir', jasa: 'Cek pesanan' };
+const CHANNEL = { toko: 'Portal toko', grosir: 'Portal grosir', jasa: 'Cek pesanan', pendidikan:'Portal Peserta' };
 const refLink = (c) => (c.ref_type === 'so_order' ? `/grosir?pesanan=${c.ref_id}` : c.ref_type === 'svc_order' ? `/pesanan?id=${c.ref_id}` : null);
 
 export default function StaffChat({ convId, kosId, onBack, onChanged, fullscreen = false }) {
@@ -148,7 +148,7 @@ export default function StaffChat({ convId, kosId, onBack, onChanged, fullscreen
     setBusy(true);
     try {
       const body = new FormData();
-      body.set('request', JSON.stringify({ conversation: convId, kos: kosId, id: p.id, body: '' }));
+      body.set('request', JSON.stringify({ conversation: convId, kos: kosId, id: p.id, body: '', education:d?.conversation?.channel==='pendidikan' }));
       body.set('file', file);
       const res = await fetch('/api/chat-file', { method: 'POST', headers: { Authorization: 'Bearer ' + await token() }, body });
       const out = await res.json().catch(() => ({}));
@@ -175,6 +175,7 @@ export default function StaffChat({ convId, kosId, onBack, onChanged, fullscreen
   if (err && !d) return <div className={styles.thread}><div className="notice bad" style={{ margin: 12 }}>{err}<button type="button" className="sm" onClick={() => load()}>Coba lagi</button>{onBack && <button type="button" className="sm ghost" onClick={onBack}>Kembali</button>}</div></div>;
   if (!d) return <div className={styles.thread}><p className="muted" style={{ padding: 16 }}>Memuat percakapan…</p></div>;
   const c = d.conversation; const ref = d.reference;
+  const edu = d.education;
   const quoteOk = ref?.type === 'so_order' && ref.status === 'penawaran' && ref.kind !== 'pesanan';
   const room = d.room;
   const menuAction = (name) => {
@@ -198,8 +199,8 @@ export default function StaffChat({ convId, kosId, onBack, onChanged, fullscreen
     ['store','Profil Pelanggan',() => menuAction('profile')],
     ['pin','Lokasi',() => menuAction('location'),!d.enabled],
     ['copy','Kirim Link',() => menuAction('link'),!d.enabled],
-  ];
-  const context = <aside className={`${styles.context} ${side ? styles.contextOpen : ''}`} aria-label="Detail pelanggan & transaksi">
+  ].filter(([icon])=>!edu||['photo','doc','note','store'].includes(icon));
+  const context = <aside className={`${styles.context} ${side ? styles.contextOpen : ''}`} aria-label={edu?'Konteks peserta':'Detail pelanggan & transaksi'}>
     <div className={styles.ctxHead}><b>Detail</b><button type="button" className="sm ghost" onClick={() => setSide(false)} aria-label="Tutup detail">✕</button></div>
     <section className="stack" style={{ gap: 6 }}>
       <b>{c.customer}</b>
@@ -207,13 +208,14 @@ export default function StaffChat({ convId, kosId, onBack, onChanged, fullscreen
       {c.phone && (ref?.id && ['so_order','svc_order'].includes(ref.type)
         ? <TransactionWhatsApp kind={ref.type === 'so_order' ? 'order' : 'service-logistics'} id={ref.id} phone={c.phone} text={`Halo ${c.customer}, mengenai pesanan ${ref.number}.`} className="sm">WhatsApp {c.phone}</TransactionWhatsApp>
         : <a className="small" href={waLink(c.phone, `Halo ${c.customer}`)} target="_blank" rel="noreferrer">WhatsApp {c.phone}</a>)}
+      {edu&&<><span>{[edu.program,edu.class].filter(Boolean).join(' · ')}</span>{edu.object_key&&<Link href={`/catatan/${edu.object_key}?buka=${c.ref_id}`}>Buka Profil Peserta</Link>}</>}
       {c.contact_id && <Link className="small" href={`/kontak?kontak=${c.contact_id}`}>Buka data pelanggan</Link>}
     </section>
     <section className="stack" style={{ gap: 6 }}>
       <label className="f">Status<select value={c.status} onChange={(e) => op('status', { value: e.target.value }, 'Status diubah')}>
         {Object.entries(CONV_STATUS).map(([k, [l]]) => <option key={k} value={k}>{l}</option>)}</select></label>
-      <label className="f">Ditangani oleh<select value={c.assigned_to || ''} onChange={(e) => op('assign', { user_id: e.target.value || null }, e.target.value ? 'Percakapan ditugaskan' : 'Penugasan dilepas')}>
-        <option value="">Belum ditugaskan</option>{(d.members || []).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>
+      {(!edu||edu.can_assign)&&<label className="f">Ditangani oleh<select value={c.assigned_to || ''} onChange={(e) => op('assign', { user_id: e.target.value || null }, e.target.value ? 'Percakapan ditugaskan' : 'Penugasan dilepas')}>
+        <option value="">Belum ditugaskan</option>{(d.members || []).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>}
       <label className="row small" style={{ gap: 8, flexWrap: 'nowrap', fontWeight: 700 }}><input type="checkbox" style={{ width: 22, minHeight: 22, flex: 'none' }} checked={c.priority === 'tinggi'} onChange={(e) => op('priority', { value: e.target.checked ? 'tinggi' : 'normal' })} /> Prioritas tinggi</label>
     </section>
     {ref && <section className="stack" style={{ gap: 8 }}>
@@ -231,13 +233,13 @@ export default function StaffChat({ convId, kosId, onBack, onChanged, fullscreen
   const thread = <div className={`${styles.thread} ${fullscreen ? styles.threadFs : ''}`} data-keyboard={box?.keyboard || undefined} data-no-field-help>
       <BusinessHead business={null} title={c.customer} avatar={(c.customer || '?').trim()[0]?.toUpperCase()} back={fullscreen ? onBack : null}
         sub={[room?.online ? 'Online' : 'Tidak aktif', CHANNEL[c.channel]]} extra={<div className={styles.headerActions}>
-          <button type="button" aria-label="Riwayat transaksi" onClick={() => menuAction('history')}><Ico name="doc" /></button>
+          {!edu&&<button type="button" aria-label="Riwayat transaksi" onClick={() => menuAction('history')}><Ico name="doc" /></button>}
           <button type="button" aria-label="Pengaturan percakapan" onClick={() => setSide(true)}><NavIcon name="more" /></button>
         </div>} />
-      <div className={styles.roomSummary}>
+      {edu?<div className={styles.roomSummary}><button type="button" onClick={()=>setSide(true)}><Ico name="tag"/><span><b>Konteks Peserta</b><small>{[edu.program,edu.class].filter(Boolean).join(' · ')}</small></span></button></div>:<div className={styles.roomSummary}>
         <button onClick={() => setSide(true)}><Ico name="tag" /><span><b>{c.contact_id ? 'Pelanggan' : 'Tamu'}</b><small>Sejak {fmtDay(room?.since || c.created_at)}</small></span></button>
         <button onClick={() => menuAction('history')}><Ico name="cart" /><span><b>Riwayat transaksi</b><small>{room ? `${room.count} pesanan · ${rp(room.total)}` : ref?.number || 'Buka riwayat'}</small></span></button>
-      </div>
+      </div>}
       {ref && <RefCard reference={ref} onOpen={() => setSide(true)} label="Lacak" />}
       {!d.enabled && <div className="notice warn" style={{ margin: '8px 12px 0' }}>Chat pelanggan dimatikan. Catatan internal tetap tersedia.</div>}
       <MessageList listRef={listRef} messages={messages} side="business" business={c.customer} openFile={openFile}
@@ -249,7 +251,7 @@ export default function StaffChat({ convId, kosId, onBack, onChanged, fullscreen
       {menu && <Sheet title="Aksi percakapan" icon="plus" onClose={() => setMenu(false)}>
         <div className={styles.actionGrid}>{actions.map(([icon,label,action,disabled]) =>
           <button key={label} onClick={action} disabled={busy || disabled}><span><Ico name={icon} /></span>{label}</button>)}</div>
-        {!room?.can_order && c.channel !== 'jasa' && <small>Untuk membuat pesanan, percakapan perlu tertaut ke data pelanggan dan modul penawaran harus aktif.</small>}
+        {!edu && !room?.can_order && c.channel !== 'jasa' && <small>Untuk membuat pesanan, percakapan perlu tertaut ke data pelanggan dan modul penawaran harus aktif.</small>}
       </Sheet>}
       {picker && <div className={styles.picker}>
         <div className="row" style={{ gap: 6 }}><input autoFocus placeholder="Cari barang…" value={picker.q} onChange={(e) => searchProducts(e.target.value)} />
@@ -261,8 +263,8 @@ export default function StaffChat({ convId, kosId, onBack, onChanged, fullscreen
       {mode === 'catatan' ? <div className={styles.modeRow}><span>Catatan internal · hanya untuk tim</span><button onClick={() => setMode('teks')}>Balas pelanggan</button></div> :
       <div className={styles.modeRow}>
         <button disabled={!d.enabled} onClick={() => menuAction('replies')}><Ico name="chat" size={16} />Balasan Cepat</button>
-        <button disabled={!d.enabled || c.channel === 'jasa'} onClick={() => menuAction('products')}><Ico name="box" size={16} />Kirim Produk</button>
-        <button disabled={!d.enabled || !room?.can_order} onClick={() => menuAction('order')}><Ico name="cart" size={16} />Buat Pesanan</button>
+        {!edu&&<button disabled={!d.enabled || c.channel === 'jasa'} onClick={() => menuAction('products')}><Ico name="box" size={16} />Kirim Produk</button>}
+        {!edu&&<button disabled={!d.enabled || !room?.can_order} onClick={() => menuAction('order')}><Ico name="cart" size={16} />Buat Pesanan</button>}
       </div>}
       <Composer key={mode} onSend={send} onFile={mode === 'teks' ? sendFile : null} busy={busy} prefill={mode === 'teks' ? prefill : null}
         disabled={mode === 'teks' && !d.enabled} mode={mode === 'catatan' ? 'note' : undefined}

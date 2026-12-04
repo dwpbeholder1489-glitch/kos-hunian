@@ -9,9 +9,10 @@ import { PageHeader, useMedia } from '@/components/Page';
 import PageHelp from '@/components/PageHelp';
 import { Empty, Loading, toast } from '@/components/ui';
 import { errMsg } from '@/lib/format';
-import { canArea } from '@/lib/business';
+import { canArea, isEducation } from '@/lib/business';
 import { CONV_STATUS, fmtDay, fmtTime } from '@/lib/tracking';
 import StaffChat from '@/components/chat/StaffChat';
+import EducationCommunication from '@/components/chat/EducationCommunication';
 import styles from '@/components/chat/chat.module.css';
 
 const FILTERS = [['semua', 'Semua'], ['belum_dibaca', 'Belum dibaca', 'unread'], ['saya', 'Ditugaskan ke saya', 'saya'], ['baru', 'Menunggu dibalas', 'baru'],
@@ -24,6 +25,11 @@ const when = (iso) => {
 };
 
 export default function ChatPage() {
+  const {kos,kosId}=useKos();
+  return isEducation(kos)?<EducationCommunication key={kosId}/>:<CustomerChatPage key={kosId}/>;
+}
+
+function CustomerChatPage() {
   const { kosId, kos } = useKos();
   const wide = useMedia('(min-width: 1024px)');
   const [filter, setFilter] = useState('semua');
