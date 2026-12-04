@@ -1,5 +1,20 @@
 // Ikon garis sederhana untuk navigasi aplikasi (tanpa pustaka luar)
 const P = {
+  'edu-menu': <><rect x="3" y="3" width="7" height="7" rx="1.4"/><rect x="14" y="3" width="7" height="7" rx="1.4"/><rect x="3" y="14" width="7" height="7" rx="1.4"/><rect x="14" y="14" width="7" height="7" rx="1.4"/></>,
+  'edu-bars': <><path d="M3 21v-6h4v6M10 21V9h4v12M17 21V3h4v18"/></>,
+  'edu-project': <><rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V4h8v3M3 12h18M10 12v2h4v-2"/></>,
+  'edu-cap': <><path d="m2 9 10-6 10 6-10 6zM6 12v6l6 3 6-3v-6M22 9v7"/><circle cx="22" cy="17" r="1" stroke="none" fill="#e07332"/></>,
+  'edu-registration': <><path d="M8 4H5a2 2 0 0 0-2 2v14a1 1 0 0 0 1 1h8M16 4h2v5M7 9h8M7 13h5M7 17h3"/><rect x="8" y="2" width="7" height="4" rx="1"/><path d="m13 20 1-4 6-6 3 3-6 6z" stroke="#c47c13"/></>,
+  'edu-layers': <path d="m12 3 10 6-10 6L2 9zM3 13l9 5 9-5M3 17l9 5 9-5"/>,
+  'edu-class': <><circle cx="12" cy="8" r="3"/><path d="M7 21v-3a5 5 0 0 1 10 0v3zM5 5a3 3 0 0 0 0 6m14-6a3 3 0 0 1 0 6M5 14a4 4 0 0 0-3 4v1m17-5a4 4 0 0 1 3 4v1"/></>,
+  'edu-students': <><circle cx="12" cy="7" r="3"/><circle cx="4.5" cy="10" r="2"/><circle cx="19.5" cy="10" r="2"/><path d="M6.5 21v-2a5.5 5.5 0 0 1 11 0v2zM2 19v-1a4 4 0 0 1 3-3.5M22 19v-1a4 4 0 0 0-3-3.5"/></>,
+  'edu-calendar': <><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M7 14h1m4 0h1m4 0h1M7 17h1m4 0h1m4 0h1"/><path d="M8 3v4m8-4v4" stroke="#d05349"/></>,
+  'edu-teacher': <><path d="M9 6V3h13v13h-7m1 0v3M13 19h6"/><circle cx="6.5" cy="11" r="2.5"/><path d="M2 21v-1a4.5 4.5 0 0 1 9 0v1z"/></>,
+  'edu-bill': <><path d="M4 3h16v19l-4-2-4 2-4-2-4 2zM8 16h8M8 7v6m0-6h2a1.5 1.5 0 0 1 0 3H8m2 0 2 3m2 1v-5m0 1h2a1.5 1.5 0 0 1 0 3h-2"/></>,
+  'edu-attendance': <><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4m8-4v4M3 10h18m-13 5 3 3 5-5"/></>,
+  'edu-progress': <><path d="M3 21v-5h4v5zM10 21v-7h4v7zM17 21V9h4v12zM3 12l5-5 4 3 8-8m-4 0h4v4"/></>,
+  'edu-book': <><path d="M12 5C9 2 5 3 2 4v15c4-1 7-1 10 2 3-3 6-3 10-2V4c-3-1-7-2-10 1v16M5 6v10m14-10v10"/></>,
+  'edu-certificate': <><path d="M7 16H3V3h18v13h-4M8 7h8"/><circle cx="12" cy="14" r="4"/><path d="m9 17-2 5 4-2 1 2 1-2 4 2-2-5" stroke="#ce4e37"/></>,
   bell: <><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" /></>,
   bed: <><path d="M3 18v3m18-3v3M3 18v-5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5zm2-7V6a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v5M8 8h3m2 0h3" /></>,
   clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
@@ -125,5 +140,5 @@ const P = {
   bolt: <><path d="M13 2 4 14h7l-1 8 9-12h-7z" /></>,
 };
 export default function NavIcon({ name, size = 22 }) {
-  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{P[name] || P['/' + String(name).split('/')[1]] || P.more}</svg>;
+  return <svg width={size} height={size} viewBox="0 0 24 24" data-education-icon={typeof name === 'string' && name.startsWith('edu-') ? name : undefined} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{P[name] || P['/' + String(name).split('/')[1]] || P.more}</svg>;
 }

@@ -166,3 +166,4 @@
   .viewport[data-screen] .content { flex: 1; }
   .viewport[data-screen] .footer { background: var(--surface); }
 }
+.icon:has(svg[data-education-icon="edu-menu"]) { background:#167b45; color:#fff; }

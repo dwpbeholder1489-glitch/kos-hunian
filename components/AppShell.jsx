@@ -16,7 +16,7 @@ import { notifSignOut } from '@/lib/notif';
 import { logoUrl } from '@/lib/logo';
 import { SIDE_KEY } from '@/lib/theme';
 import { isKuliner, typeOf, roleOf, ROLES, isDraft, homeOf } from '@/lib/business';
-import { sectionsFor, bizIcon, crumbsFor, groupIcon, pinsFor } from '@/lib/menu';
+import { sectionsFor, bizIcon, crumbsFor, groupIcon, pinsFor, educationMenuIcon } from '@/lib/menu';
 import QuickPanel from '@/components/QuickPanel';
 import { useBizSearch, readHistory, pushHistory } from '@/lib/search/useBizSearch';
 import { autocomplete, entityLink, ENTITY_LABEL, ENTITY_ICON } from '@/lib/search/engine';
@@ -114,15 +114,15 @@ export function Sidebar({ kos, path, on, admin, onBiz, moduleAccess }) {
     const cur = items.some(([h]) => on(h));
     if (items.length === 1) {
       const [h, l] = items[0];
-      return <Link key={k} href={h} className={'side-i' + (on(h) ? ' on' : '')} aria-current={on(h) ? 'page' : undefined} data-tip={name}><NavIcon name={groupIcon(k)} size={20} /><span className="side-t">{name === l ? name : l}</span></Link>;
+      return <Link key={k} href={h} className={'side-i' + (on(h) ? ' on' : '')} aria-current={on(h) ? 'page' : undefined} data-tip={name}><NavIcon name={educationMenuIcon(kos, h, k) || groupIcon(k)} size={20} /><span className="side-t">{name === l ? name : l}</span></Link>;
     }
     const isOpen = open.has(k);
     return (
       <div key={k} className="side-g">
         <button type="button" className={'side-i' + (cur ? ' cur' : '')} aria-expanded={mini ? fly?.k === k : isOpen} onClick={(e) => tapGroup(k, e)} data-tip={name}>
-          <NavIcon name={groupIcon(k)} size={20} /><span className="side-t">{name}</span><Chev dir={isOpen ? 'down' : 'right'} />
+          <NavIcon name={educationMenuIcon(kos, null, k) || groupIcon(k)} size={20} /><span className="side-t">{name}</span><Chev dir={isOpen ? 'down' : 'right'} />
         </button>
-        {isOpen && <div className="side-sub">{items.map(([h, l]) => <Link key={h} href={h} className={on(h) ? 'on' : ''} aria-current={on(h) ? 'page' : undefined}>{l}</Link>)}</div>}
+        {isOpen && <div className="side-sub">{items.map(([h, l]) => <Link key={h} href={h} className={on(h) ? 'on' : ''} aria-current={on(h) ? 'page' : undefined}>{educationMenuIcon(kos, h) && <NavIcon name={educationMenuIcon(kos, h)} size={18}/>}<span>{l}</span></Link>)}</div>}
       </div>
     );
   };
@@ -178,7 +178,7 @@ export function Sidebar({ kos, path, on, admin, onBiz, moduleAccess }) {
       {flyGroup && (
         <div className="side-fly" ref={flyRef} style={{ top: Math.max(8, fly.top) }} role="menu" aria-label={flyGroup[1]}>
           <b>{flyGroup[1]}</b>
-          {flyGroup[3].map(([h, l]) => <Link key={h} href={h} role="menuitem" className={on(h) ? 'on' : ''}><NavIcon name={h} size={18} />{l}</Link>)}
+          {flyGroup[3].map(([h, l]) => <Link key={h} href={h} role="menuitem" className={on(h) ? 'on' : ''}><NavIcon name={educationMenuIcon(kos, h) || h} size={18} />{l}</Link>)}
         </div>
       )}
     </aside>

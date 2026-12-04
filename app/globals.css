@@ -1950,3 +1950,17 @@ button.wf-line{background:none;border-width:0 0 1px;border-radius:0;color:inheri
 .rd-scroll .rd-print{min-width:560px}
 @media print{.rd-scroll{overflow:visible}.rd-scroll .rd-print{min-width:0}}
 @media print{.rd-print{font-size:11px}.rd-print th,.rd-print td{padding:4px 3px}}
+
+/* Icon set for education routes in the drawer and sidebar. */
+.drawer-i svg[data-education-icon],.drawer-sub svg[data-education-icon]{color:#126f3d;flex:none}
+.drawer-i svg[data-education-icon]{width:25px;height:25px}
+.drawer-sub:has(svg[data-education-icon]){padding-left:25px}
+.drawer-sub a:has(svg[data-education-icon]),.side-sub a:has(svg[data-education-icon]){display:flex;align-items:center;gap:12px}
+.drawer-sub a:has(svg[data-education-icon]){min-height:42px;color:var(--fg)}
+.drawer-sub a.on:has(svg[data-education-icon]){color:var(--gold-fg)}
+.drawer-nav svg[data-education-icon="edu-students"]{color:#1763cd}
+.drawer-nav svg[data-education-icon="edu-book"],.drawer-nav svg[data-education-icon="edu-certificate"]{color:#aa6500}
+.drawer-nav svg[data-education-icon="edu-progress"],.drawer-nav svg[data-education-icon="edu-layers"]{color:#147d50}
+.side-nav svg[data-education-icon]{color:#9bebba;flex:none}
+.side-nav svg[data-education-icon="edu-students"]{color:#9bc8ff}
+.side-nav svg[data-education-icon="edu-book"],.side-nav svg[data-education-icon="edu-certificate"]{color:#ffd18a}

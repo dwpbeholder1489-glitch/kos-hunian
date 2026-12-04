@@ -23,7 +23,7 @@ import AnnounceBanner from '@/components/AnnounceBanner';
 import { OfflineSync } from '@/components/KasirOffline';
 
 import { isKuliner, typeOf, pathAllowed, pathOfType, tabsFor, homeOf, roleOf, ROLES, canArea, pathModuleOff, moduleOn, isDraft, SETUP_STATUS, isEvent, isEducation } from '@/lib/business';
-import { sectionsFor, fourthTab, mainTabOf, groupIcon, pinsFor } from '@/lib/menu';
+import { sectionsFor, fourthTab, mainTabOf, groupIcon, pinsFor, educationMenuIcon } from '@/lib/menu';
 import QuickPanel from '@/components/QuickPanel';
 import HomeTop from '@/components/HomeTop';
 import { FeatureInfo, lockedModuleForPath } from '@/components/ModuleAccess';
@@ -53,7 +53,7 @@ function Drawer({ kos, on, onClose, onBiz, admin }) {
   const [open, setOpen] = useState(() => groups.find(([, , , items]) => items.some(([h]) => on(h)))?.[0] || groups[0]?.[0]);
   const home = homeOf(kos);
   return (
-    <SmartDetailSheet title="Menu PRASARA" subtitle={kos.name} icon="/operasional" side onClose={onClose}>
+    <SmartDetailSheet title="Menu PRASARA" subtitle={kos.name} icon={isEducation(kos) ? 'edu-menu' : '/operasional'} side onClose={onClose}>
         <nav className="drawer-nav" aria-label="Semua menu">
           <Link href={home} className={'drawer-i' + (on(home) ? ' on' : '')} onClick={onClose}><NavIcon name="/beranda" />Beranda</Link>
           <Link href="/pencarian" className={'drawer-i' + (on('/pencarian') ? ' on' : '')} onClick={onClose}><NavIcon name="/pencarian" />Pencarian Bisnis</Link>
@@ -62,12 +62,12 @@ function Drawer({ kos, on, onClose, onBiz, admin }) {
             <div key={sk}>
               <span className="drawer-sh">{title}</span>
               {gs.map(([k, name, , items]) => items.length === 1 ? (
-                <Link key={k} href={items[0][0]} className={'drawer-i' + (on(items[0][0]) ? ' on' : '')} onClick={onClose}><NavIcon name={groupIcon(k)} />{items[0][1]}</Link>
+                <Link key={k} href={items[0][0]} className={'drawer-i' + (on(items[0][0]) ? ' on' : '')} onClick={onClose}><NavIcon name={educationMenuIcon(kos, items[0][0], k) || groupIcon(k)} />{items[0][1]}</Link>
               ) : (
                 <div key={k} className="drawer-g">
                   <button className={'drawer-i' + (items.some(([h]) => on(h)) ? ' cur' : '')} aria-expanded={open === k} onClick={() => setOpen(open === k ? null : k)}>
-                    <NavIcon name={groupIcon(k)} />{name}<svg className="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
-                  {open === k && <div className="drawer-sub">{items.map(([h, l]) => <Link key={h} href={h} className={on(h) ? 'on' : ''} onClick={onClose}>{l}</Link>)}</div>}
+                    <NavIcon name={educationMenuIcon(kos, null, k) || groupIcon(k)} />{name}<svg className="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
+                  {open === k && <div className="drawer-sub">{items.map(([h, l]) => <Link key={h} href={h} className={on(h) ? 'on' : ''} onClick={onClose}>{educationMenuIcon(kos, h) && <NavIcon name={educationMenuIcon(kos, h)} size={23}/>}<span>{l}</span></Link>)}</div>}
                 </div>
               ))}
             </div>
