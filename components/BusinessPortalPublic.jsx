@@ -111,7 +111,7 @@ export default function BusinessPortalPublic({page,theme,catalog,view='beranda',
       {formReady&&action(url+'/pendaftaran?paket='+pack.id,'Pilih Paket',styles.outline)}
     </article>)}</div>
   );
-  return <main className={styles.shell} data-theme={theme?.color||'hijau'} data-preview={preview||undefined}>
+  return <main className={styles.shell} data-theme={theme?.color||'hijau'} data-preview={preview||undefined} data-bottom-nav={education&&!preview||undefined}>
     <header className={styles.brand}>
       {logo?<img src={logo} alt="" width="44" height="44"/>:<span className={styles.brandIcon}><NavIcon name={education?'edu-book':'/halaman'} size={28}/></span>}
       <div>{action(url,page.name,styles.brandName,'beranda')}<small>{education?'Pendidikan & Pelatihan':page.tagline}</small></div>
