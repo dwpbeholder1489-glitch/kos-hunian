@@ -66,7 +66,7 @@ export default function Attendance() {
   const [onlyMissing,setOnlyMissing]=useState(false);
   const [sheet,setSheet]=useState(null);
   const [response,setResponse]=useState(null);
-  const [catalog,setCatalog]=useState(null);
+  const [catalogResult,setCatalogResult]=useState(null);
   const [from,to]=period(mode,day);
   useEffect(()=>{
     setKlass(classParam);
@@ -76,7 +76,7 @@ export default function Attendance() {
   },[sessionParam,personParam,classParam]);
   useEffect(()=>{
     let current=true;
-    if(kosId) supabase.rpc('edu_class_catalog',{p_kos:kosId}).then(({data})=>{if(current)setCatalog(data);});
+    if(kosId) supabase.rpc('edu_class_catalog',{p_kos:kosId}).then((r)=>{if(current)setCatalogResult({...r,kosId});});
     return ()=>{current=false;};
   },[kosId,ver]);
   useEffect(()=>{
@@ -88,6 +88,8 @@ export default function Attendance() {
   },[kosId,from,to,ver]);
   const result=response?.from===from&&response?.to===to&&response?.kosId===kosId ? response : null;
   const data=result?.data;
+  const catalogResponse=catalogResult?.kosId===kosId?catalogResult:null;
+  const catalog=catalogResponse?.data;
   const participants=useMemo(()=>{
     const index=new Map((catalog?.participants||[]).map((p)=>[p.id,p.name]));
     data?.sessions.forEach((s)=>s.records.forEach((p)=>index.set(p.id,p.name)));
@@ -108,6 +110,7 @@ export default function Attendance() {
   return <ModulePage>
     <ModuleHero title="Absensi" desc="Catat kehadiran peserta dan pengajar per sesi, lalu pantau rekap dan kuota belajar." art="sdm" help="absensi-pendidikan"/>
     <ModuleActions items={[
+      {key:'portal',label:'Portal Peserta',icon:'/halaman',primary:true,onClick:()=>setSheet({type:'portal'})},
       {key:'miss',label:onlyMissing?'Tampilkan Semua Sesi':'Sesi Belum Diabsen',icon:'clock',onClick:()=>setOnlyMissing(!onlyMissing)},
       {key:'report',label:'Rekap Absensi',icon:'/analisis',onClick:()=>setMode('report')},
       data?.owner&&{key:'settings',label:'Aturan Absensi',icon:'/pengaturan',onClick:()=>setSheet({type:'rules'})},
@@ -138,6 +141,7 @@ export default function Attendance() {
     </>}
     {sheet?.type==='session'&&<SessionAttendance key={sheet.id} id={sheet.id} onClose={()=>setSheet(null)} onPerson={openPerson}/>}
     {sheet?.type==='person'&&<PersonAttendance key={sheet.id} id={sheet.id} onClose={()=>setSheet(null)} onSession={openSession}/>}
+    {sheet?.type==='portal'&&<PortalAccess people={participants} catalogResponse={catalogResponse} initialPerson={person} onClose={()=>setSheet(null)}/>}
     {sheet?.type==='rules'&&data?.owner&&<RuleForm initial={data.rules} onClose={()=>setSheet(null)} onSave={()=>{setSheet(null);bump();}}/>}
   </ModulePage>;
 }
@@ -310,6 +314,24 @@ function PersonAttendance({id,onClose,onSession}) {
           </EducationPanel>
         </>}
       </>}
+    </div>
+  </Sheet>;
+}
+
+function PortalAccess({people,catalogResponse,initialPerson,onClose}) {
+  const [selected,setSelected]=useState(initialPerson);
+  const participant=people.find(([id])=>id===selected);
+  return <Sheet screen title="Portal Peserta" onClose={onClose}>
+    <div className={styles.screen}>
+      <EducationPanel title="Akses peserta dan wali" icon="/halaman">
+        <p>Pilih peserta untuk membuat tautan pribadi, QR, atau undangan akun wali.</p>
+        {people.length?<Field label="Pilih peserta"><select value={participant?.[0]||''} onChange={(e)=>setSelected(e.target.value)}>
+          <option value="">Pilih nama peserta</option>
+          {people.map(([id,name])=><option key={id} value={id}>{name}</option>)}
+        </select></Field>:catalogResponse?.error?<p role="alert">Daftar peserta belum bisa dimuat.</p>:catalogResponse?<Empty title="Belum ada peserta" text="Tambahkan peserta dari menu Siswa atau Peserta terlebih dahulu."/>:<Loading/>}
+        <Link href="/c/peserta" target="_blank" rel="noreferrer">Buka halaman masuk portal</Link>
+      </EducationPanel>
+      {participant&&<PortalPass key={participant[0]} id={participant[0]}/>}
     </div>
   </Sheet>;
 }
