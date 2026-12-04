@@ -57,11 +57,17 @@ export default function BusinessPortalPublic({page,theme,catalog,view='beranda',
     ['katalog','Katalog Program','edu-book'],['jadwal','Jadwal Kelas','edu-calendar'],['biaya','Paket & Biaya','edu-layers'],
     ['pendaftaran','Pendaftaran Online','edu-registration'],['tentang','Tentang Kami','edu-students'],['hubungi','Hubungi Kami','phone'],
   ];
+  const localNav=(section,id)=>(event)=>{
+    if(!section||!onNavigate||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+    event.preventDefault();
+    onNavigate(section,id);
+  };
   function action(href,label,className=styles.link,section,id) {
     if(preview)return section&&onNavigate
       ?<button type="button" className={className} onClick={()=>onNavigate(section,id)}>{label}</button>
       :<span className={className}>{label}</span>;
-    return <Link href={href} className={className}>{label}</Link>;
+    return <Link href={href} className={className} prefetch={section&&onNavigate?false:undefined}
+      onClick={section&&onNavigate?localNav(section,id):undefined}>{label}</Link>;
   }
   const title=(label,icon,more)=>(
     <div className={styles.heading}><h2><NavIcon name={icon}/>{label}</h2>{more&&action(screen(more),'Lihat Semua →',styles.link,more)}</div>
@@ -161,6 +167,8 @@ export default function BusinessPortalPublic({page,theme,catalog,view='beranda',
       {[['beranda','Beranda','/beranda'],['katalog','Program','edu-book'],['pendaftaran','Daftar','plus'],['jadwal','Jadwal','/jadwal'],['akun','Akun','/akun']].map(([id,label,icon])=>{
         if(id==='pendaftaran'&&!formReady)return null;
         return <Link key={id} href={id==='akun'?'/c/peserta':id==='pendaftaran'?url+'/pendaftaran':screen(id)}
+          prefetch={onNavigate&&id!=='akun'&&id!=='pendaftaran'?false:undefined}
+          onClick={onNavigate&&id!=='akun'&&id!=='pendaftaran'?localNav(id):undefined}
           aria-current={(home&&id==='beranda')||view===id||view==='program'&&id==='katalog'?'page':undefined} data-register={id==='pendaftaran'||undefined}>
           <NavIcon name={icon}/>{label}
         </Link>;

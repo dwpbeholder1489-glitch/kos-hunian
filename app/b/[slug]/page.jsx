@@ -10,7 +10,8 @@ import { logoUrl } from '@/lib/logo';
 import { PublicCover, PublicGallery, ItemThumb } from '@/components/media/PublicPics';
 import { getPublicPage as getPage, getPublicShop, getPublicQuoteCatalog, getPublicCampaigns, getPublicEducation, getPublicPortalTheme } from '@/lib/publicPage';
 import portalVisuals from '@/components/BusinessPortalPublic.module.css';
-import BusinessPortalPublic, {PortalHighlights} from '@/components/BusinessPortalPublic';
+import {PortalHighlights} from '@/components/BusinessPortalPublic';
+import EducationStorefront from '@/components/EducationStorefront';
 import PortalVisit from '@/components/PortalVisit';
 import PublicShop from '@/components/commerce/PublicShop';
 import { linkBannerMetadata } from '@/lib/linkBannerServer';
@@ -60,7 +61,7 @@ export default async function PublicPage({ params, searchParams }) {
   const view = query?.tampilan;
   const [theme,education]=await Promise.all([getPublicPortalTheme(slug),p.type==='kustom'?getPublicEducation(slug):null]);
   const visit=<PortalVisit slug={slug}/>;
-  if(theme?.education||education)return <>{visit}<BusinessPortalPublic page={p} catalog={education} theme={theme} view={view} programId={query?.id} payments={<PublicPay slug={p.slug} panel/>}/></>;
+  if(theme?.education||education)return <>{visit}<EducationStorefront page={p} catalog={education} theme={theme} view={view} programId={query?.id} payments={<PublicPay slug={p.slug} panel/>}/></>;
   const retail = p.type === 'retail';
   const [shop, quoteCatalog] = retail ? await Promise.all([getPublicShop(slug), getPublicQuoteCatalog(slug)]) : [null, null];
   const quoteViews = ['layanan', 'penawaran', 'permintaan', 'riwayat-penawaran', 'lacak', 'katalog', 'keranjang', 'produk', 'favorit', 'chat', 'chat-produk', 'info', 'pesanan'];

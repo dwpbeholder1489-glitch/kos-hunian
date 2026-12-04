@@ -1,6 +1,6 @@
 'use client';
 import { SharePanel } from '@/components/Bagikan';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import { useKos } from '@/components/KosProvider';
@@ -38,6 +38,7 @@ function PortalManager() {
   const [admissions,setAdmissions]=useState([]);
   const [theme,setTheme]=useState({});
   const [media,setMedia]=useState({});
+  const previewLoaded=useRef(null);
   const [previewCatalog,setPreviewCatalog]=useState(null);
   const [previewView,setPreviewView]=useState({view:'beranda',id:null});
   const [themeError,setThemeError]=useState('');
@@ -66,13 +67,18 @@ function PortalManager() {
   };
   useEffect(() => { load(); }, [kosId, ver]);
   useEffect(()=>{
-    if(tab!=='preview')return;
+    const revision=JSON.stringify([kosId,ver,education]);
+    if(tab!=='preview'||previewLoaded.current===revision)return;
     let current=true;
     Promise.all([
       ...['kos_cover','kos_gallery'].map((entity)=>supabase.rpc('media_for',{p_kos:kosId,p_entity:entity,p_entity_id:null})),
       education?supabase.rpc('edu_storefront_preview',{p_kos:kosId}):null,
     ]).then(([cover,gallery,preview])=>{
-      if(current){setMedia({cover:cover.data?.[0],gallery:gallery.data||[]});setPreviewCatalog(preview?.data||null);}
+      if(current){
+        setMedia({cover:cover.data?.[0],gallery:gallery.data||[]});
+        setPreviewCatalog(preview?.data||null);
+        if(!cover.error&&!gallery.error&&!preview?.error)previewLoaded.current=revision;
+      }
     });
     return ()=>{current=false;};
   },[tab,kosId,education,ver]);
@@ -128,7 +134,7 @@ function PortalManager() {
     <ModulePage>
       <ModuleHero title="Portal Bisnis" art="halaman" help="halaman" desc="Kelola layanan bisnis online, dari tampilan publik sampai permintaan pelanggan." />
       <nav className={styles.tabs} aria-label="Pengelolaan portal">
-        {controls.map(([key,label])=><button key={key} aria-pressed={tab===key} onClick={()=>setTab(key)}>{label}</button>)}
+        {controls.map(([key,label])=><button key={key} aria-pressed={tab===key} onClick={()=>{if(key==='branding')previewLoaded.current=null;setTab(key);}}>{label}</button>)}
       </nav>
       {tab==='home'&&<>
         <div className={styles.overview}>
