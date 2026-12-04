@@ -71,6 +71,7 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
       last.current = { code, at: now };
       if (repeat) return;
     }
+    commitPending(); // barang sebelumnya yang belum ditekan + Keranjang ikut ditumpuk, tidak hilang
     const hit = lookup(code);
     if (!hit?.product) {
       playScanError();
@@ -118,6 +119,17 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
   const stockInUnit = unit ? round3(available / Number(unit.qty || 1)) : 0;
   const content = unit && Number(unit.qty) > 1 ? `Isi: ${angka(unit.qty)} ${product?.base_unit || ''}` : null;
 
+  // Barang di kartu yang belum masuk keranjang → masukkan dengan jumlah/satuan/harga yang sedang dipilih.
+  function commitPending() {
+    if (!product || !unit || found?.added || !(qty > 0)) return;
+    const key = onAdd(product, unit, qty, manualPrice && manualPrice > 0 && manualPrice !== autoPrice ? manualPrice : null);
+    remember(key);
+  }
+  function leave(go) {
+    commitPending();
+    go();
+  }
+
   function addFound() {
     if (!product || !unit || !(qty > 0)) return;
     prepareScanSound();
@@ -131,14 +143,16 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
   }
 
   const lines = recent.map((key) => cart.find((c) => c.key === key)).filter(Boolean);
-  const itemCount = cart.length;
-  const subtotal = cart.reduce((sum, c) => sum + Number(c.qty) * Number(c.price), 0);
+  // Barang di kartu yang belum masuk ikut dihitung (akan ditumpuk saat pindai berikutnya / Selesai).
+  const pending = product && unit && !found?.added && qty > 0 ? { key: product.id + '|' + unit.name, value: qty * shownPrice } : null;
+  const itemCount = cart.length + (pending && !cart.some((c) => c.key === pending.key) ? 1 : 0);
+  const subtotal = cart.reduce((sum, c) => sum + Number(c.qty) * Number(c.price), 0) + (pending ? pending.value : 0);
   const logo = logoUrl(kos?.profile?.logo_path);
 
   const screen = (
     <div className={css.screen} data-scan-screen role="dialog" aria-modal="true" aria-label="Kasir · Pindai Barcode">
       <header className={css.head}>
-        <button type="button" className={css.back} onClick={onClose} aria-label="Kembali ke Kasir"><Icon n="back" size={26} /></button>
+        <button type="button" className={css.back} onClick={() => leave(onClose)} aria-label="Kembali ke Kasir"><Icon n="back" size={26} /></button>
         {logo ? <img className={css.logo} src={logo} alt="" /> : <span className={css.logo + ' ' + css.logoText}>{(kos?.name || 'P').slice(0, 1)}</span>}
         <div className={css.title}><b>{kos?.name || 'Kasir'}</b><small>Kasir · Pindai Barcode</small></div>
         <div className={css.tools}>
@@ -168,7 +182,7 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
       <div className={css.body}>
         {!found && <div className={css.card + ' ' + css.empty}>
           <b>Belum ada barang terpindai</b>
-          <span>Penuhi kotak hijau dengan barcode dari jarak ±15–20 cm. {auto ? 'Barang langsung masuk keranjang.' : 'Periksa jumlah & satuan, lalu tekan + Keranjang.'}</span>
+          <span>Penuhi kotak hijau dengan barcode dari jarak ±15–20 cm. {auto ? 'Barang langsung masuk keranjang.' : 'Barang tertumpuk otomatis saat Anda memindai barang berikutnya atau menekan Selesai. Ubah jumlah/satuan dulu bila perlu.'}</span>
         </div>}
 
         {found?.unknown && <div className={css.card + ' ' + css.bad} role="alert">
@@ -181,9 +195,9 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
 
         {product && unit && <section className={css.card} aria-label="Produk ditemukan">
           <div className={css.top}>
-            <div className={css.thumb}>{thumbs[product.id] ? <ListThumb path={thumbs[product.id]} size={104} radius={14} /> : <Icon n="box" size={40} />}</div>
+            <div className={css.thumb}>{thumbs[product.id] ? <ListThumb path={thumbs[product.id]} size={68} radius={12} /> : <Icon n="box" size={30} />}</div>
             <div className={css.info}>
-              <span className={css.ok}><span className={css.okDot}><Icon n="check" size={14} /></span>{found.added ? 'Masuk keranjang' : 'Produk ditemukan'}</span>
+              <span className={css.ok}><span className={css.okDot}><Icon n="check" size={14} /></span>{found.added ? 'Masuk keranjang' : 'Produk ditemukan'}{!found.added && <small className={css.next}>masuk otomatis saat pindai berikutnya</small>}</span>
               <h2>{product.name}</h2>
               <span className={css.code}>Kode: {found.code}</span>
               <div className={css.chips}><span className={css.chipGreen}>{unit.name}</span>{content && <span className={css.chip}>{content}</span>}</div>
@@ -207,31 +221,31 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
             </div>
           </div>
           <div className={css.actions}>
-            <label className={css.qty}><span>Jumlah</span>
+            <label className={css.qty}><span className={css.lbl}>Jumlah</span>
               <span className={css.stepper}>
                 <button type="button" onClick={() => setQty((q) => Math.max(1, round3(q - 1)))} aria-label="Kurangi jumlah">−</button>
                 <input inputMode="decimal" value={qty} onChange={(e) => { const n = Number(String(e.target.value).replace(',', '.')); setQty(Number.isFinite(n) && n > 0 ? n : 1); }} aria-label="Jumlah" />
                 <button type="button" className={css.plus} onClick={() => setQty((q) => round3(q + 1))} aria-label="Tambah jumlah">+</button>
               </span>
             </label>
-            <label className={css.unit}><span>Satuan</span>
+            <label className={css.unit}><span className={css.lbl}>Satuan</span>
               <span className={css.select}><Icon n="box" size={20} />
                 <select value={unit.name} onChange={(e) => { setUnitName(e.target.value); setPrice(null); }} aria-label="Satuan">
                   {units.map((u) => <option key={u.name} value={u.name}>{u.name}</option>)}
                 </select>
               </span>
             </label>
-            <button type="button" className={css.add} onClick={addFound}><Icon n="cart" /> {found.added ? '+ Lagi' : '+ Keranjang'}</button>
+            <button type="button" className={css.add} onClick={addFound}><Icon n="cart" size={18} /> {found.added ? '+ Lagi' : '+ Keranjang'}</button>
           </div>
         </section>}
 
         <div className={css.recentHead}>
           <b>Terakhir dipindai <span>({lines.length})</span></b>
-          <button type="button" onClick={onOpenCart}>Lihat Keranjang <Icon n="arrow" size={18} /></button>
+          <button type="button" onClick={() => leave(onOpenCart)}>Lihat Keranjang <Icon n="arrow" size={18} /></button>
         </div>
         {lines.length ? <ul className={css.recent}>
           {lines.map((c) => <li key={c.key}>
-            <span className={css.rThumb}>{thumbs[c.product_id] ? <ListThumb path={thumbs[c.product_id]} size={52} radius={10} /> : <Icon n="box" size={24} />}</span>
+            <span className={css.rThumb}>{thumbs[c.product_id] ? <ListThumb path={thumbs[c.product_id]} size={40} radius={8} /> : <Icon n="box" size={20} />}</span>
             <span className={css.rName}><b>{c.name}</b><small>{angka(c.qty)} {c.unit} × {rp(c.price)} = {rp(Number(c.qty) * Number(c.price))}</small></span>
             <b className={css.rTotal}>{rp(Number(c.qty) * Number(c.price))}</b>
             <span className={css.rQty}>{angka(c.qty)} {c.unit}</span>
@@ -252,7 +266,7 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
           <span className={css.count}><Icon n="cart" size={24} /> {itemCount} item</span>
           <span className={css.total}><small>Total Belanja</small><b>{rp(subtotal)}</b></span>
         </div>
-        <button type="button" className={css.done} onClick={onClose}><Icon n="check" size={26} /> Selesai</button>
+        <button type="button" className={css.done} onClick={() => leave(onClose)}><Icon n="check" size={26} /> Selesai</button>
       </footer>
 
       {opts && <div className={css.optsWrap} onClick={(e) => { if (e.target === e.currentTarget) setOpts(false); }}>
