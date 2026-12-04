@@ -12,7 +12,18 @@ import ParticipantBills from '@/components/ParticipantBills';
 import ParticipantCommunication from '@/components/chat/ParticipantCommunication';
 import styles from './portal.module.css';
 
-const dateTime=new Intl.DateTimeFormat('id-ID',{timeZone:'Asia/Jakarta',dateStyle:'full',timeStyle:'short'});
+const zone={timeZone:'Asia/Jakarta'};
+const weekday=new Intl.DateTimeFormat('id-ID',{...zone,weekday:'long'});
+const dayOfMonth=new Intl.DateTimeFormat('id-ID',{...zone,day:'2-digit'});
+const monthYear=new Intl.DateTimeFormat('id-ID',{...zone,month:'short',year:'numeric'});
+const clock=new Intl.DateTimeFormat('id-ID',{...zone,hour:'2-digit',minute:'2-digit'});
+const appearance={
+  home:['edu-cap','Portal Peserta','Jadwal, perkembangan, dan layanan belajar Anda.'],
+  learning:['edu-attendance','Aktivitas Pembelajaran','Kelola jadwal, absensi, materi, tugas, dan ujian pembelajaran Anda.'],
+  progress:['edu-progress','Perkembangan Peserta','Pantau hasil evaluasi, capaian kompetensi, dan sertifikat Anda.'],
+  services:['edu-bill','Tagihan & Layanan','Lihat tagihan, kuitansi, dan ajukan layanan kepada pengelola.'],
+  profile:['/akun','Profil Peserta','Lihat identitas peserta, program, kelas, dan pengajar.'],
+};
 const validToken=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const sections=[
   ['home','Beranda','/beranda'],['learning','Aktivitas','/jadwal'],['progress','Perkembangan','/laporan'],
@@ -139,18 +150,26 @@ function PortalView({token,chooser,onLeave}) {
     }
     setBusy(false);
   };
-  const go=(id)=>{setPage(id);setChat(null);setNotice('');};
-  const openChat=(mode,text)=>{setPage('services');setChat({mode,text});};
+  const go=(id)=>{setPage(id);setChat(null);setNotice('');window.scrollTo(0,0);};
+  const openChat=(mode,text)=>{go('services');setChat({mode,text});};
   const logo=logoUrl(data?.business?.logo);
   const profile=data?.profile;
+  const [heroIcon,heroTitle,heroSubtitle]=appearance[page];
   const upcoming=data?.sessions.filter((item)=>item.can_checkin||Date.parse(item.start_at)>=Date.now()&&!['Selesai','Dibatalkan'].includes(item.session_status)).sort((a,b)=>a.start_at.localeCompare(b.start_at))||[];
   const history=data?.sessions.filter((item)=>!upcoming.includes(item)).sort((a,b)=>b.start_at.localeCompare(a.start_at))||[];
   return <main className={styles.shell}>
     <div className={styles.frame}>
-      <header className={styles.brand}>
-        {logo?<img src={logo} width="48" height="48" alt=""/>:<span className={styles.brandIcon}>{data?.business?.name?.slice(0,1)||'P'}</span>}
-        <div><h1>{data?.business?.name||'Portal Peserta'}</h1>{data&&<p>Portal Peserta</p>}</div>
-        {data&&<button className={styles.iconButton} aria-label="Pesan" onClick={()=>openChat('thread')}><NavIcon name="/chat"/></button>}
+      <header className={styles.hero} data-page={page}>
+        <div className={styles.institution}>
+          {logo&&<img src={logo} width="26" height="26" alt=""/>}
+          <span>{data?.business?.name||'Portal Peserta'}</span>
+          {data&&<button className={styles.iconButton} aria-label="Pesan" onClick={()=>openChat('thread')}><NavIcon name="/chat" size={20}/></button>}
+        </div>
+        <div className={styles.heroText}>
+          <NavIcon name={heroIcon} size={31}/>
+          <div><h1>{data&&page==='home'?'Halo, '+data.name:heroTitle}</h1><p>{heroSubtitle}</p></div>
+        </div>
+        <img className={styles.heroArt} src="/portal-belajar.webp" alt="" aria-hidden="true"/>
       </header>
       <div className={styles.content}>
         {chooser}
@@ -159,56 +178,49 @@ function PortalView({token,chooser,onLeave}) {
         {!data&&!error&&<p>Memuat portal…</p>}
         {!data&&error&&<button onClick={onLeave}>Kembali ke akses portal</button>}
         {data&&page==='home'&&<>
-          <section className={styles.hero} data-swimming={/\brenang\b/i.test(profile?.program||'')||undefined}>
-            <div><p>Portal pembelajaran</p><h2>Halo, {data.name}</h2>
-              <p>{[profile?.program,profile?.class].filter(Boolean).join(' · ')||'Jadwal, materi, dan layanan belajar Anda'}</p></div>
-            <NavIcon name="edu-cap" size={86}/>
-          </section>
+          {(profile?.class||profile?.program)&&<ClassCard profile={profile}/>}
           <div className={styles.shortcuts}>
             {[['Jadwal','/jadwal',()=>{go('learning');setActivity('schedule');}],['Materi & Tugas','edu-book',()=>{go('learning');setActivity('materials');}],
               ['Progres','/laporan',()=>go('progress')],['Pesan','/chat',()=>openChat('thread')]].map(([label,icon,onClick])=>
               <button key={label} onClick={onClick}><NavIcon name={icon}/>{label}</button>)}
           </div>
           <div className={styles.columns}>
-            <section className="panel stack"><h2>Jadwal berikutnya</h2>
+            <section className="panel stack"><h2 className={styles.cardTitle}><NavIcon name="/jadwal"/>Jadwal berikutnya</h2>
               {upcoming[0]?<Session item={upcoming[0]} check={check} busy={busy}/>:<p>Belum ada jadwal mendatang.</p>}
               <button onClick={()=>{go('learning');setActivity('schedule');}}>Lihat jadwal</button>
             </section>
-            <section className="panel stack"><h2>Tagihan saya</h2><strong className={styles.amount}>{rp(data.balance||0)}</strong><p>Sisa pembayaran</p>
+            <section className="panel stack"><h2 className={styles.cardTitle}><NavIcon name="edu-bill"/>Tagihan saya</h2><strong className={styles.amount}>{rp(data.balance||0)}</strong><p>Sisa pembayaran</p>
               <button onClick={()=>go('services')}>Lihat tagihan</button>
             </section>
-            <section className="panel stack"><h2>Progres belajar</h2>
+            <section className="panel stack"><h2 className={styles.cardTitle}><NavIcon name="edu-progress"/>Progres belajar</h2>
               {data.progress!=null?<Meter value={data.progress}/>:<p>Progres muncul setelah hasil evaluasi dipublikasikan.</p>}
               <button onClick={()=>go('progress')}>Lihat perkembangan</button>
             </section>
-            <section className="panel stack"><h2>Pengumuman</h2><p>{data.announcement||'Belum ada pengumuman.'}</p>
+            <section className="panel stack"><h2 className={styles.cardTitle}><NavIcon name="/kampanye"/>Pengumuman</h2><p>{data.announcement||'Belum ada pengumuman.'}</p>
               <button onClick={()=>openChat('announce')}>Buka pengumuman</button>
             </section>
           </div>
         </>}
         {data&&page==='learning'&&<>
-          <h2>Aktivitas Pembelajaran</h2>
-          <div className={styles.segment} aria-label="Aktivitas">
-            <button aria-pressed={activity==='schedule'} onClick={()=>setActivity('schedule')}>Jadwal & Absensi</button>
-            <button aria-pressed={activity==='materials'} onClick={()=>setActivity('materials')}>Materi & Tugas</button>
-            <button aria-pressed={activity==='exams'} onClick={()=>setActivity('exams')}>Ujian</button>
+          <div className={styles.learningTabs} aria-label="Aktivitas">
+            {[['schedule','Jadwal & Absensi','/jadwal'],['materials','Materi & Tugas','edu-book'],['exams','Ujian','edu-registration']].map(([id,title,icon])=>
+              <button key={id} aria-pressed={activity===id} onClick={()=>setActivity(id)}><NavIcon name={icon} size={19}/>{title}</button>)}
           </div>
           {activity==='materials'?<ParticipantMaterials token={token} examsOnly={false}/>:activity==='exams'?<ParticipantMaterials key="exams" token={token} examsOnly/>:<>
-            <section className="panel stack"><h3>Kelas Saya</h3><p>{[profile?.class,profile?.program,profile?.trainer].filter(Boolean).join(' · ')||'Belum ada kelas atau program aktif.'}</p></section>
-            <section className="panel stack"><h3>Jadwal Mendatang</h3>{upcoming.length?upcoming.map((item)=><Session key={item.id} item={item} busy={busy} check={check}/>):<p>Belum ada jadwal mendatang.</p>}</section>
-            <section className="panel stack"><h3>Riwayat Pertemuan</h3>{history.length?history.map((item)=><Session key={item.id} item={item} busy={busy} check={check}/>):<p>Belum ada riwayat pertemuan.</p>}</section>
+            <ClassCard profile={profile}/>
+            <SessionList title="Jadwal Mendatang" icon="/jadwal" items={upcoming} empty="Belum ada jadwal mendatang." check={check} busy={busy}/>
+            <SessionList title="Riwayat Pertemuan" icon="clock" items={history} empty="Belum ada riwayat pertemuan." check={check} busy={busy} compact/>
           </>}
         </>}
         {data&&page==='progress'&&<>
-          <h2>Perkembangan Peserta</h2>
-          <section className="panel stack"><h3>Progres belajar</h3>{data.progress!=null?<Meter value={data.progress}/>:<p>Belum ada progres yang dipublikasikan.</p>}</section>
+          <section className="panel stack"><h3 className={styles.cardTitle}><NavIcon name="edu-progress"/>Progres belajar</h3>{data.progress!=null?<Meter value={data.progress}/>:<p>Belum ada progres yang dipublikasikan.</p>}</section>
           <ParticipantEvaluations token={token}/><ParticipantCertificates token={token}/>
         </>}
         {data&&page==='services'&&<>
-          <h2>Tagihan & Layanan</h2>
+          <section className={styles.summaryCard}><NavIcon name="edu-bill" size={30}/><div><span>Sisa tagihan</span><strong>{rp(data.balance||0)}</strong></div></section>
           {chat&&<ParticipantCommunication token={token} request={chat}/>}
           <ParticipantBills token={token} onPaymentHelp={(number)=>openChat('thread','Halo, saya ingin meminta instruksi atau mengirim bukti pembayaran untuk tagihan '+number+'.')}/>
-          <section className="panel stack"><h3>Layanan Peserta</h3>
+          <section className="panel stack"><h3 className={styles.cardTitle}><NavIcon name="edu-menu"/>Layanan Peserta</h3>
             {data.enrollment&&<p>{data.enrollment.package_name} · {data.enrollment.used} sesi terpakai{data.enrollment.remaining!=null?' · '+data.enrollment.remaining+' sesi tersisa':''}</p>}
             <p>Ajukan permintaan melalui chat. Pengelola mengonfirmasi biaya dan ketersediaan.</p>
             <div className={styles.segment}>{Object.entries(serviceMessages).map(([label,text])=><button key={label} onClick={()=>openChat('thread',text)}>{label}</button>)}</div>
@@ -217,8 +229,10 @@ function PortalView({token,chooser,onLeave}) {
           {!chat&&<ParticipantCommunication token={token}/>}
         </>}
         {data&&page==='profile'&&<>
-          <section className={styles.hero}><div><p>Profil peserta</p><h2>{profile?.name||data.name}</h2>{profile?.number&&<p>{profile.number}</p>}</div><NavIcon name="/akun" size={72}/></section>
-          <section className="panel stack"><h3>Program & Kelas</h3>
+          <section className={styles.summaryCard}><NavIcon name="/akun" size={30}/>
+            <div><strong>{profile?.name||data.name}</strong>{profile?.number&&<span>{profile.number}</span>}</div>
+          </section>
+          <section className="panel stack"><h3 className={styles.cardTitle}><NavIcon name="edu-cap"/>Program & Kelas</h3>
             <dl className="kv"><dt>Program</dt><dd>{profile?.program||'—'}</dd><dt>Kelas</dt><dd>{profile?.class||'—'}</dd><dt>Pengajar</dt><dd>{profile?.trainer||'—'}</dd></dl>
             <button onClick={()=>go('progress')}>Lihat sertifikat</button><button onClick={()=>go('services')}>Riwayat pembayaran</button><button onClick={onLeave}>Keluar dari portal</button>
           </section>
@@ -232,13 +246,48 @@ function PortalView({token,chooser,onLeave}) {
   </main>;
 }
 
-function Session({item,busy,check}) {
-  return <article className={styles.session}>
-    <div><strong>{item.name}</strong><p>{dateTime.format(new Date(item.start_at))} WIB{item.minutes?' · '+item.minutes+' menit':''}</p>
-      {[item.trainer,item.location].some(Boolean)&&<p>{[item.trainer,item.location].filter(Boolean).join(' · ')}</p>}
-      {item.material&&<p>{item.material}</p>}</div>
-    <span>{item.status||item.session_status}</span>
-    {item.can_checkin&&<button className="primary" disabled={busy} onClick={()=>check(item.id)}>Check-in</button>}
+function ClassCard({profile}) {
+  if(!profile?.class&&!profile?.program)return <section className="panel stack"><h2>Kelas Saya</h2><p>Belum ada kelas atau program aktif.</p></section>;
+  return <details className={styles.classCard}>
+    <summary>
+      <span className={styles.classIcon}><NavIcon name="edu-cap" size={28}/></span>
+      <span><small>Kelas Saya</small><strong>{profile.class||profile.program}</strong>
+        <small>{[profile.trainer,profile.class&&profile.program].filter(Boolean).join(' · ')}</small></span>
+      <NavIcon name="next" size={18}/>
+    </summary>
+    <dl className="kv"><dt>Program</dt><dd>{profile.program||'—'}</dd><dt>Pengajar</dt><dd>{profile.trainer||'—'}</dd></dl>
+  </details>;
+}
+
+function SessionList({title,icon,items,empty,check,busy,compact=false}) {
+  const [expanded,setExpanded]=useState(false);
+  return <section className="panel stack">
+    <div className={styles.sectionHead}><h2 className={styles.cardTitle}><NavIcon name={icon}/>{title}</h2>
+      {items.length>1&&<button className={styles.seeAll} aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>
+        {expanded?'Ringkas':'Lihat Semua'}<NavIcon name="next" size={15}/>
+      </button>}
+    </div>
+    {items.length?(expanded?items:items.slice(0,1)).map((item)=>
+      <Session key={item.id} item={item} busy={busy} check={check} compact={compact}/>):<p>{empty}</p>}
+  </section>;
+}
+
+function Session({item,busy,check,compact=false}) {
+  const start=new Date(item.start_at);
+  const end=new Date(start.getTime()+Number(item.minutes||0)*60000);
+  const status=item.status||item.session_status;
+  return <article className={styles.session} data-compact={compact||undefined}>
+    <time className={styles.dateTile} dateTime={item.start_at}><small>{weekday.format(start)}</small><strong>{dayOfMonth.format(start)}</strong><small>{monthYear.format(start)}</small></time>
+    <div className={styles.sessionInfo}><strong>{item.name}</strong>
+      <p><NavIcon name="clock" size={16}/>{clock.format(start)}{item.minutes?' – '+clock.format(end):''} WIB{item.minutes?' ('+item.minutes+' menit)':''}</p>
+      {item.trainer&&<p><NavIcon name="/akun" size={16}/>{item.trainer}</p>}
+      {item.location&&<p><NavIcon name="/properti" size={16}/>{item.location}</p>}
+    </div>
+    {item.material&&<div className={styles.material}><NavIcon name="edu-book" size={20}/><div><b>Materi</b><br/>{item.material}</div></div>}
+    <div className={styles.sessionFoot}>
+      {status&&<span><NavIcon name="edu-attendance" size={16}/>{status}</span>}
+      {item.can_checkin&&<button className="primary" disabled={busy} onClick={()=>check(item.id)}>Check-in</button>}
+    </div>
   </article>;
 }
 
