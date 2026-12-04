@@ -12,6 +12,7 @@ export default function AssistantConnect() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => setQuery(window.location.search.slice(1)), []);
+  const app = (query && { 'prasara-claude': 'Claude', 'prasara-chatgpt': 'ChatGPT' }[new URLSearchParams(query).get('client_id')]) || 'aplikasi chat';
 
   const owners = (list || []).filter((entry) => entry.owner_id === session?.user?.id && entry.setup_status === 'active' && !entry.closed_at);
   async function decide(decision) {
@@ -29,8 +30,8 @@ export default function AssistantConnect() {
         return;
       }
       setError(result.error === 'activation_required'
-        ? 'Aktifkan akses baca bisnis ini di Pengaturan → Integrasi → Asisten Bisnis, lalu ulangi koneksi dari ChatGPT.'
-        : 'Permintaan koneksi tidak berlaku. Mulai lagi dari ChatGPT.');
+        ? 'Aktifkan akses baca bisnis ini di Pengaturan → Integrasi → Asisten Bisnis, lalu ulangi koneksi dari ' + app + '.'
+        : 'Permintaan koneksi tidak berlaku. Mulai lagi dari ' + app + '.');
     } catch {
       setError('PRASARA belum dapat menyelesaikan koneksi. Coba lagi.');
     }
@@ -38,10 +39,11 @@ export default function AssistantConnect() {
   }
 
   return <main className="auth stack">
-    <h1>Hubungkan ChatGPT</h1>
-    <p>Pilih satu bisnis. ChatGPT dapat membaca laporan laba rugi, neraca, dan arus kas untuk bisnis yang Anda setujui.</p>
+    <h1>Hubungkan {app}</h1>
+    <p>Pilih satu bisnis. {app} dapat membaca laporan laba rugi, neraca, arus kas, dan catatan biaya & kas bisnis yang Anda setujui.</p>
+    <p className="small">Bila mode Pratinjau Anda nyalakan, {app} juga bisa menyiapkan <b>draf</b> biaya, prive, atau pendapatan lain. Draf tidak tercatat sampai Anda sendiri menekan Simpan di PRASARA.</p>
     {(query === null || session === undefined || (session && !list)) ? <Loading /> : <>
-      {!query ? <p role="alert">Mulai permintaan koneksi dari ChatGPT.</p> : !session ? <>
+      {!query ? <p role="alert">Mulai permintaan koneksi dari ChatGPT atau Claude.</p> : !session ? <>
         <Link className="btn primary" href={`/masuk?lanjut=${encodeURIComponent('/assistant-connect?' + query)}`}>Masuk ke PRASARA</Link>
         <button type="button" disabled={busy} onClick={() => decide('deny')}>Tolak</button>
       </> : <form className="stack" onSubmit={(event) => { event.preventDefault(); decide('allow'); }}>
@@ -52,11 +54,11 @@ export default function AssistantConnect() {
           </select>
         </Field>
         {!owners.length && <p>Akun ini belum memiliki bisnis aktif yang bisa dihubungkan.</p>}
-        <button className="primary" disabled={busy || !business}>Izinkan baca laporan</button>
+        <button className="primary" disabled={busy || !business}>Izinkan akses</button>
         <button type="button" disabled={busy} onClick={() => decide('deny')}>Tolak</button>
       </form>}
       {error && <div className="notice bad" role="alert">{error}</div>}
     </>}
-    <p className="small">Akses berlaku 8 jam dan dapat diputuskan kapan saja di Integrasi PRASARA.</p>
+    <p className="small">Koneksi diperbarui otomatis sampai 30 hari dan dapat diputuskan kapan saja di Pengaturan › Integrasi › Asisten Bisnis.</p>
   </main>;
 }

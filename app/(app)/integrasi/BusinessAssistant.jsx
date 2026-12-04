@@ -2,17 +2,18 @@
 
 import Link from 'next/link';
 import { pathAllowed } from '@/lib/business';
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { ModuleSection } from '@/components/ModulePage';
-import { Empty, Field, Loading } from '@/components/ui';
+import { useKos } from '@/components/KosProvider';
+import { Empty, Field, Loading, toast } from '@/components/ui';
 import { supabase } from '@/lib/supabase';
-import { errMsg, rp, today } from '@/lib/format';
+import { errMsg, rp, tgl, today } from '@/lib/format';
 import { tglJam } from '@/lib/workflow';
+import { ASSISTANT_APPS, ASSISTANT_MCP_URL, activityLabel, draftKind, draftStatus, sourceLabel } from '@/lib/assistant';
 
 const REPORTS = { financials: 'Laba rugi dan neraca', cashflow: 'Arus kas' };
-const OUTCOMES = { ok: 'Berhasil', invalid_period: 'Periode tidak valid', report_failed: 'Gagal mengambil laporan' };
 const ERRORS = {
-  ...OUTCOMES,
+  invalid_period: 'Periode tidak valid', report_failed: 'Gagal mengambil laporan',
   rate_limited: 'Batas uji tercapai. Tunggu satu menit, lalu coba lagi.',
   access_denied: 'Akses baca untuk bisnis ini belum tersedia.',
   invalid_request: 'Periksa jenis laporan dan tanggal.',
@@ -20,16 +21,27 @@ const ERRORS = {
   invalid_session: 'Sesi berakhir. Masuk kembali ke PRASARA.',
 };
 
+// Halaman catatan asli transaksi yang disimpan dari draf asisten.
+function sourceHref(kos, draft) {
+  if (pathAllowed(kos, '/kas')) return '/kas';
+  return '/pengeluaran?bulan=' + String(draft.tanggal).slice(0, 7);
+}
+
 export default function BusinessAssistant({ kos, session, version }) {
   const [status, setStatus] = useState(null);
   const [error, setError] = useState(null);
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [connected, setConnected] = useState(null);
   const [report, setReport] = useState('financials');
   const [from, setFrom] = useState(() => today().slice(0, 7) + '-01');
   const [to, setTo] = useState(today);
+  const [draftId, setDraftId] = useState(null);
+  const [reload, setReload] = useState(0);
   const kosId = kos.id;
+
+  useEffect(() => {
+    try { setDraftId(new URLSearchParams(window.location.search).get('draf')); } catch {}
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -38,11 +50,8 @@ export default function BusinessAssistant({ kos, session, version }) {
       if (error) setError(errMsg(error));
       else setStatus(data);
     });
-    supabase.rpc('assistant_chatgpt_connection', { p_business: kosId }).abortSignal(controller.signal).then(({ data, error }) => {
-      if (!controller.signal.aborted && !error) setConnected(data);
-    });
     return () => controller.abort();
-  }, [kosId, version]);
+  }, [kosId, version, reload]);
 
   async function perform(action) {
     setBusy(true);
@@ -50,31 +59,28 @@ export default function BusinessAssistant({ kos, session, version }) {
     setResult(null);
     try {
       await action();
-      const { data, error } = await supabase.rpc('assistant_read_status', { p_kos: kosId });
-      if (error) throw error;
-      setStatus(data);
-    } catch (error) {
-      setError(errMsg(error));
+      setReload((n) => n + 1);
+    } catch (problem) {
+      setError(errMsg(problem));
     } finally {
       setBusy(false);
     }
   }
 
-  function changeAccess(enabled) {
-    return perform(async () => {
-      const { error } = await supabase.rpc('assistant_read_set', { p_kos: kosId, p_enabled: enabled });
-      if (error) throw error;
-      if (!enabled) setConnected(false);
-    });
-  }
-
-  function disconnect() {
-    return perform(async () => {
-      const { error } = await supabase.rpc('assistant_chatgpt_connection', { p_business: kosId, p_disconnect: true });
-      if (error) throw error;
-      setConnected(false);
-    });
-  }
+  const changeAccess = (enabled) => perform(async () => {
+    if (!enabled && !window.confirm('Cabut akses Asisten Bisnis?\nSemua koneksi ChatGPT/Claude langsung terputus dan draf yang belum disimpan tidak bisa disimpan lagi.')) return;
+    const { error } = await supabase.rpc('assistant_read_set', { p_kos: kosId, p_enabled: enabled });
+    if (error) throw error;
+  });
+  const changeMode = (drafts) => perform(async () => {
+    const { error } = await supabase.rpc('assistant_mode_set', { p_kos: kosId, p_drafts: drafts });
+    if (error) throw error;
+  });
+  const disconnect = (client) => perform(async () => {
+    if (!window.confirm(`Putuskan koneksi ${ASSISTANT_APPS[client]?.name || client}?`)) return;
+    const { error } = await supabase.rpc('assistant_disconnect', { p_business: kosId, p_client: client });
+    if (error) throw error;
+  });
 
   function testReport(event) {
     event.preventDefault();
@@ -93,39 +99,93 @@ export default function BusinessAssistant({ kos, session, version }) {
     });
   }
 
+  const ready = status?.enabled && status.available;
+  const pending = (status?.drafts || []).filter((d) => d.status === 'menunggu' && !d.kedaluwarsa);
   return <>
-    <ModuleSection icon="/integrasi" title="Asisten Bisnis" sub="Uji akses laporan dengan akun pemilik PRASARA">
+    {draftId && <DraftReview id={draftId} kos={kos} onDone={() => { setDraftId(null); setReload((n) => n + 1); }} />}
+
+    <ModuleSection icon="/integrasi" title="Asisten Bisnis" sub="Kelola bisnis lewat percakapan di ChatGPT atau Claude">
       <div className="stack">
         {error && <div className="notice bad" role="alert">{error}</div>}
         {!status && !error && <Loading />}
         {status && <>
           <dl>
             <dt>Bisnis</dt><dd>{kos.name}</dd>
-            <dt>Mode</dt><dd>Baca saja</dd>
-            <dt>Koneksi ChatGPT</dt><dd>{connected === null ? 'Belum diperiksa' : connected ? 'Terhubung' : 'Belum terhubung'}</dd>
-            <dt>Status akses baca</dt><dd>{status.enabled && status.available ? 'Aktif' : 'Nonaktif'}</dd>
+            <dt>Status akses</dt><dd>{ready ? 'Aktif' : 'Nonaktif'}</dd>
+            <dt>Mode</dt><dd>{status.allow_drafts ? 'Baca + Pratinjau draf' : 'Baca saja'}</dd>
+            {Object.entries(ASSISTANT_APPS).map(([key, app]) => <Fragment key={key}>
+              <dt>{app.name}</dt><dd>{status.connections?.[key]?.active ? 'Terhubung' : 'Belum terhubung'}</dd>
+            </Fragment>)}
           </dl>
-          {!status.available && <p className="small muted">Uji baca memerlukan bisnis aktif, Paket Pro, dan modul Pembukuan.</p>}
-          <div>
+          {!status.available && <p className="small muted">Asisten Bisnis memerlukan bisnis aktif, Paket Pro, dan modul Pembukuan.</p>}
+          <div className="row">
             <button type="button" className={status.enabled ? 'sm' : 'sm primary'}
               disabled={busy || Boolean(kos.closed_at) || (!status.enabled && !status.available)}
               onClick={() => changeAccess(!status.enabled)}>
-              {status.enabled ? 'Cabut akses baca' : 'Aktifkan akses baca'}
+              {status.enabled ? 'Cabut akses' : 'Aktifkan akses'}
             </button>
+            {Object.entries(ASSISTANT_APPS).filter(([key]) => status.connections?.[key]).map(([key, app]) =>
+              <button key={key} type="button" className="sm" disabled={busy} onClick={() => disconnect(key)}>Putuskan {app.name}</button>)}
           </div>
-          {connected && <div><button type="button" className="sm" disabled={busy} onClick={disconnect}>Putuskan koneksi ChatGPT</button></div>}
-          {status.enabled && status.available && <details>
-            <summary>Hubungkan dari ChatGPT</summary>
-            <ol>
-              <li>Di ChatGPT web, buka Pengaturan → Apps dan aktifkan Developer mode jika tersedia.</li>
-              <li>Buat app dengan autentikasi OAuth, lalu isi alamat MCP di bawah.</li>
-              <li>Pilih Hubungkan, masuk ke PRASARA, pilih bisnis, lalu tekan Izinkan baca laporan.</li>
-            </ol>
-            <label className="f">Alamat MCP<input readOnly value="https://prasara-id.vercel.app/api/assistant/mcp" onFocus={(event) => event.target.select()} /></label>
-          </details>}
         </>}
       </div>
     </ModuleSection>
+
+    {ready && <ModuleSection icon="/persetujuan" title="Apa yang boleh dilakukan asisten" sub="Anda tetap memegang tombol Simpan">
+      <div className="stack">
+        <div className="seg" role="radiogroup" aria-label="Mode Asisten Bisnis">
+          <button type="button" className={!status.allow_drafts ? 'on' : ''} aria-checked={!status.allow_drafts} role="radio"
+            disabled={busy} onClick={() => status.allow_drafts && changeMode(false)}>Baca saja</button>
+          <button type="button" className={status.allow_drafts ? 'on' : ''} aria-checked={status.allow_drafts} role="radio"
+            disabled={busy} onClick={() => !status.allow_drafts && changeMode(true)}>Baca + Pratinjau</button>
+        </div>
+        <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>
+          <li><b>Baca</b>: laba rugi, neraca, arus kas, dan daftar catatan biaya & kas.</li>
+          <li><b>Pratinjau</b>: asisten menyiapkan draf biaya, prive, atau pendapatan lain lengkap dengan jurnal dan peringatan dobel.</li>
+          <li>Draf <b>belum tercatat</b>. Transaksi baru masuk Kas, Pembukuan, dan laporan setelah Anda membuka tautan draf dan menekan <b>Simpan</b> di sini.</li>
+        </ul>
+      </div>
+    </ModuleSection>}
+
+    {ready && <ModuleSection icon="/integrasi" title="Cara menghubungkan" sub="Satu alamat untuk ChatGPT dan Claude">
+      <div className="stack">
+        <label className="f">Alamat server (MCP)<input readOnly value={ASSISTANT_MCP_URL} onFocus={(event) => event.target.select()} /></label>
+        <details>
+          <summary>Claude (claude.ai, aplikasi HP & desktop)</summary>
+          <ol className="small">
+            <li>Buka claude.ai di browser, masuk ke Settings → Connectors, lalu pilih Add custom connector.</li>
+            <li>Isi nama <b>PRASARA</b> dan tempel alamat server di atas. Biarkan pengaturan OAuth kosong.</li>
+            <li>Tekan Connect, masuk ke PRASARA, pilih bisnis, lalu tekan Izinkan akses.</li>
+            <li>Setelah terhubung, konektor juga bisa dipakai dari aplikasi Claude di HP. Memerlukan paket Claude yang mendukung konektor khusus.</li>
+          </ol>
+        </details>
+        <details>
+          <summary>ChatGPT</summary>
+          <ol className="small">
+            <li>Di ChatGPT web, buka Settings → Apps dan aktifkan Developer mode bila tersedia untuk paket Anda.</li>
+            <li>Buat app baru dengan autentikasi OAuth, lalu tempel alamat server di atas.</li>
+            <li>Tekan Connect, masuk ke PRASARA, pilih bisnis, lalu tekan Izinkan akses.</li>
+          </ol>
+        </details>
+        <p className="small muted" style={{ margin: 0 }}>Gemini: menambah server khusus saat ini hanya untuk akun pribadi di Amerika Serikat, jadi belum bisa dipakai dari Indonesia. Tidak ada biaya API: AI dibayar lewat langganan chat Anda sendiri.</p>
+        <p className="small muted" style={{ margin: 0 }}>Contoh perintah: “Siapkan pratinjau biaya listrik Rp200.000 hari ini dibayar tunai.”</p>
+      </div>
+    </ModuleSection>}
+
+    {status && (status.drafts.length > 0 || status.allow_drafts) && <ModuleSection icon="/persetujuan" title="Draf dari asisten"
+      sub={pending.length ? `${pending.length} menunggu keputusan Anda` : 'Maksimal 30 draf terbaru'}>
+      {status.drafts.length ? <ul className="stack" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+        {status.drafts.map((d) => <li key={d.id} className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+          <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+            <b>{draftKind(d.jenis)} · {rp(d.jumlah)}</b>
+            <div className="small muted">{tgl(d.tanggal)} · {d.akun === 'bank' ? 'Bank' : 'Kas'}{d.kategori ? ' · ' + d.kategori : ''}{d.keterangan ? ' · ' + d.keterangan : ''}</div>
+            <div className="small muted">{sourceLabel(d.client)} · {draftStatus(d)}</div>
+          </div>
+          {d.status === 'menunggu' && !d.kedaluwarsa && <button type="button" className="sm primary" onClick={() => setDraftId(d.id)}>Periksa</button>}
+          {d.status === 'disimpan' && <Link className="btn sm" href={sourceHref(kos, d)}>Lihat catatan</Link>}
+        </li>)}
+      </ul> : <Empty title="Belum ada draf" text="Minta asisten menyiapkan pratinjau transaksi, lalu periksa di sini." />}
+    </ModuleSection>}
 
     {(pathAllowed(kos, '/kas') || pathAllowed(kos, '/belanja/baru')) && <ModuleSection icon="/integrasi" title="Catat dari foto nota">
       <p className="small">Salin hasil baca foto dari ChatGPT ke formulir, periksa isian, lalu simpan di PRASARA.</p>
@@ -135,7 +195,7 @@ export default function BusinessAssistant({ kos, session, version }) {
       </div>
     </ModuleSection>}
 
-    {status?.enabled && status.available && <ModuleSection icon="/pembukuan" title="Uji laporan">
+    {ready && <ModuleSection icon="/pembukuan" title="Uji laporan">
       <form className="stack" onSubmit={testReport}>
         <Field label="Laporan"><select value={report} onChange={(event) => setReport(event.target.value)}>
           {Object.entries(REPORTS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
@@ -151,13 +211,107 @@ export default function BusinessAssistant({ kos, session, version }) {
       </form>
     </ModuleSection>}
 
-    {status && <ModuleSection icon="/aktivitas" title="Riwayat akses laporan" sub="Maksimal 30 aktivitas terbaru">
-      {status.activity.length ? <ul className="stack">
-        {status.activity.map((entry) => <li key={entry.id}>
-          <b>{REPORTS[entry.action]} · {OUTCOMES[entry.outcome]}</b>
-          <div className="small muted">{entry.source === 'chatgpt' ? 'ChatGPT' : 'Uji PRASARA'} · {tglJam(entry.occurred_at)} · {entry.period_from || '—'} hingga {entry.period_to || '—'}</div>
+    {status && <ModuleSection icon="/aktivitas" title="Riwayat aktivitas asisten" sub="Maksimal 30 aktivitas terbaru">
+      {status.activity.length ? <ul className="stack" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+        {status.activity.map((entry) => <li key={entry.id} style={{ overflowWrap: 'anywhere' }}>
+          <b>{activityLabel(entry)}</b>
+          <div className="small muted">{sourceLabel(entry.source)} · {tglJam(entry.occurred_at)}{entry.period_from ? ` · ${entry.period_from} hingga ${entry.period_to || '—'}` : ''}</div>
         </li>)}
-      </ul> : <Empty title="Belum ada aktivitas uji" />}
+      </ul> : <Empty title="Belum ada aktivitas" />}
     </ModuleSection>}
+  </>;
+}
+
+// Kartu keputusan: pemilik memeriksa draf dari asisten lalu menyimpan lewat jalur resmi PRASARA.
+function DraftReview({ id, kos, onDone }) {
+  const { pickKos, list } = useKos();
+  const [draft, setDraft] = useState(null);
+  const [error, setError] = useState(null);
+  const [category, setCategory] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(null);
+
+  useEffect(() => {
+    let live = true;
+    supabase.rpc('assistant_draft_get', { p_id: id }).then(({ data, error }) => {
+      if (!live) return;
+      if (error) setError(errMsg(error));
+      else { setDraft(data); setCategory(data.kategori_id || ''); }
+    });
+    return () => { live = false; };
+  }, [id]);
+
+  async function decide(action) {
+    if (action === 'tolak' && !window.confirm('Tolak draf ini? Asisten perlu membuat pratinjau baru bila ternyata diperlukan.')) return;
+    setBusy(true);
+    try {
+      const { data, error } = await supabase.rpc('assistant_draft_decide', {
+        p_id: id, p_action: action, p_category: draft.jenis === 'biaya' && category ? category : null,
+      });
+      if (error) return toast(errMsg(error));
+      if (action === 'tolak') { toast('Draf ditolak'); onDone(); return; }
+      setSaved(data);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const close = () => {
+    try { const url = new URL(window.location.href); url.searchParams.delete('draf'); window.history.replaceState(null, '', url.pathname + url.search); } catch {}
+    onDone();
+  };
+  const head = <ModuleSection icon="/persetujuan" title="Periksa draf dari asisten" sub="Belum tercatat sampai Anda menekan Simpan" />;
+  if (error) return <>{head}<div className="notice bad" role="alert">{error} <button type="button" className="sm" onClick={close}>Tutup</button></div></>;
+  if (!draft) return <>{head}<Loading /></>;
+  if (draft.business_id !== kos.id) {
+    const other = (list || []).find((entry) => entry.id === draft.business_id);
+    return <>{head}<div className="notice">Draf ini untuk bisnis <b>{draft.business_name}</b>.{' '}
+      {other && <button type="button" className="sm primary" onClick={() => pickKos(other.id)}>Pindah ke bisnis itu</button>}</div></>;
+  }
+  if (saved) return <>{head}<div className="notice" role="status">
+    ✓ {draftKind(draft.jenis)} {rp(draft.jumlah)} tercatat{saved.jurnal_seimbang ? ' dan jurnal seimbang' : ''}.{' '}
+    <Link href={sourceHref(kos, draft)} style={{ textDecoration: 'underline' }}>Lihat catatan</Link>
+    {' · '}<button type="button" className="sm" onClick={close}>Selesai</button>
+  </div></>;
+
+  const check = draft.check || {};
+  const open = draft.status === 'menunggu' && !draft.kedaluwarsa;
+  return <>
+    {head}
+    <div className="stack">
+      {!open && <div className="notice small">Draf ini {draftStatus(draft).toLowerCase()}.</div>}
+      <dl>
+        <dt>Bisnis</dt><dd>{draft.business_name}</dd>
+        <dt>Jenis</dt><dd>{draftKind(draft.jenis)}</dd>
+        <dt>Jumlah</dt><dd><b>{rp(draft.jumlah)}</b></dd>
+        <dt>Tanggal</dt><dd>{tgl(draft.tanggal)}</dd>
+        <dt>{draft.jenis === 'pendapatan_lain' ? 'Masuk ke' : 'Dibayar dari'}</dt><dd>{draft.akun === 'bank' ? 'Bank' : 'Kas (laci/tunai)'}</dd>
+        {draft.keterangan && <><dt>Keterangan</dt><dd style={{ overflowWrap: 'anywhere' }}>{draft.keterangan}</dd></>}
+        <dt>Dari</dt><dd>{sourceLabel(draft.client)}</dd>
+      </dl>
+      {draft.jenis === 'biaya' && open && <Field label="Kategori biaya">
+        <select value={category} onChange={(event) => setCategory(event.target.value)}>
+          <option value="">Pilih kategori</option>
+          {(draft.categories || []).map((c) => <option key={c.id} value={c.id}>{c.name}{c.kind === 'modal' ? ' (modal)' : ''}</option>)}
+        </select>
+      </Field>}
+      {check.effect && <p className="small" style={{ margin: 0 }}><b>Dampak:</b> {check.effect}</p>}
+      {check.journal?.length > 0 && <table className="small">
+        <thead><tr><th>Akun jurnal</th><th style={{ textAlign: 'right' }}>Debit</th><th style={{ textAlign: 'right' }}>Kredit</th></tr></thead>
+        <tbody>{check.journal.map((line) => <tr key={line.akun}>
+          <td>{line.akun}</td><td style={{ textAlign: 'right' }}>{line.debit ? rp(line.debit) : ''}</td><td style={{ textAlign: 'right' }}>{line.kredit ? rp(line.kredit) : ''}</td>
+        </tr>)}</tbody>
+      </table>}
+      {(check.problems || []).map((p) => <div key={p.field + p.message} className="notice bad small">{p.message}</div>)}
+      {(check.warnings || []).map((w) => <div key={w.code} className="notice small">{w.message}</div>)}
+      {check.duplicates?.length > 0 && <ul className="small muted" style={{ margin: 0 }}>
+        {check.duplicates.map((x, index) => <li key={index}>{x.sumber}: {tgl(x.tanggal)} · {rp(x.jumlah)}{x.kategori ? ' · ' + x.kategori : ''}{x.keterangan ? ' · ' + x.keterangan : ''}</li>)}
+      </ul>}
+      {open && <div className="row">
+        <button type="button" className="primary" disabled={busy || (draft.jenis === 'biaya' && !category)} onClick={() => decide('simpan')}>{busy ? 'Menyimpan…' : 'Simpan transaksi'}</button>
+        <button type="button" disabled={busy} onClick={() => decide('tolak')}>Tolak</button>
+      </div>}
+      {!open && <div><button type="button" className="sm" onClick={close}>Tutup</button></div>}
+    </div>
   </>;
 }

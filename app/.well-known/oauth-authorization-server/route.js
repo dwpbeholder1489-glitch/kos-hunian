@@ -1,4 +1,4 @@
-import { issuer, json, SCOPE } from '@/lib/assistantOAuth';
+import { issuer, json, SCOPES } from '@/lib/assistantOAuth';
 
 export function GET() {
   const origin = issuer();
@@ -9,9 +9,9 @@ export function GET() {
     token_endpoint: origin + '/api/assistant/token',
     registration_endpoint: origin + '/api/assistant/register',
     response_types_supported: ['code'],
-    grant_types_supported: ['authorization_code'],
+    grant_types_supported: ['authorization_code', 'refresh_token'],
     code_challenge_methods_supported: ['S256'],
     token_endpoint_auth_methods_supported: ['none'],
-    scopes_supported: [SCOPE],
+    scopes_supported: SCOPES,
   });
 }

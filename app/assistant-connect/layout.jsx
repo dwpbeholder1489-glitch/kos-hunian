@@ -1,5 +1,5 @@
 export const metadata = {
-  title: 'Hubungkan ChatGPT ke PRASARA',
+  title: 'Hubungkan asisten ke PRASARA',
   robots: { index: false, follow: false },
   referrer: 'no-referrer',
 };
