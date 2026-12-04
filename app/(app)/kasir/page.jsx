@@ -5,6 +5,7 @@ import { strukText } from '@/lib/struk';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ScanButton } from '@/components/BarcodeScan';
+import KasirScanScreen from '@/components/KasirScanScreen';
 import ProductPhotoButton from '@/components/ProductPhotoScan';
 import { playScanError, playScanSuccess, prepareScanSound } from '@/lib/scan-sound';
 import { createWedge, isTypingTarget } from '@/lib/scanner-wedge.mjs';
@@ -89,6 +90,7 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
   const [note, setNote] = useState('');
   const [held, setHeld] = useState([]);      // transaksi ditahan (di perangkat ini)
   const [sheet, setSheet] = useState(null);
+  const [scanOpen, setScanOpen] = useState(false); // layar pindai barcode layar penuh
   const [cmd, setCmd] = useState({ k: '', n: 0 });  // perintah ke panel bayar: 'pay' | 'disc'
   const [lastSale, setLastSale] = useState(null);
   // nama kasir dari sesi (tetap ada saat offline)
@@ -208,7 +210,7 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
     const wedge = createWedge((code) => scannedRef.current?.(code, true));
     const prime = () => prepareScanSound();
     const onKey = (e) => {
-      if (isTypingTarget(e.target) || document.querySelector('dialog[open][data-smart-sheet]')) return;
+      if (isTypingTarget(e.target) || document.querySelector('dialog[open][data-smart-sheet], [data-scan-screen]')) return;
       prepareScanSound();
       if (wedge({ key: e.key, time: e.timeStamp || performance.now(), ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey })) e.preventDefault();
     };
@@ -221,23 +223,37 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
   if (err) return <div className="notice bad">{err.includes('kasir_catalog') ? 'Database sedang diperbarui. Coba lagi beberapa menit lagi.' : err}</div>;
   if (!d) return <Loading />;
 
-  const add = (p, u) => {
+  // n = jumlah ditambah (bawaan 1); manual = harga diubah kasir (baris jadi harga manual, tidak ikut promo)
+  const add = (p, u, n = 1, manual = null) => {
     const key = p.id + '|' + u.name;
+    const step = Number(n) > 0 ? Number(n) : 1;
+    const priced = manual > 0 ? { price: manual, auto: false } : {};
     setSelectedUnits((current) => ({...current,[p.id]:u.name}));
     setCart((current) => {
       const existing = current.find((line) => line.key === key);
       const next = existing
-        ? current.map((line) => line.key === key ? {...line,qty: Math.round((line.qty+1)*1000)/1000} : line)
-        : [...current,{key,product_id:p.id,name:p.name,unit:u.name,unit_qty:Number(u.qty),qty:1,price:basePrice(d,u,tier,contact),auto:true,...(p.track_serial ? { serials:'' } : {})}];
+        ? current.map((line) => line.key === key ? {...line,qty: Math.round((line.qty+step)*1000)/1000,...priced} : line)
+        : [...current,{key,product_id:p.id,name:p.name,unit:u.name,unit_qty:Number(u.qty),qty:step,price:basePrice(d,u,tier,contact),auto:true,...priced,...(p.track_serial ? { serials:'' } : {})}];
       return reprice(next,d,tier,contact || null);
     });
-    const used = cart.filter((line) => line.product_id === p.id).reduce((sum,line) => sum+line.qty*Number(line.unit_qty || 1),0)+Number(u.qty || 1);
+    const used = cart.filter((line) => line.product_id === p.id).reduce((sum,line) => sum+line.qty*Number(line.unit_qty || 1),0)+step*Number(u.qty || 1);
     const available = Number(p.stock || 0)-Number(p.reserved || 0)-Number(p.held || 0);
     if (d.policy !== 'izinkan' && used > available) toast(d.policy === 'tolak'
       ? `Stok ${p.name} yang bisa dijual tinggal ${angka(Math.max(0,available))} ${p.base_unit} — tidak bisa dibayar melebihi itu.`
       : `Perhatian: ${p.name} yang bisa dijual tinggal ${angka(Math.max(0,available))} ${p.base_unit}.`);
-    else toast(`+1 ${u.name} ${p.name}`);
+    else toast(`+${angka(step)} ${u.name} ${p.name}`);
+    return key;
   };
+  // Cari barang dari kode (barcode utama, barcode tambahan, atau SKU) — tanpa menambah ke keranjang.
+  const lookup = (code) => {
+    const c = String(code || '').trim().toLowerCase();
+    if (!c) return null;
+    const u = d.units.find((x) => (x.barcode || '').toLowerCase() === c || (x.codes || []).some((k) => String(k).toLowerCase() === c));
+    const p = u ? d.products.find((x) => x.id === u.product_id) : d.products.find((x) => (x.sku || '').toLowerCase() === c);
+    return p ? { product: p, unit: u || null } : null;
+  };
+  const scanLine = (key, patch) => setCart((current) => reprice(current.map((line) => line.key === key ? {...line,...patch} : line),d,tier,contact || null));
+  const scanRemove = (key) => setCart((current) => current.filter((line) => line.key !== key));
   const removeOne = (key) => setCart((current) => reprice(current.flatMap((line) => {
     if (line.key !== key) return [line];
     return line.qty > 1 ? [{...line,qty:Math.round((line.qty-1)*1000)/1000}] : [];
@@ -331,7 +347,7 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
       <div className={styles.search} data-guide-target="pos-search">
         <label className="pos-q"><PosIcon n="search" /><input type="search" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { prepareScanSound(); if (e.key === 'Enter') { e.preventDefault(); scanned(q, false); } }} placeholder="Cari produk (nama, kode, atau barcode)…" aria-label="Cari barang" /></label>
         <div className="pos-scan-actions">
-          <ScanButton onCode={byCode} codes="product" continuous label="" icon={<NavIcon name="barcode" />} className={styles.scan} />
+          <button type="button" className={styles.scan} aria-label="Pindai barcode" onClick={() => { prepareScanSound(); setScanOpen(true); }}><NavIcon name="barcode" /></button>
           <ProductPhotoButton className={styles.scan} icon={<NavIcon name="photo" />} iconOnly purpose="cart" products={d.products} thumbs={thumbs}
             unitsFor={(product) => unitsOf(product, d.units).map((unit) => ({ ...unit, displayPrice: basePrice(d, unit, tier, contact) }))}
             onPick={(product, unit) => {
@@ -412,6 +428,10 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
     <div className={styles.workspace} data-desktop={desk} data-cart={!desk && cart.length>0}>
       {catalog}
       {cart.length>0 ? <Checkout key={seq} {...panelProps} /> : desk ? emptyPanel : null}
+      {scanOpen && <KasirScanScreen kos={kos} products={d.products} thumbs={thumbs} cart={cart}
+        unitsFor={(product) => unitsOf(product, d.units)} priceOf={(unit) => basePrice(d, unit, tier, contact)}
+        lookup={lookup} onAdd={add} onLine={scanLine} onRemove={scanRemove}
+        onClose={() => setScanOpen(false)} onOpenCart={() => setScanOpen(false)} />}
       {sheet === 'cust' && <Sheet title="Pelanggan" onClose={() => setSheet(null)}>
         <CustPick contacts={d.contacts} value={contact} onPick={(id) => { setContact(id); setSheet(null); }} />
         <span className="small muted">Pelanggan wajib untuk kasbon. Untuk cara bayar lain opsional: harga khusus pelanggan (daftar harga) dan riwayat belanja ikut tercatat. Pelanggan baru bisa ditambah saat Bayar dengan Kasbon, atau di menu Pelanggan.</span>
