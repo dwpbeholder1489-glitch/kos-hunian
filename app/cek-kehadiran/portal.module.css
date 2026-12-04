@@ -80,3 +80,7 @@
 .nav { gap:3px; box-shadow:0 -3px 12px #173f2410; border-radius:16px 16px 0 0; }
 .nav button { font-weight:650; min-height:52px; }
 .nav button[aria-current] { background:#d4efdf; }
+.hero .heroText h1,.hero .institution>span { color:white; }
+.heroText { max-width:95%; }
+.heroText p { max-width:85%; }
+.nav button { font-size:clamp(.62rem,2.75vw,.78rem); }
