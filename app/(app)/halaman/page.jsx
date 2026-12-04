@@ -38,6 +38,8 @@ function PortalManager() {
   const [admissions,setAdmissions]=useState([]);
   const [theme,setTheme]=useState({});
   const [media,setMedia]=useState({});
+  const [previewCatalog,setPreviewCatalog]=useState(null);
+  const [previewView,setPreviewView]=useState({view:'beranda',id:null});
   const [themeError,setThemeError]=useState('');
   const retail = kos?.business_type === 'retail';
   const jasa = kos?.business_type === 'jasa';
@@ -66,11 +68,14 @@ function PortalManager() {
   useEffect(()=>{
     if(tab!=='preview')return;
     let current=true;
-    Promise.all(['kos_cover','kos_gallery'].map((entity)=>supabase.rpc('media_for',{p_kos:kosId,p_entity:entity,p_entity_id:null}))).then(([cover,gallery])=>{
-      if(current)setMedia({cover:cover.data?.[0],gallery:gallery.data||[]});
+    Promise.all([
+      ...['kos_cover','kos_gallery'].map((entity)=>supabase.rpc('media_for',{p_kos:kosId,p_entity:entity,p_entity_id:null})),
+      education?supabase.rpc('edu_storefront_preview',{p_kos:kosId}):null,
+    ]).then(([cover,gallery,preview])=>{
+      if(current){setMedia({cover:cover.data?.[0],gallery:gallery.data||[]});setPreviewCatalog(preview?.data||null);}
     });
     return ()=>{current=false;};
-  },[tab,kosId]);
+  },[tab,kosId,education,ver]);
   if (err) return <div className="notice bad">{/public_pages/.test(err) ? 'Database sedang diperbarui. Coba lagi beberapa menit lagi.' : err}</div>;
   if (!f) return <Loading />;
   const set = (k, v) => setF({ ...f, [k]: v });
@@ -176,7 +181,8 @@ function PortalManager() {
         <ModuleSection icon="/halaman" title="Pratinjau Portal" sub="Pratinjau dari pengaturan saat ini. Simpan atau terbitkan untuk memperbarui alamat publik.">
           {saved?.enabled&&<Link href={url} target="_blank" rel="noreferrer">Buka portal yang tayang ↗</Link>}
         </ModuleSection>
-        <BusinessPortalPublic page={{...f,name:kos.name,logo:kos.profile?.logo_path,media}} theme={{...theme,education}} catalog={catalog} preview/>
+        <BusinessPortalPublic page={{...f,name:kos.name,logo:kos.profile?.logo_path,media}} theme={{...theme,education}} catalog={previewCatalog||catalog} preview
+          view={previewView.view} programId={previewView.id} onNavigate={(view,id)=>setPreviewView({view,id})}/>
       </section>}
       {tab==='catalog'&&<ModuleSection icon="edu-book" title={education?'Katalog Program & Paket':'Katalog Portal'}
         action={education?<Link href="/program-paket">Kelola Program & Paket</Link>:null}>

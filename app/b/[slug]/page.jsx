@@ -25,6 +25,13 @@ export async function generateMetadata({ params, searchParams }) {
   const p = await getPage(slug);
   if (!p) return { title: 'Halaman tidak ditemukan', robots: { index: false } };
   const view = query?.tampilan;
+  const educationViews={jadwal:'Jadwal Kelas',biaya:'Paket & Biaya',hubungi:'Hubungi Kami',tentang:'Tentang Kami',program:'Detail Program'};
+  if(p.type==='kustom'&&Object.hasOwn(educationViews,view)){
+    const path='/b/'+encodeURIComponent(slug)+'?'+new URLSearchParams({
+      tampilan:view,...(view==='program'&&isBannerId(query.id)?{id:query.id}:{}),
+    });
+    return {title:educationViews[view]+' · '+p.name,description:p.tagline||'Informasi '+p.name,alternates:{canonical:path}};
+  }
   const item = view === 'produk' && isBannerId(query.id) ? query.id.toLowerCase() : null;
   const context = item && p.type === 'retail' ? 'produk'
     : view === 'katalog' ? 'katalog'

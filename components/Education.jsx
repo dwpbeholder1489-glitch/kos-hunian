@@ -24,12 +24,12 @@ export const initials = (name) => String(name || '').trim().split(/\s+/).slice(0
 export const registrationNumber = (number) => 'REG-' + String(number).padStart(5,'0');
 
 const labels = ['Data Calon Peserta','Program & Jadwal','Konfirmasi'];
-export function useAdmissionForm(catalog, submit, initialPackage='') {
+export function useAdmissionForm(catalog, submit, initialPackage='', initialSession=null) {
   const [step,setStep] = useState(0);
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
   const [requestKey,setRequestKey] = useState('');
-  const [data,setData] = useState({name:'',gender:'',birth:'',guardian:'',phone:'',email:'',relation:'',address:'',note:'',package_id:initialPackage,class_id:'',session_id:'',consent:false,website:''});
+  const [data,setData] = useState({name:'',gender:'',birth:'',guardian:'',phone:'',email:'',relation:'',address:'',note:'',package_id:initialPackage,class_id:initialSession?.class_id||'',session_id:initialSession?.id||'',consent:false,website:''});
   useEffect(() => setRequestKey(crypto.randomUUID()),[]);
   const pack = catalog.packages.find((p) => p.id === data.package_id);
   const program = catalog.programs.find((p) => p.id === pack?.program_id);
@@ -81,7 +81,7 @@ export function AdmissionForm({ id, form, catalog, portal = false, photoInput })
       </EducationPanel>
       <EducationPanel title="Pilih Kelas & Jadwal (opsional)" icon="/jadwal">
         <Field label="Kelas"><select disabled={!program} value={data.class_id} onChange={(e) => change('class_id',e.target.value)}><option value="">Tentukan nanti</option>{catalog.classes.filter((c) => c.program_id === program?.id).map((c) => <option value={c.id} key={c.id}>{c.name}</option>)}</select></Field>
-        <Field label="Mulai sesi"><select disabled={!cls} value={data.session_id} onChange={(e) => change('session_id',e.target.value)}><option value="">Tentukan nanti</option>{catalog.sessions.filter((s) => s.class_id === cls?.id).map((s) => <option value={s.id} key={s.id}>{s.name} · {s.start_at ? new Date(s.start_at).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'}) : '—'}</option>)}</select></Field>
+        <Field label="Mulai sesi"><select disabled={!cls} value={data.session_id} onChange={(e) => change('session_id',e.target.value)}><option value="">Tentukan nanti</option>{catalog.sessions.filter((s) => s.class_id === cls?.id && (!portal||s.available!==0)).map((s) => <option value={s.id} key={s.id}>{s.name} · {s.start_at ? new Date(s.start_at).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'}) : '—'}</option>)}</select></Field>
       </EducationPanel>
     </>}
     {step > 0 && <EducationPanel title="Ringkasan Pendaftaran" icon="/jadwal"><EducationFacts items={[

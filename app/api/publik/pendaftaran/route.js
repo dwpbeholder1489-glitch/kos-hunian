@@ -20,7 +20,7 @@ export async function POST(request) {
   const db = createClient(url, secret, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data, error } = await db.rpc('edu_admission_public', { p_slug: body.slug, p: body, p_hash: hash });
   if (error) {
-    const known = /^(Batas pendaftaran|Pendaftaran|Periksa identitas|Paket aktif|Kelas tidak|Sesi tidak|Tarif paket)/.test(error.message);
+    const known = /^(Batas pendaftaran|Pendaftaran|Periksa identitas|Paket aktif|Kelas tidak|Sesi tidak|Kuota kelas|Tarif paket)/.test(error.message);
     return Response.json({ error: known ? error.message : 'Pendaftaran belum tersimpan. Periksa isian dan coba lagi.' }, { status: 400 });
   }
   return Response.json({ ok: true, number: data.number, price: data.price });

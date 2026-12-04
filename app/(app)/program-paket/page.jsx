@@ -8,6 +8,7 @@ import { canArea } from '@/lib/business';
 import { angka, errMsg, rp, tgl } from '@/lib/format';
 import { DataTable, FilterToolbar } from '@/components/Page';
 import { ModulePage, ModuleHero, ModuleActions } from '@/components/ModulePage';
+import EntityPhotos from '@/components/media/EntityPhotos';
 import NavIcon from '@/components/NavIcon';
 import { Empty, Field, Loading, Sheet } from '@/components/ui';
 import { EducationFacts, EducationPanel, EducationStats, EducationSteps, EducationTabs } from '@/components/Education';
@@ -92,6 +93,7 @@ export default function ProgramPaket() {
 }
 
 function ProgramDetail({program:p,tab,packages,classes,onClose,onEdit,canEdit,canFinance,studentKey,onPackage}) {
+  const {kosId}=useKos();
   const [view,setView] = useState(tab);
   const lessons = p.curriculum.split('\n').map((line) => line.trim()).filter(Boolean);
   return <Sheet screen title={view === 'curriculum' ? 'Kurikulum Program' : 'Detail Program'} onClose={onClose}
@@ -107,6 +109,7 @@ function ProgramDetail({program:p,tab,packages,classes,onClose,onEdit,canEdit,ca
         ['Durasi program',`${p.sessions} sesi`],['Durasi per sesi',`${p.minutes} menit`],['Kapasitas kelas',`${p.capacity} peserta`],['Level',p.level || null],
         ['Peserta aktif',p.participants],...(canFinance ? [['Pendapatan dari pendaftaran lunas',rp(p.revenue || 0)]] : []),
       ]}/></EducationPanel>
+      <EntityPhotos kosId={kosId} entity="edu_program" entityId={p.id} category="layanan" title="Foto Katalog Publik" canEdit={canEdit} max={1} hint="Foto utama tampil di Portal Bisnis saat program ditayangkan."/>
       <EducationPanel title="Deskripsi Program"><p>{p.description || 'Belum ada deskripsi.'}</p></EducationPanel>
       <EducationPanel title="Persyaratan & Target Kompetensi"><EducationFacts items={[['Persyaratan',p.requirements || null],['Target hasil',p.outcome || null]]}/></EducationPanel>
       <EducationPanel title="Kelas & Pelatih" icon="/jadwal">{classes.length ? classes.map((c) => <Link key={c.id} href={`/catatan/kelas?buka=${c.id}`}>{c.name} · {c.trainer || 'Pelatih belum diisi'}</Link>) : <p>Belum ada kelas.</p>}</EducationPanel>
