@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useKos } from '@/components/KosProvider';
 import { Field, Loading } from '@/components/ui';
+import { supabase } from '@/lib/supabase';
+import { notifSignOut } from '@/lib/notif';
 
 export default function AssistantConnect() {
   const { session, list } = useKos();
@@ -14,6 +16,13 @@ export default function AssistantConnect() {
   useEffect(() => setQuery(window.location.search.slice(1)), []);
   const app = (query && { 'prasara-claude': 'Claude', 'prasara-chatgpt': 'ChatGPT' }[new URLSearchParams(query).get('client_id')]) || 'aplikasi chat';
 
+  const email = session?.user?.email || 'ini';
+  async function switchAccount() {
+    setBusy(true);
+    await notifSignOut();
+    await supabase.auth.signOut();
+    window.location.replace(`/masuk?lanjut=${encodeURIComponent('/assistant-connect?' + query)}`);
+  }
   const owners = (list || []).filter((entry) => entry.owner_id === session?.user?.id && entry.setup_status === 'active' && !entry.closed_at);
   async function decide(decision) {
     setBusy(true);
@@ -30,7 +39,7 @@ export default function AssistantConnect() {
         return;
       }
       setError(result.error === 'activation_required'
-        ? 'Aktifkan akses baca bisnis ini di Pengaturan → Integrasi → Asisten Bisnis, lalu ulangi koneksi dari ' + app + '.'
+        ? `Bisnis ini belum siap untuk ${app} di akun ${email}: akses Asisten Bisnis belum diaktifkan di Pengaturan → Integrasi → Asisten Bisnis, atau bisnis belum Paket Pro. Bila bisnis yang sudah Anda aktifkan ada di akun lain, tekan Ganti akun lalu masuk dengan akun itu.`
         : 'Permintaan koneksi tidak berlaku. Mulai lagi dari ' + app + '.');
     } catch {
       setError('PRASARA belum dapat menyelesaikan koneksi. Coba lagi.');
@@ -47,6 +56,7 @@ export default function AssistantConnect() {
         <Link className="btn primary" href={`/masuk?lanjut=${encodeURIComponent('/assistant-connect?' + query)}`}>Masuk ke PRASARA</Link>
         <button type="button" disabled={busy} onClick={() => decide('deny')}>Tolak</button>
       </> : <form className="stack" onSubmit={(event) => { event.preventDefault(); decide('allow'); }}>
+        <p className="small">Masuk sebagai <b>{email}</b>. Bukan akun yang benar? <button type="button" className="ghost sm" disabled={busy} onClick={switchAccount}>Ganti akun</button></p>
         <Field label="Bisnis yang diizinkan">
           <select required value={business} onChange={(event) => setBusiness(event.target.value)}>
             <option value="">Pilih bisnis</option>
