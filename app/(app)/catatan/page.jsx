@@ -406,7 +406,7 @@ function RecordDetail({ peserta, kos, cfg, id, expectedObject, refs, onClose, on
         {tab === 'history' && history}
         {panel && <section className="panel">
           <div className="row between"><h3>{panel[0]}</h3>
-            {panelObject && scopedParams && (tab !== 'tagihan' || canArea(kos,'finance')) && <Link href={`/catatan/${tab}?${scopedParams}`}>Lihat semua</Link>}
+            {panelObject && scopedParams && (tab !== 'tagihan' || canArea(kos,'finance')) && <Link href={`/catatan/${tab}?${scopedParams}`}>{tab==='evaluasi'?'Buka Perkembangan Peserta':'Lihat semua'}</Link>}
           </div>
           {tab === 'tagihan' && !canArea(kos,'finance') ? <p className="small muted">Akses pembayaran terbatas.</p> : panel[1].length ? <div className="list">{panel[1].map((item) => (
             <Link className="li" key={item.id} href={`/catatan/${tab}?${tab==='materi_tugas'?'lama=1&':''}buka=${encodeURIComponent(item.id)}&${scopedParams}`}>

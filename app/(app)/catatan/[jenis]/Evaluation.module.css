@@ -1,0 +1,22 @@
+.screen,.grid { display:grid; gap:12px; min-width:0; }
+.filters,.actions { display:flex; flex-wrap:wrap; align-items:center; gap:9px; }
+.filters>* { flex:1 1 150px; min-width:0; }
+.person,.record { display:grid; grid-template-columns:auto minmax(0,1fr) auto auto; gap:8px; align-items:center; width:100%; text-align:left; margin:6px 0; color:var(--text); }
+.person b,.record b,.person small,.record small,.indicator small,.progressRow small,.summaryRow small { display:block; overflow-wrap:anywhere; }
+.person small,.record small,.indicator small,.progressRow small,.summaryRow small { color:var(--muted); }
+.icon { width:36px; height:36px; border-radius:9px; display:grid; place-items:center; color:#177748; background:#dff4e9; }
+.meter { display:flex; align-items:center; justify-content:flex-end; gap:6px; font-size:.82rem; }
+.meter progress { width:clamp(35px,10vw,90px); accent-color:#148549; }
+.summaryRow { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; border-bottom:1px solid var(--line); gap:8px; padding:6px 0; }
+.summaryRow button { text-align:left; }
+.chart { width:100%; max-height:225px; color:#476357; }
+.chartLabels { display:flex; flex-wrap:wrap; justify-content:space-between; gap:7px 12px; font-size:.74rem; }
+.hero { padding:14px; border-radius:14px; display:flex; align-items:center; gap:10px; background:linear-gradient(120deg,#dcf4e6,#f7fffa); color:#16462d; }
+.hero h2 { margin:0; }
+.hero>div { flex:1; min-width:0; }
+.indicator { border:1px solid var(--line); border-radius:10px; display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:8px; padding:8px; }
+.indicator>.chip { justify-self:start; }
+.progressRow { display:grid; gap:4px; padding:8px 0; border-bottom:1px solid var(--line); }
+.progressRow button { justify-self:start; text-align:left; }
+@media (min-width:1000px) { .grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (max-width:360px) { .person,.record { grid-template-columns:auto minmax(0,1fr) auto; } .person>svg,.record>svg { display:none; } }

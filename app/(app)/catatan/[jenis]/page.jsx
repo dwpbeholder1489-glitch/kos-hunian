@@ -7,11 +7,13 @@ import Classes from './Classes';
 import Schedule from './Schedule';
 import Attendance from './Attendance';
 import Materials from './Materials';
+import Evaluation from './Evaluation';
 
 export default function CatatanJenis() {
   const { jenis } = useParams();
   const { kos } = useKos();
   const query=useSearchParams();
+  if (jenis === 'evaluasi' && isEducation(kos) && !query.has('lama')) return <Evaluation key={kos.id}/>;
   if (jenis === 'materi_tugas' && isEducation(kos) && !query.has('lama')) return <Materials key={kos.id}/>;
   if (jenis === 'kelas' && isEducation(kos)) return <Classes/>;
   if (jenis === 'absensi' && isEducation(kos)) return <Attendance key={kos.id}/>;

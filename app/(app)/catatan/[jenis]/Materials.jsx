@@ -260,7 +260,8 @@ function ProgressRow({item,lesson,onSave}) {
   const [error,setError]=useState('');
   return <div className={styles.progress}>
     <div className={styles.actions}><b>{item.name}</b><span className="small muted">{tglTs(item.completed_at)}</span>
-      <Link href={'/catatan/evaluasi?peserta='+item.participant_id}>Evaluasi & Progres</Link></div>
+      <Link href={'/catatan/evaluasi?peserta='+item.participant_id}>Evaluasi & Progres</Link>
+      <Link href={'/catatan/evaluasi?'+new URLSearchParams({baru:'1',peserta:item.participant_id,program:lesson.program_id,materi:lesson.id})}>Buat Evaluasi Kompetensi</Link></div>
     {item.answer&&<><p className={styles.text}>{item.answer}</p>
       <form className={styles.screen} onSubmit={async(e)=>{
         e.preventDefault();if(busy)return;
