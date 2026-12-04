@@ -399,3 +399,7 @@
 }
 .shareSheet input { width: 100%; min-width: 0; font-size: 16px; }
 .shareSheet p { margin: 0; }
+
+.portal[data-theme=biru] { --green:#135c9a; --dark:#102b57; --mint:#deeffb; }
+.portal[data-theme=ungu] { --green:#734092; --dark:#382258; --mint:#f5e9fc; }
+.portal[data-theme=gelap] { --green:#427063; --dark:#152925; --mint:#e4efea; }

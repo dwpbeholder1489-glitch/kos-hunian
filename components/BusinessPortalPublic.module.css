@@ -1,0 +1,31 @@
+.shell { --accent:#087341; --dark:#043d31; max-width:880px; width:100%; margin:0 auto; padding:12px clamp(10px,3vw,25px); display:grid; gap:12px; }
+.shell[data-theme=biru] { --accent:#135c9a; --dark:#102b57; }
+.shell[data-theme=ungu] { --accent:#734092; --dark:#382258; }
+.shell[data-theme=gelap] { --accent:#427063; --dark:#152925; }
+.brand,.heading { display:flex; align-items:center; gap:8px; }
+.brand { min-height:42px; color:var(--accent); }
+.brand img { object-fit:contain; border-radius:8px; }
+.brand a,.heading a { margin-left:auto; }
+.hero { min-height:190px; border-radius:18px; overflow:hidden; isolation:isolate; position:relative; background:linear-gradient(120deg,var(--dark),var(--accent)); display:flex; align-items:center; padding:20px; }
+.hero div { z-index:1; max-width:65%; }
+.hero h1 { margin:0; color:white; font-size:clamp(1.45rem,4.5vw,2.8rem); line-height:1.1; overflow-wrap:anywhere; }
+.hero p { color:white; overflow-wrap:anywhere; margin:8px 0; }
+.hero img { position:absolute; width:52%; height:100%; right:0; top:0; object-fit:cover; mask-image:linear-gradient(90deg,transparent,#000 32%); opacity:.9; }
+.cta { display:inline-block; margin-top:8px; background:#f8db59; color:#18281e; padding:9px 13px; border-radius:11px; font-size:.85rem; font-weight:800; text-decoration:none; }
+.link { color:var(--accent); font-weight:700; font-size:.8rem; }
+.shortcuts { display:flex; flex-wrap:wrap; gap:8px; }
+.shortcuts>div { flex:1; display:grid; justify-items:center; gap:4px; padding:9px; border:1px solid #e0eae3; border-radius:12px; background:white; color:var(--accent); }
+.card { border:1px solid #dce8e0; background:white; border-radius:15px; padding:14px; }
+.card h2 { font-size:1.08rem; margin:0; }
+.card p,.card li,.card blockquote { white-space:pre-line; overflow-wrap:anywhere; }
+.card blockquote { margin:8px 0; border-left:3px solid var(--accent); padding:5px 10px; }
+.item { display:flex; align-items:center; gap:10px; padding:10px 0; border-bottom:1px solid #e7eee9; }
+.item:last-child { border:0; }
+.item div { flex:1; display:grid; overflow-wrap:anywhere; min-width:0; }
+.item strong,.itemIcon { color:var(--accent); }
+.itemIcon { padding:8px; display:grid; border-radius:10px; background:#edf6ef; }
+.footer { text-align:center; color:#50665b; font-size:.78rem; }
+.generic[data-theme=biru] { --accent:#135c9a; }
+.generic[data-theme=ungu] { --accent:#734092; }
+.generic[data-theme=gelap] { --accent:#427063; }
+.generic[data-theme] header button:global(.primary) { background:var(--accent,#087341); border-color:var(--accent,#087341); }

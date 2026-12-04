@@ -8,7 +8,10 @@ import PublicPay from '@/components/PublicPay';
 import Linkify from '@/components/Linkify';
 import { logoUrl } from '@/lib/logo';
 import { PublicCover, PublicGallery, ItemThumb } from '@/components/media/PublicPics';
-import { getPublicPage as getPage, getPublicShop, getPublicQuoteCatalog, getPublicCampaigns, getPublicEducation } from '@/lib/publicPage';
+import { getPublicPage as getPage, getPublicShop, getPublicQuoteCatalog, getPublicCampaigns, getPublicEducation, getPublicPortalTheme } from '@/lib/publicPage';
+import portalVisuals from '@/components/BusinessPortalPublic.module.css';
+import BusinessPortalPublic, {PortalHighlights} from '@/components/BusinessPortalPublic';
+import PortalVisit from '@/components/PortalVisit';
 import PublicShop from '@/components/commerce/PublicShop';
 import { linkBannerMetadata } from '@/lib/linkBannerServer';
 import { isBannerId } from '@/lib/linkBanner';
@@ -48,7 +51,9 @@ export default async function PublicPage({ params, searchParams }) {
   if (!p) notFound();
   const query = await searchParams;
   const view = query?.tampilan;
-  const education = p.type === 'kustom' ? await getPublicEducation(slug) : null;
+  const [theme,education]=await Promise.all([getPublicPortalTheme(slug),p.type==='kustom'?getPublicEducation(slug):null]);
+  const visit=<PortalVisit slug={slug}/>;
+  if(theme?.education||education)return <>{visit}<BusinessPortalPublic page={p} catalog={education} theme={theme} view={view} programId={query?.id} payments={<PublicPay slug={p.slug} panel/>}/></>;
   const retail = p.type === 'retail';
   const [shop, quoteCatalog] = retail ? await Promise.all([getPublicShop(slug), getPublicQuoteCatalog(slug)]) : [null, null];
   const quoteViews = ['layanan', 'penawaran', 'permintaan', 'riwayat-penawaran', 'lacak', 'katalog', 'keranjang', 'produk', 'favorit', 'chat', 'chat-produk', 'info', 'pesanan'];
@@ -59,15 +64,16 @@ export default async function PublicPage({ params, searchParams }) {
   if (shop) {
     const media = p.media && {
       ...p.media,
+      gallery:theme?.show_gallery===false?[]:p.media.gallery,
       items: Object.fromEntries(p.items.map(({ id }) => [id, p.media.items?.[id] || []])),
     };
-    return <CustomerGuide business={slug} kind={p.type} help={help}><PublicShop key={p.slug} page={{ ...p, media }} shop={shop} quoteCatalog={quoteCatalog} initialScreen={initialScreen} /></CustomerGuide>;
+    return <CustomerGuide business={slug} kind={p.type} help={help}>{visit}<PublicShop key={p.slug} page={{ ...p, media, theme, about:theme?.show_about===false?null:p.about }} shop={shop} quoteCatalog={quoteCatalog} initialScreen={initialScreen} /></CustomerGuide>;
   }
   if (quoteCatalog && quoteViews.includes(view)) {
-    return <CustomerGuide business={slug} kind={p.type} help={help}><PublicShop key={p.slug} page={p} shop={{ items: [], pay: null }} quoteCatalog={quoteCatalog} initialScreen={initialScreen} quoteOnly /></CustomerGuide>;
+    return <CustomerGuide business={slug} kind={p.type} help={help}>{visit}<PublicShop key={p.slug} page={{...p,theme,about:theme?.show_about===false?null:p.about,media:{...p.media,gallery:theme?.show_gallery===false?[]:p.media?.gallery}}} shop={{ items: [], pay: null }} quoteCatalog={quoteCatalog} initialScreen={initialScreen} quoteOnly /></CustomerGuide>;
   }
   return (
-    <CustomerGuide business={slug} kind={p.type} help={help}><main className="wrap stack" style={{ maxWidth: 640, paddingTop: 20, paddingBottom: 40 }}>
+    <CustomerGuide business={slug} kind={p.type} help={help}>{visit}<main className={'wrap stack '+portalVisuals.generic} data-theme={theme?.color} style={{ maxWidth: 640, paddingTop: 20, paddingBottom: 40 }}>
       <PublicCover cover={p.media?.cover} name={p.name} />
       <header className="stack" style={{ gap: 6 }}>
         <div className="row" style={{ flexWrap: 'nowrap', gap: 12 }}>
@@ -81,13 +87,14 @@ export default async function PublicPage({ params, searchParams }) {
           <a key={l.url} href={l.url} target="_blank" rel="noopener noreferrer nofollow"><button className="sm">{ICON(l)} {l.label}</button></a>
         ))}</div>}
       </header>
-      {p.about && <section className="panel"><h3>Tentang kami</h3><p style={{ margin: 0, whiteSpace: 'pre-line' }}><Linkify text={p.about} /></p></section>}
+      {theme?.show_about!==false&&p.about && <section className="panel"><h3>Tentang kami</h3><p style={{ margin: 0, whiteSpace: 'pre-line' }}><Linkify text={p.about} /></p></section>}
       {promos.length > 0 && <section className="panel" id="promo"><h3>Promo</h3>
         <div className="list">{promos.map((c) => <div className="li" key={c.name} style={{ alignItems: 'flex-start' }}><div className="main"><b>{c.name}</b>
           {c.text && <span className="small">{c.text}</span>}
           <span className="small muted">{c.kind !== 'pengumuman' && `Potongan ${c.discount_kind === 'persen' ? `${Number(c.discount_value)}%` : rp(c.discount_value)}${c.months > 1 ? ` untuk ${c.months} bulan pertama` : ''}`}{c.code ? ` · kode ${c.code}` : ''}{c.end_date ? ` · sampai ${new Date(c.end_date + 'T00:00:00').toLocaleDateString('id-ID', { dateStyle: 'medium' })}` : ''}</span></div></div>)}</div>
         <span className="small muted">Sebutkan kode/promo saat mendaftar. Potongan dikonfirmasi oleh {p.name}.</span></section>}
-      <PublicGallery items={p.media?.gallery} title={p.type === 'properti' ? 'Foto kos & fasilitas' : 'Galeri'} />
+      {theme&&(theme.facilities||theme.testimonials)&&<PortalHighlights page={{}} theme={theme}/>}
+      {theme?.show_gallery!==false&&<PublicGallery items={p.media?.gallery} title={p.type === 'properti' ? 'Foto kos & fasilitas' : 'Galeri'} />}
       {p.items?.length > 0 && (
         <section className="panel" id="katalog">
           <h3>{retail ? 'Barang' : p.type === 'jasa' ? 'Layanan' : 'Kamar tersedia'}</h3>

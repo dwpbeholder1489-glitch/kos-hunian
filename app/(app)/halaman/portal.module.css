@@ -1,0 +1,22 @@
+.tabs { display:flex; flex-wrap:wrap; gap:7px; }
+.tabs button { padding:8px 12px; font-weight:650; border-radius:10px; }
+.tabs button[aria-pressed=true] { background:#08713e; color:white; border-color:#08713e; }
+.overview { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; align-items:start; }
+.hero { min-height:210px; border-radius:16px; overflow:hidden; display:grid; align-items:center; color:white; background:linear-gradient(100deg,#054234 29%,#087953db 70%,#258d6744),url('/modul/halaman.webp') center right/cover; }
+.hero[data-education] { background:linear-gradient(95deg,#074536 29%,#086b42bd 56%,#0b684b22),url('/beranda-pendidikan.webp') center right/cover; }
+.hero>div { max-width:78%; padding:20px; }
+.hero h2 { color:white; margin:.25rem 0; font-size:clamp(1.4rem,3.7vw,2rem); overflow-wrap:anywhere; }
+.hero button { background:#fadd5a; color:#1c2c21; font-weight:750; }
+.url { overflow-wrap:anywhere; border:1px solid #e0eae5; border-radius:8px; padding:7px; }
+.entry { padding:9px 0; border-bottom:1px solid #e8efea; display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.entry>span:first-child { min-width:0; display:grid; gap:3px; overflow-wrap:anywhere; }
+.entry small { color:#496055; }
+.entry input { width:20px; min-height:20px; flex:none; }
+.services { display:grid; grid-template-columns:repeat(auto-fit,minmax(135px,1fr)); gap:8px; }
+.services a { border:1px solid #dbe8e0; border-radius:12px; padding:10px; display:flex; align-items:center; gap:8px; font-size:.84rem; }
+.services svg { color:#08713e; flex:none; }
+.preview { display:grid; background:#f2f8f4; border-radius:14px; gap:10px; }
+.trend { display:grid; gap:6px; }
+.trend>div { display:grid; grid-template-columns:auto minmax(50px,1fr) auto; gap:10px; align-items:center; }
+.trend meter { width:100%; }
+@media(max-width:690px) { .overview { grid-template-columns:1fr; } }

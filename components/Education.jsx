@@ -24,12 +24,12 @@ export const initials = (name) => String(name || '').trim().split(/\s+/).slice(0
 export const registrationNumber = (number) => 'REG-' + String(number).padStart(5,'0');
 
 const labels = ['Data Calon Peserta','Program & Jadwal','Konfirmasi'];
-export function useAdmissionForm(catalog, submit) {
+export function useAdmissionForm(catalog, submit, initialPackage='') {
   const [step,setStep] = useState(0);
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
   const [requestKey,setRequestKey] = useState('');
-  const [data,setData] = useState({name:'',gender:'',birth:'',guardian:'',phone:'',email:'',relation:'',address:'',note:'',package_id:'',class_id:'',session_id:'',consent:false,website:''});
+  const [data,setData] = useState({name:'',gender:'',birth:'',guardian:'',phone:'',email:'',relation:'',address:'',note:'',package_id:initialPackage,class_id:'',session_id:'',consent:false,website:''});
   useEffect(() => setRequestKey(crypto.randomUUID()),[]);
   const pack = catalog.packages.find((p) => p.id === data.package_id);
   const program = catalog.programs.find((p) => p.id === pack?.program_id);

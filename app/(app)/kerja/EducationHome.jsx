@@ -170,7 +170,7 @@ export default function EducationHome() {
     </section>
     <header className={styles.pageHead}>
       <div><h2>Beranda Pendidikan</h2><PageHelp page="beranda-pendidikan"/></div>
-      <div>{configure}{menu.has(studentPath) && <Link className={styles.addStudent} href={`${studentPath}?baru=1`}><NavIcon name="plus" size={17}/> Tambah Siswa</Link>}</div>
+      <div>{configure}{menu.has('/halaman')&&<Link className={styles.addStudent} href="/halaman"><NavIcon name="/halaman" size={17}/> Portal Bisnis</Link>}{menu.has(studentPath) && <Link className={styles.addStudent} href={`${studentPath}?baru=1`}><NavIcon name="plus" size={17}/> Tambah Siswa</Link>}</div>
     </header>
     {!current && <Loading rows={3}/>}
     {current?.error && <div role="alert" className="notice bad">{errMsg(current.error)} <button type="button" className="sm" onClick={() => setRetry((n) => n+1)}>Coba lagi</button></div>}

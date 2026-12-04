@@ -5,14 +5,14 @@ import { AdmissionActions, AdmissionForm, EducationPanel, registrationNumber, us
 import { rp } from '@/lib/format';
 import styles from '@/components/Education.module.css';
 
-export default function OnlineAdmission({ slug,catalog }) {
+export default function OnlineAdmission({ slug,catalog,initialPackage }) {
   const [result,setResult] = useState(null);
   const form = useAdmissionForm(catalog,async (input) => {
     const response = await fetch('/api/publik/pendaftaran',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...input,slug})});
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'Pendaftaran belum tersimpan.');
     setResult(data);
-  });
+  }, initialPackage);
   return <main className={`${styles.portal} ${styles.screen}`}>
     <Link href={`/b/${slug}`}>← {catalog.business}</Link>
     <h1>Pendaftaran Peserta</h1>

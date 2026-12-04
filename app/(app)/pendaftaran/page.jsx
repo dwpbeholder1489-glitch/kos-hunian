@@ -22,6 +22,7 @@ const statusChip = (status) => <span className={`chip ${tone[status]}`}>{status}
 export default function Pendaftaran() {
   const { kos, kosId, ver, bump } = useKos();
   const search = useSearchParams();
+  const portalOnly=search.get('asal')==='portal';
   const initialNew = search.get('baru');
   const [creating,setCreating] = useState(Boolean(initialNew));
   const requested = search.get('buka');
@@ -47,15 +48,17 @@ export default function Pendaftaran() {
   },[kosId,ver]);
   if (error) return <div className="notice bad">{error}</div>;
   if (!data || !catalog) return <Loading/>;
-  const count = (s) => data.rows.filter((r) => r.status === s).length;
+  const sourceRows=portalOnly?data.rows.filter((r)=>r.source==='Portal online'):data.rows;
+  const count = (s) => sourceRows.filter((r) => r.status === s).length;
   const programName = (id) => catalog.programs.find((p) => p.id === id)?.name;
-  const rows = data.rows.filter((r) => (status === 'Semua' || r.status === status) && (!program || r.program_id === program) &&
+  const rows = sourceRows.filter((r) => (status === 'Semua' || r.status === status) && (!program || r.program_id === program) &&
     [r.identity_data.name,r.identity_data.phone,programName(r.program_id),registrationNumber(r.number)].some((v) => v?.toLowerCase().includes(query.trim().toLowerCase())));
   const current = data.rows.find((row) => row.id === open);
   return <ModulePage>
-    <ModuleHero title="Pendaftaran" desc="Kelola calon peserta dari pendaftaran hingga persetujuan."
+    <ModuleHero title={portalOnly?"Pendaftaran Online":"Pendaftaran"} desc="Kelola calon peserta dari pendaftaran hingga persetujuan."
       art="persetujuan" help="pendaftaran"/>
     <ModuleActions items={[
+      portalOnly&&{key:'hub',label:'Portal Bisnis',icon:'/halaman',href:'/halaman'},
       { key:'baru', label:'Pendaftaran Baru', icon:'plus', primary:true, onClick:() => setCreating(true) },
       data.slug && { key:'portal', label:'Portal Online', icon:'/halaman', href:`/b/${data.slug}/pendaftaran` },
     ]}/>
@@ -64,7 +67,7 @@ export default function Pendaftaran() {
       ['Pendaftar',data.rows.length,'/penghuni','blue'],['Menunggu',count('Menunggu'),'/jadwal','gold'],
       ['Diterima',count('Diterima'),'/persetujuan','green'],['Ditolak',count('Ditolak'),'/aktivitas','red'],
     ]}/>
-    <EducationTabs tabs={['Semua',...statuses].map((s) => [s,`${s} (${s === 'Semua' ? data.rows.length : count(s)})`])} active={status} onChange={setStatus}/>
+    <EducationTabs tabs={['Semua',...statuses].map((s) => [s,`${s} (${s === 'Semua' ? sourceRows.length : count(s)})`])} active={status} onChange={setStatus}/>
     <FilterToolbar q={query} onQ={setQuery} placeholder="Cari nama, no. HP, atau program…"/>
     <select aria-label="Saring program pilihan" value={program} onChange={(e) => setProgram(e.target.value)}><option value="">Semua program</option>{catalog.programs.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
     {rows.length ? <DataTable rows={rows} caption="Pendaftaran peserta" rowLabel={(r) => r.identity_data.name} onRow={(r) => setOpen(r.id)} pageSize={10}
@@ -74,8 +77,9 @@ export default function Pendaftaran() {
         {key:'program',label:'Program',render:(r) => programName(r.program_id) || r.package_name},
         {key:'date',label:'Tanggal daftar',sort:(r)=>r.created_at,render:(r)=>tglTs(r.created_at)},
         {key:'status',label:'Status',render:(r)=>statusChip(r.status)},
+        {key:'payment',label:'Pembayaran',render:(r)=>r.payment_status||'—'},
       ]}
-      card={(r) => <div className={styles.row}><ParticipantAvatar entity="edu_admission" id={r.id} name={r.identity_data.name}/><span className="main"><b>{r.identity_data.name}</b><small>{programName(r.program_id) || r.package_name}</small><small className="muted">Daftar: {tglTs(r.created_at)} · {r.source}</small></span>{statusChip(r.status)}</div>}/>
+      card={(r) => <div className={styles.row}><ParticipantAvatar entity="edu_admission" id={r.id} name={r.identity_data.name}/><span className="main"><b>{r.identity_data.name}</b><small>{programName(r.program_id) || r.package_name}</small><small className="muted">Daftar: {tglTs(r.created_at)} · {r.source}</small>{r.payment_status&&<small>Pembayaran · {r.payment_status}</small>}</span>{statusChip(r.status)}</div>}/>
       : <Empty title="Belum ada pendaftaran yang cocok" text={data.rows.length ? 'Ubah pencarian atau filter status.' : 'Tekan Pendaftaran Baru untuk menambah calon peserta.'}/>}
     {creating && <NewAdmission kosId={kosId} catalog={catalog} onClose={() => setCreating(false)} onSaved={(id) => {setCreating(false); setOpen(id); bump();}}/>}
     {current && <AdmissionDetail key={current.id} row={current} catalog={catalog} kos={kos} onClose={() => setOpen(null)} onChanged={bump}/>}
@@ -155,7 +159,7 @@ function AdmissionDetail({ row,catalog,kos,onClose,onChanged }) {
       <EducationPanel title="Kontak & Wali" icon="/karyawan"><EducationFacts items={[['Nama wali',x.guardian],['Hubungan',x.relation || null],['No. HP / WhatsApp',x.phone],['Email',x.email || null]]}/></EducationPanel>
     </>}
     {tab === 'program' && <EducationPanel title="Program, Paket & Biaya" icon="/layanan"><EducationFacts items={[
-      ['Program',program?.name],['Paket',row.package_name],['Kelas',cls?.name],['Jadwal',session?.name],['Masa berlaku',`${row.valid_days} hari`],['Biaya saat mendaftar',rp(row.quoted_price)],
+      ['Program',program?.name],['Paket',row.package_name],['Kelas',cls?.name],['Jadwal',session?.name],['Masa berlaku',`${row.valid_days} hari`],['Biaya saat mendaftar',rp(row.quoted_price)],['Pembayaran',row.payment_status],
     ]}/>
       {canDecide && <>
         <label className="stack">Pilih kelas<select value={placement.classId} onChange={(e) => setPlacement({classId:e.target.value,sessionId:''})}>

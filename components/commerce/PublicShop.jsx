@@ -18,6 +18,7 @@ import { uid } from '@/lib/retail';
 import { PublicGallery } from '@/components/media/PublicPics';
 import { cartLines, lineKey, orderStatus, priceAt, updateCart } from '@/lib/commerce.mjs';
 import styles from './shop.module.css';
+import {PortalHighlights} from '@/components/BusinessPortalPublic';
 
 const icons = {
   back: 'M19 12H5m7-7-7 7 7 7', close: 'm6 6 12 12M18 6 6 18', next: 'm9 6 6 6-6 6',
@@ -725,11 +726,12 @@ export default function PublicShop({ page, shop, quoteCatalog, initialScreen, qu
       <button type="button" onClick={() => go('layanan')}><Icon name="/tagihan" />Layanan Toko</button>
       <a href="/panduan">Panduan PRASARA</a>
     </section>
+    {page.theme&&<PortalHighlights page={{}} theme={page.theme}/>}
     <PublicGallery items={page.media?.gallery} title="Galeri Toko" />
   </>;
   else content = <Catalog key={view === 'favorit' ? 'favorit' : id || 'catalog'} page={page} items={items} photos={photos} go={go} contact={contact} favorites={favorites} toggleFavorite={favorite}
     count={lines.length} current={['katalog', 'favorit'].includes(view) ? 'katalog' : 'beranda'} openQuick={setQuick} initialMode={view === 'favorit' ? 'favorit' : view === 'katalog' && id === 'grosir' ? 'promo' : view === 'katalog' && id === 'paket' ? 'paket' : ''} quoteOnly={quoteOnly} focusSearch={view === 'katalog' && id === 'cari'} />;
-  return <main className={styles.portal} data-screen={view} data-no-field-help>
+  return <main className={styles.portal} data-screen={view} data-theme={page.theme?.color} data-no-field-help>
     {content}
     {quick && <ProductSelection key={quick.id} quick quoteOnly={quoteOnly} product={quick} photos={photos[quick.id] || []} close={() => setQuick(null)} add={add} />}
     {notice && <div className={styles.notice} role="status"><span>{notice}</span>{notice.endsWith('ke keranjang') && <button type="button" onClick={() => { setNotice(''); go('keranjang'); }}>Lihat</button>}</div>}
