@@ -414,7 +414,7 @@ function RecordDetail({ peserta, kos, cfg, id, expectedObject, refs, onClose, on
               {tab === 'evaluasi' && <ProgressCell value={latestProgress([item],rec)}/>}
             </Link>
           ))}</div> : <p className="small muted">Belum ada catatan.</p>}
-          {panelObject && scopedParams && (tab !== 'tagihan' || canArea(kos,'finance')) && !rec.archived_at && <Link href={`/catatan/${tab}?baru=1&${scopedParams}`}>+ {panelObject.name}</Link>}
+          {panelObject && scopedParams && (tab !== 'tagihan' || canArea(kos,'finance')) && !rec.archived_at && (tab === 'absensi' ? <Link href={`/catatan/absensi?peserta=${rec.id}`}>Buka detail kehadiran dan Portal Peserta</Link> : <Link href={`/catatan/${tab}?baru=1&${scopedParams}`}>+ {panelObject.name}</Link>)}
         </section>}
         {tab === 'program' && admission && <section className="panel"><h3>Paket terdaftar</h3>
           <p>{admission.package_name}{admission.valid_until ? ` · Berlaku sampai ${tgl(admission.valid_until)}` : ''}</p>

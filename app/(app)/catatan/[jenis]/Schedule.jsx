@@ -48,6 +48,8 @@ export default function Schedule() {
   const search = useSearchParams();
   const queryId=search.get('buka'), queryNew=search.get('baru'), queryClass=search.get('kelas');
   const queryTrainer=search.get('pengajar');
+  const replacement=search.get('pengganti'), queryProgram=search.get('program'), queryPerson=search.get('peserta');
+  const newSession = () => ({class_id:queryClass || '',...(replacement ? {kind:'Pengganti',replaces:replacement,program_id:queryProgram || '',participants:queryPerson?[queryPerson]:[]} : {})});
   const nameKey=(value)=>value?.trim().toLowerCase().replace(/\s+/g,' ');
   const [catalog,setCatalog] = useState(null);
   const [calendar,setCalendar] = useState(null);
@@ -57,13 +59,13 @@ export default function Schedule() {
   const [q,setQ] = useState('');
   const [status,setStatus] = useState('');
   const [open,setOpen] = useState(queryId);
-  const [editing,setEditing] = useState(queryNew ? {class_id:queryClass || ''} : null);
+  const [editing,setEditing] = useState(queryNew ? newSession() : null);
   const [from,to] = rangeFor(mode,anchor);
   const canEdit=canArea(kos,'settings');
   useEffect(() => {
     setOpen(queryId);
-    if (queryNew) setEditing({class_id:queryClass || ''});
-  },[queryId,queryNew,queryClass]);
+    if (queryNew) setEditing(newSession());
+  },[queryId,queryNew,queryClass,replacement,queryProgram,queryPerson]);
   useEffect(() => {
     if (!kosId) return;
     let active=true;
