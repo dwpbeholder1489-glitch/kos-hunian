@@ -122,3 +122,50 @@ test('the bundled fallback reads EAN-13 from camera pixels', async () => {
     else globalThis.document = documentBefore;
   }
 });
+
+test('product (linear) camera mode reads a barcode on almost every frame across crops and sizes', async () => {
+  // EAN-13 5901234123457 inside a 1280x720 camera frame; the fake canvas resamples the drawn crop (nearest neighbour).
+  const bars = '10100010110100111011001100100110111101001110101010110011011011001000010101110010011101000100101';
+  const W = 1280;
+  const H = 720;
+  const pixel = (x, y) => {
+    const i = Math.floor((x - 400) / 5);
+    return y > 300 && y < 420 && i >= 0 && i < bars.length && bars[i] === '1' ? 0 : 255;
+  };
+  let drawn;
+  const documentBefore = globalThis.document;
+  globalThis.document = {
+    createElement: () => ({
+      width: 0,
+      height: 0,
+      getContext() {
+        const canvas = this;
+        return {
+          save() {}, restore() {}, translate() {}, rotate() {},
+          drawImage(_s, sx, sy, sw, sh) { drawn = { sx, sy, sw, sh }; },
+          getImageData: () => {
+            const { width, height } = canvas;
+            const data = new Uint8ClampedArray(width * height * 4);
+            for (let y = 0; y < height; y++) {
+              for (let x = 0; x < width; x++) {
+                const v = pixel(drawn.sx + (x * drawn.sw) / width, drawn.sy + (y * drawn.sh) / height);
+                data.fill(v, (y * width + x) * 4, (y * width + x) * 4 + 3);
+              }
+            }
+            return { data };
+          },
+        };
+      },
+    }),
+  };
+  try {
+    const read = await loadFallbackDecoder({ format: 'linear' });
+    const results = Array.from({ length: 12 }, () => read({ videoWidth: W, videoHeight: H }));
+    const ok = results.filter((code) => code === '5901234123457').length;
+    // Only the inverted-colour check (1 of 8 frames) may miss; the old mode lost 4 of every 8 frames to it.
+    assert.ok(ok >= 10, `read ${ok}/12 frames: ${results.join(',')}`);
+  } finally {
+    if (documentBefore === undefined) delete globalThis.document;
+    else globalThis.document = documentBefore;
+  }
+});

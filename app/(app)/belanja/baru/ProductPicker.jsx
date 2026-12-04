@@ -81,7 +81,7 @@ export default function ProductPicker({ kosId, retail, version, supplier, d, ini
     </header>
     <div className={css.search}>
       <label><NavIcon name="search" /><input type="search" aria-label="Cari nama, SKU, atau barcode" placeholder="Cari nama, SKU, atau barcode…" value={query} onChange={(e) => { setQuery(e.target.value); setFocusSelected(false); setLimit(PAGE); }} /></label>
-      <ScanButton label="" icon={<NavIcon name="barcode" />} className={css.scan} onCode={(code) => { setQuery(code); setCategory(''); setFocusSelected(false); setLimit(PAGE); }} />
+      <ScanButton codes="product" label="" icon={<NavIcon name="barcode" />} className={css.scan} onCode={(code) => { setQuery(code); setCategory(''); setFocusSelected(false); setLimit(PAGE); }} />
     </div>
     <div className={css.filters} aria-label="Filter kategori">
       {[{ id:'', name:'Semua' }, ...d.categories.slice(0,3)].map((c) => <button key={c.id} aria-pressed={category === c.id}

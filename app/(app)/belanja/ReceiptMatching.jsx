@@ -175,7 +175,7 @@ export function ReceiptMatching({ purchase, lines, units, supplier, metadata, st
       <span><b>Sudah Cocok Semua</b><small>Isi sisa jumlah, satuan, dan harga sesuai pesanan.</small></span>
     </label>
     <div className="row">
-      {!saving && <ScanButton label="Pindai barcode" onCode={scan} />}
+      {!saving && <ScanButton label="Pindai barcode" codes="product" onCode={scan} />}
       {exportAction}
     </div>
     <h3 className={styles.receiptHeading}>Produk dalam Pesanan ({lines.length})</h3>
