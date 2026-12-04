@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { pathAllowed } from '@/lib/business';
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { ModuleSection } from '@/components/ModulePage';
 import { useKos } from '@/components/KosProvider';
 import { Empty, Field, Loading, toast } from '@/components/ui';
@@ -112,9 +112,10 @@ export default function BusinessAssistant({ kos, session, version }) {
   }
 
   const ready = status?.enabled && status.available;
+  const doneReview = () => { setDraftId(null); setReload((n) => n + 1); };
   const pending = (status?.drafts || []).filter((d) => d.status === 'menunggu' && !d.kedaluwarsa);
   return <>
-    {draftId && <DraftReview id={draftId} kos={kos} onDone={() => { setDraftId(null); setReload((n) => n + 1); }} />}
+    {draftId && !(status?.drafts || []).some((d) => d.id === draftId) && <DraftReview id={draftId} kos={kos} onDone={doneReview} />}
 
     <ModuleSection icon="/integrasi" title="Asisten Bisnis" sub="Kelola bisnis lewat percakapan di ChatGPT atau Claude">
       <div className="stack">
@@ -193,8 +194,10 @@ export default function BusinessAssistant({ kos, session, version }) {
             <div className="small muted">{tgl(d.tanggal)}{d.akun ? ' · ' + (d.akun === 'bank' ? 'Bank' : 'Kas') : ''}{d.kategori ? ' · ' + d.kategori : ''}{d.ref_label ? ' · ' + d.ref_label : ''}{d.keterangan ? ' · ' + d.keterangan : ''}</div>
             <div className="small muted">{sourceLabel(d.client)} · {draftStatus(d)}</div>
           </div>
-          {d.status === 'menunggu' && !d.kedaluwarsa && <button type="button" className="sm primary" onClick={() => setDraftId(d.id)}>Periksa</button>}
+          {d.status === 'menunggu' && !d.kedaluwarsa && draftId !== d.id && <button type="button" className="sm primary" onClick={() => setDraftId(d.id)}>Periksa</button>}
           {d.status === 'disimpan' && sourceHref(kos, d) && <Link className="btn sm" href={sourceHref(kos, d)}>Lihat catatan</Link>}
+          {/* Pemeriksaan tampil tepat di bawah draf yang diketuk (sebelumnya di atas halaman, tidak terlihat di HP). */}
+          {draftId === d.id && <div style={{ flexBasis: '100%', minWidth: 0 }}><DraftReview id={d.id} kos={kos} onDone={doneReview} /></div>}
         </li>)}
       </ul> : <Empty title="Belum ada draf" text="Minta asisten menyiapkan pratinjau transaksi, lalu periksa di sini." />}
     </ModuleSection>}
@@ -235,7 +238,17 @@ export default function BusinessAssistant({ kos, session, version }) {
 }
 
 // Kartu keputusan: pemilik memeriksa draf dari asisten lalu menyimpan lewat jalur resmi PRASARA.
-function DraftReview({ id, kos, onDone }) {
+// Pembungkus: selalu menggulir ke kartu pemeriksaan agar terlihat setelah tombol Periksa / tautan draf diketuk.
+function DraftReview(props) {
+  const box = useRef(null);
+  useEffect(() => {
+    const el = box.current;
+    if (el) requestAnimationFrame(() => el.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  }, [props.id]);
+  return <div ref={box} style={{ scrollMarginTop: 88 }}><DraftReviewBody {...props} /></div>;
+}
+
+function DraftReviewBody({ id, kos, onDone }) {
   const { pickKos, list } = useKos();
   const [draft, setDraft] = useState(null);
   const [error, setError] = useState(null);
