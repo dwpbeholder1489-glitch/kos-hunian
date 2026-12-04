@@ -6,6 +6,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ScanButton } from '@/components/BarcodeScan';
 import ProductPhotoButton from '@/components/ProductPhotoScan';
+import { playScanError, playScanSuccess, prepareScanSound } from '@/lib/scan-sound';
+import { createWedge, isTypingTarget } from '@/lib/scanner-wedge.mjs';
 import { moduleOn, canArea } from '@/lib/business';
 import { supabase } from '@/lib/supabase';
 import { useKos } from '@/components/KosProvider';
@@ -198,6 +200,20 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
     if (map[e.key] && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); map[e.key](); }
   };
   useEffect(() => { const h = (e) => keyRef.current?.(e); window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, []);
+  // Alat scan USB/Bluetooth: tangkap ketikan cepat + Enter walau kotak cari tidak aktif
+  // (dilewati saat sedang mengetik di kolom lain atau ada lembar/jendela terbuka).
+  useEffect(() => {
+    const wedge = createWedge((code) => scannedRef.current?.(code, true));
+    const prime = () => prepareScanSound();
+    const onKey = (e) => {
+      if (isTypingTarget(e.target) || document.querySelector('dialog[open][data-smart-sheet]')) return;
+      prepareScanSound();
+      if (wedge({ key: e.key, time: e.timeStamp || performance.now(), ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey })) e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('pointerdown', prime, { once: true });
+    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('pointerdown', prime); };
+  }, []);
 
   if (err === 'OFFLINE_KOSONG') return <Empty title="Kasir belum siap offline di HP ini" text="Buka Kasir sekali saat ada internet supaya daftar barang & harga tersimpan di HP. Setelah itu Kasir bisa dipakai walau internet putus." />;
   if (err) return <div className="notice bad">{err.includes('kasir_catalog') ? 'Database sedang diperbarui. Coba lagi beberapa menit lagi.' : err}</div>;
@@ -243,6 +259,15 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
     if (!unit || !(basePrice(d,unit,tier,contact) > 0)) { toast(`Harga ${unit?.name || 'satuan'} ${p.name} belum diisi.`); return null; }
     add(p, unit); setQ(''); return `${p.name} · ${unit.name}`;
   };
+  // Hasil alat scan / Enter di kotak cari: bunyi bip bila barang masuk, bunyi rendah bila kode tidak dikenal.
+  const scanned = (code, device) => {
+    const result = byCode(code);
+    if (typeof result === 'string') playScanSuccess();
+    else if (device) playScanError();
+    return result;
+  };
+  const scannedRef = useRef(scanned);
+  scannedRef.current = scanned;
   const switchTier = (t) => { setTier(t); setCart(reprice(cart, d, t, contact || null)); };
   const cust = contact ? d.contacts.find((item) => item.id === contact) : null;
   const actions = [
@@ -303,7 +328,7 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
           <button key={id || 'all'} role="tab" aria-selected={catF === id} className={catF === id ? 'on' : ''} onClick={() => setCatF(id)}>{nm}</button>
         ))}</div>}
       <div className={styles.search} data-guide-target="pos-search">
-        <label className="pos-q"><PosIcon n="search" /><input type="search" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); byCode(q); } }} placeholder="Cari produk (nama, kode, atau barcode)…" aria-label="Cari barang" /></label>
+        <label className="pos-q"><PosIcon n="search" /><input type="search" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { prepareScanSound(); if (e.key === 'Enter') { e.preventDefault(); scanned(q, false); } }} placeholder="Cari produk (nama, kode, atau barcode)…" aria-label="Cari barang" /></label>
         <div className="pos-scan-actions">
           <ScanButton onCode={byCode} codes="product" continuous label="" icon={<NavIcon name="barcode" />} className={styles.scan} />
           <ProductPhotoButton className={styles.scan} icon={<NavIcon name="photo" />} iconOnly purpose="cart" products={d.products} thumbs={thumbs}
