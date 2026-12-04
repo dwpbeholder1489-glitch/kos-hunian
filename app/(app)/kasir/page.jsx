@@ -202,6 +202,8 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
   useEffect(() => { const h = (e) => keyRef.current?.(e); window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, []);
   // Alat scan USB/Bluetooth: tangkap ketikan cepat + Enter walau kotak cari tidak aktif
   // (dilewati saat sedang mengetik di kolom lain atau ada lembar/jendela terbuka).
+  // Hook WAJIB di atas semua `return` awal (Loading/galat) — React menolak jumlah hook yang berubah antar render.
+  const scannedRef = useRef(null);
   useEffect(() => {
     const wedge = createWedge((code) => scannedRef.current?.(code, true));
     const prime = () => prepareScanSound();
@@ -266,7 +268,6 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
     else if (device) playScanError();
     return result;
   };
-  const scannedRef = useRef(scanned);
   scannedRef.current = scanned;
   const switchTier = (t) => { setTier(t); setCart(reprice(cart, d, t, contact || null)); };
   const cust = contact ? d.contacts.find((item) => item.id === contact) : null;
