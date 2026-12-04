@@ -34,6 +34,24 @@ Laporan menggunakan penguncian dan pembatasan panggilan dari pilot. Log sumber `
 
 Sumber [OpenAI Apps SDK authentication](https://developers.openai.com/apps-sdk/build/auth) dan [Supabase OAuth token security](https://supabase.com/docs/guides/auth/oauth-server/token-security).
 
+## Tahap 1: ChatGPT + Claude, mode Pratinjau (migrasi `20261204180000`)
+
+**Arsitektur.** Pemilik → aplikasi chat (Claude atau ChatGPT) → server MCP PRASARA `POST /api/assistant/mcp` (Vercel) → RPC `assistant_mcp_call` (token opak, dicek ulang setiap panggilan) → fungsi bisnis PRASARA. Tidak ada API AI berbayar: AI dibayar lewat langganan chat pengguna. Koneksi Supabase standar (SQL admin) TIDAK dipakai untuk pelanggan.
+
+**Klien.** `lib/assistantOAuth.js` `CLIENTS`: `prasara-chatgpt` (callback `https://chatgpt.com/connector_platform_oauth_redirect`) dan `prasara-claude` (callback `https://claude.ai/api/mcp/auth_callback`, berlaku untuk claude.ai, desktop, dan HP). Registrasi dinamis (RFC 7591) hanya menerima callback persis milik satu klien. Parameter `resource` boleh tidak dikirim, tetapi bila ada harus menunjuk server ini. Grant per bisnis × klien (`assistant_chatgpt_grants` PK `business_id, client`), jadi ChatGPT dan Claude bisa terhubung bersamaan. Token akses 8 jam + refresh token 30 hari yang berotasi (`assistant_oauth_refresh`; refresh lama langsung tidak berlaku). Gemini: server MCP khusus di aplikasi Gemini konsumen saat ini hanya untuk akun pribadi di AS, jadi belum didukung.
+
+**Mode.** `assistant_read_access.allow_drafts` (bawaan false = Baca saja; diubah `assistant_mode_set`; mengaktifkan lagi setelah dicabut selalu kembali ke baca saja). Alat MCP: `prasara_info_bisnis`, `prasara_laporan_keuangan`, `prasara_arus_kas`, `prasara_cari_transaksi` (≤92 hari, 60 catatan Pengeluaran + Kas), dan `prasara_pratinjau_transaksi` (hanya tampil/berlaku bila mode Pratinjau).
+
+**Pratinjau = draf, bukan transaksi.** `prasara_pratinjau_transaksi` (jenis biaya/prive/pendapatan_lain) memvalidasi lewat `assistant_tx_check` (SATU sumber untuk pratinjau dan tombol Simpan): jumlah rupiah bulat, tanggal ≤ hari ini WIB, periode pembukuan belum ditutup, akun kas/bank wajib (tidak ditebak), kategori biaya wajib dan milik bisnis itu, keterangan ≤200; peringatan dobel (jumlah sama ±3 hari di Pengeluaran/Kas/draf). Hasilnya baris `prasara_private.assistant_drafts` (berlaku 3 hari, idempoten per bisnis × klien × `kunci`; tanpa kunci = hash isi) + dampak + jurnal yang akan terbentuk + tautan `/integrasi?tab=asisten&draf=<id>`. Tidak ada baris expenses/cash_entries/jurnal yang dibuat (diuji).
+
+**Eksekusi oleh pemilik.** Pemilik membuka tautan (sesi PRASARA) → `assistant_draft_get` → tombol **Simpan transaksi** → `assistant_draft_decide(id, 'simpan', kategori?)`: kunci draf, cek ulang (izin, mode, paket, periode), lalu jalur resmi yang sama dengan form Kas (`expense_record` untuk biaya, insert `cash_entries` untuk prive/pendapatan lain), `acct_sync_internal`, verifikasi baris jurnal seimbang, tandai draf `disimpan` + `ref_table/ref_id`. Simpan ulang mengembalikan referensi yang sama (tidak dobel). `tolak` = draf ditolak.
+
+**Audit.** `assistant_read_activity` + kolom `detail` (jenis, jumlah, tanggal, akun, ref, hasil verifikasi jurnal) dan `ref_id`; `source` = chatgpt/claude/prasara. Batas 20 panggilan non-laporan per menit (laporan tetap 10).
+
+**Uji.** `supabase/tests/business_assistant_tahap1.sql` (dua klien, refresh berotasi, mode baca vs pratinjau, tiga transaksi uji listrik 200rb / prive 20rb / pendapatan lain 150rb, isolasi bisnis & pengguna, simpan idempoten, cabut akses) + `node --test tests/business-assistant-oauth.test.mjs`.
+
+**Belum (tahap berikut).** Pembelian dari foto nota lewat MCP, penjualan/stok, pembatalan & koreksi, penanda sumber "Asisten" di daftar Kas, notifikasi draf baru ke HP pemilik.
+
 ## Pengujian
 
 Jalankan `supabase/tests/business_assistant_read.sql` pada PostgreSQL uji yang sudah memuat semua migrasi PRASARA. Fixture ritel lokal mencakup listrik Rp200.000, prive Rp20.000, dan pendapatan lain Rp150.000. Skrip membandingkan laporan pilot dengan RPC aplikasi, memeriksa jumlah dokumen sumber dan jurnal seimbang, serta menguji izin lintas bisnis, akses anonim, pencabutan, batas panggilan, dan rollback jurnal saat penyusunan laporan gagal. Fixture sengaja dibatalkan pada akhir pengujian.

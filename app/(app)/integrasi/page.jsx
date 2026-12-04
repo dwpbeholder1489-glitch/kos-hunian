@@ -25,6 +25,8 @@ const SAMPLE = { name: 'Contoh Uji PRASARA', phone: '081200000000', message: 'Ki
 export default function Integrasi() {
   const { kos, kosId, ver, session, user } = useKos();
   const [tab, setTab] = useState('sambungan');
+  // Tautan draf dari ChatGPT/Claude: /integrasi?tab=asisten&draf=<id>
+  useEffect(() => { try { if (new URLSearchParams(window.location.search).get('tab') === 'asisten') setTab('assistant'); } catch {} }, []);
   const [d, setD] = useState(null);
   const [logs, setLogs] = useState(null);
   const [filter, setFilter] = useState('');
