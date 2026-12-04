@@ -287,7 +287,7 @@ function InventoryWorkspace({ kosId, ver, kos }) {
         <div className={styles.searchRow}>
           <FilterToolbar q={q} onQ={setQ} placeholder="Cari nama, kode, atau barcode" />
           <div className={styles.scans}>
-            <ScanButton className={styles.scanButton} icon={<NavIcon name="barcode" />} label="Pindai barcode" onCode={scan} />
+            <ScanButton className={styles.scanButton} icon={<NavIcon name="barcode" />} label="Pindai barcode" codes="product" onCode={scan} />
             {retail && active.some((p) => p.kos_id === kosId) && <ProductPhotoButton key={kosId} className={styles.scanButton} icon={<NavIcon name="photo" />}
               products={active.filter((p) => p.kos_id === kosId).map((p) => ({ ...p, brand: brandName(p.brand_id) }))}
               thumbs={thumbs} onPick={(product) => setEdit(product)} />}

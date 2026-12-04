@@ -106,7 +106,7 @@ export default function Penjualan() {
       <div className={styles.actions}>
         {canSell && <>
           <Link href="/kasir" className={styles.primary}><span aria-hidden="true">+</span><NavIcon name="/penjualan" />Transaksi Baru</Link>
-          <ScanButton className={styles.action} icon={<NavIcon name="barcode" />} label="Scan Barcode" onCode={(code) => { router.push('/kasir?barcode=' + encodeURIComponent(code)); return true; }} />
+          <ScanButton className={styles.action} icon={<NavIcon name="barcode" />} label="Scan Barcode" codes="product" onCode={(code) => { router.push('/kasir?barcode=' + encodeURIComponent(code)); return true; }} />
         </>}
         <button className={styles.action} onClick={() => setMenu('menu')}><NavIcon name="more" />Lainnya</button>
       </div>

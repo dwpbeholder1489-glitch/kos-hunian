@@ -241,7 +241,7 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
     if (!p) { toast(`Kode ${code} belum terdaftar. Tambahkan di Barang & stok.`); return false; }
     const unit = u || unitsOf(p, d.units)[0];
     if (!unit || !(basePrice(d,unit,tier,contact) > 0)) { toast(`Harga ${unit?.name || 'satuan'} ${p.name} belum diisi.`); return null; }
-    add(p, unit); setQ(''); return true;
+    add(p, unit); setQ(''); return `${p.name} · ${unit.name}`;
   };
   const switchTier = (t) => { setTier(t); setCart(reprice(cart, d, t, contact || null)); };
   const cust = contact ? d.contacts.find((item) => item.id === contact) : null;
@@ -305,7 +305,7 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
       <div className={styles.search} data-guide-target="pos-search">
         <label className="pos-q"><PosIcon n="search" /><input type="search" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); byCode(q); } }} placeholder="Cari produk (nama, kode, atau barcode)…" aria-label="Cari barang" /></label>
         <div className="pos-scan-actions">
-          <ScanButton onCode={byCode} label="" icon={<NavIcon name="barcode" />} className={styles.scan} />
+          <ScanButton onCode={byCode} codes="product" continuous label="" icon={<NavIcon name="barcode" />} className={styles.scan} />
           <ProductPhotoButton className={styles.scan} icon={<NavIcon name="photo" />} iconOnly purpose="cart" products={d.products} thumbs={thumbs}
             unitsFor={(product) => unitsOf(product, d.units).map((unit) => ({ ...unit, displayPrice: basePrice(d, unit, tier, contact) }))}
             onPick={(product, unit) => {

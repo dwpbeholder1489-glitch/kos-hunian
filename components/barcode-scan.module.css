@@ -11,3 +11,5 @@
 @media (max-width: 360px) {
   .manual { grid-template-columns: 1fr; }
 }
+.zoom { position: absolute; right: 10px; bottom: 10px; min-width: 44px; min-height: 44px; border-radius: 999px; border: 1px solid rgba(255,255,255,.5); background: rgba(0,0,0,.55); color: #fff; font-weight: 700; }
+.zoom[aria-pressed="true"] { background: #15803d; }
