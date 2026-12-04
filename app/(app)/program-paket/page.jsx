@@ -112,6 +112,8 @@ function ProgramDetail({program:p,tab,packages,classes,onClose,onEdit,canEdit,ca
       <EducationPanel title="Kelas & Pelatih" icon="/jadwal">{classes.length ? classes.map((c) => <Link key={c.id} href={`/catatan/kelas?buka=${c.id}`}>{c.name} · {c.trainer || 'Pelatih belum diisi'}</Link>) : <p>Belum ada kelas.</p>}</EducationPanel>
     </>}
     {view === 'curriculum' && <>
+      <div className={styles.actions}><Link className="primary" href={`/catatan/materi_tugas?program=${p.id}`}>Kelola Kurikulum & Materi</Link>
+        <Link href={`/catatan/materi_tugas?program=${p.id}&tab=tugas`}>Tugas & Ujian</Link></div>
       <EducationPanel title="Urutan Kurikulum"><ol className={styles.curriculum}>{lessons.map((lesson,i) => <li key={i}><b>{i+1}</b>{lesson}</li>)}</ol>{!lessons.length && <p>Belum ada kurikulum.</p>}</EducationPanel>
       <EducationPanel title="Target Hasil & Evaluasi" icon="/analisis"><EducationFacts items={[['Target hasil',p.outcome || null],['Sistem evaluasi',p.evaluation || null]]}/></EducationPanel>
     </>}

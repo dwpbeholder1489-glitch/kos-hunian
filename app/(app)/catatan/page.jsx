@@ -409,7 +409,7 @@ function RecordDetail({ peserta, kos, cfg, id, expectedObject, refs, onClose, on
             {panelObject && scopedParams && (tab !== 'tagihan' || canArea(kos,'finance')) && <Link href={`/catatan/${tab}?${scopedParams}`}>Lihat semua</Link>}
           </div>
           {tab === 'tagihan' && !canArea(kos,'finance') ? <p className="small muted">Akses pembayaran terbatas.</p> : panel[1].length ? <div className="list">{panel[1].map((item) => (
-            <Link className="li" key={item.id} href={`/catatan/${tab}?buka=${encodeURIComponent(item.id)}&${scopedParams}`}>
+            <Link className="li" key={item.id} href={`/catatan/${tab}?${tab==='materi_tugas'?'lama=1&':''}buka=${encodeURIComponent(item.id)}&${scopedParams}`}>
               <span><b>{tab === 'absensi' ? refs.get(item.data.sesi) || item.title : item.title || item.number}</b><small className="muted"> {item.data.tanggal ? tgl(item.data.tanggal) : item.data.mulai ? waktu(item.data.mulai) : statusById(cfg,item.status_id)?.label || item.data.kehadiran}</small></span>
               {tab === 'evaluasi' && <ProgressCell value={latestProgress([item],rec)}/>}
             </Link>

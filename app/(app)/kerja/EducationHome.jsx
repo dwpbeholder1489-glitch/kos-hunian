@@ -96,8 +96,8 @@ function Attention({ data, menu }) {
     'Siswa tercatat alpa atau belum memiliki catatan hadir pada sesi yang sudah dimulai.',
     '/catatan/absensi',x.attendance_target ? sessionPath(x.attendance_target,'absensi') : '/catatan/absensi','gold']);
   if (x.task_total > 0) notes.push(['tasks','/buku-besar',`${angka(x.task_total)} tugas belum diperiksa`,
-    'Buka tugas untuk meninjau dan menandainya sudah diperiksa.',
-    '/catatan/materi_tugas',x.task_id ? `/catatan/materi_tugas?buka=${x.task_id}` : '/catatan/materi_tugas','blue']);
+    'Buka tugas untuk meninjau jawaban atau menandainya sudah diperiksa.',
+    '/catatan/materi_tugas',x.task_id ? `/catatan/materi_tugas?${x.task_legacy===false?'tab=tugas&progres=1&':'lama=1&'}buka=${x.task_id}` : '/catatan/materi_tugas','blue']);
   return <Panel title="Perhatian Khusus" icon="/pengingat">
     {notes.length ? <ul className={styles.rows}>{notes.map(([id,icon,title,sub,base,href,tone]) => {
       const body = <><NavIcon name={icon} size={18}/><span className={styles.rowCopy}><b>{title}</b><small>{sub}</small></span><NavIcon name="next" size={13}/></>;

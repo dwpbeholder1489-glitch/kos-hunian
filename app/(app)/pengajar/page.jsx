@@ -205,6 +205,7 @@ function InstructorDetail({id,initialTab,programs,onClose,onEdit}) {
         {tab==='assigned'&&<>
           <EducationPanel title="Program & Kelas" icon="/layanan">
             <p>{selectedPrograms.map((program)=>program.name).join(', ') || 'Belum ada program yang dipilih.'}</p>
+            <Link href={'/catatan/materi_tugas?pengajar='+encodeURIComponent(p.schedule_name)}>Materi Pengajar</Link>
             <Links items={data.classes} path={(item)=>'/catatan/kelas?buka='+item.id} empty="Belum ada kelas yang diampu."/>
             <Link href="/catatan/kelas">Atur penugasan di Kelas & Kelompok</Link>
           </EducationPanel>

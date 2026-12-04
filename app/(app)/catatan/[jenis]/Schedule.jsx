@@ -332,6 +332,7 @@ function SessionDetail({id,canEdit,nextSession,onClose,onEdit,onNext}) {
       </EducationPanel>}
       {tab==='notes'&&<EducationPanel title="Materi & Catatan" icon="/buku-besar">
         <EducationFacts items={[['Materi',s.material || null],['Keterangan',s.note || null]]}/>
+        <Link href={`/catatan/materi_tugas?sesi=${s.id}${s.program_id?'&program='+s.program_id:''}`}>Buka Materi Sesi</Link>
         {data.events.map((e,i)=><small key={i}>{e.text} · {tgl(dateOf(e.at))}</small>)}
       </EducationPanel>}
       {tab==='evaluation'&&<EducationPanel title="Evaluasi Peserta" icon="/analisis">

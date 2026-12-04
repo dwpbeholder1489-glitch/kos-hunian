@@ -1,0 +1,17 @@
+.screen,.grid { display:grid; gap:12px; min-width:0; }
+.filters,.actions { display:flex; flex-wrap:wrap; align-items:center; gap:9px; }
+.filters>* { flex:1 1 160px; min-width:0; }
+.ribbon { display:flex; gap:10px; flex-wrap:wrap; align-items:center; justify-content:space-between; padding:12px; margin-bottom:9px; border-radius:13px; background:linear-gradient(120deg,#d7f4e7,#f4fcf8); color:#12482c; }
+.ribbon[data-swim] { background:linear-gradient(100deg,#e7f8f2 49%,#d5f6ebaa),url('/peserta-renang.webp') center/cover; }
+.ribbon h2 { margin:0; }
+.item { display:grid; grid-template-columns:auto minmax(0,1fr) auto auto; gap:8px; align-items:center; width:100%; text-align:left; margin:6px 0; }
+.item b,.item small { overflow-wrap:anywhere; }
+.item small,.chapter small { display:block; color:var(--muted); }
+.icon { width:39px; height:39px; border-radius:10px; display:grid; place-items:center; color:#177748; background:#dff4e9; flex:none; }
+.chapter { padding:9px; margin:8px 0; border:1px solid var(--line); border-radius:11px; }
+.chapter summary { cursor:pointer; padding:5px; }
+.chapter summary small { margin-left:16px; }
+.progress { padding:8px 0; border-bottom:1px solid var(--line); }
+.text { white-space:pre-wrap; overflow-wrap:anywhere; }
+@media (min-width:1000px) { .grid { grid-template-columns:repeat(auto-fit,minmax(410px,1fr)); } }
+@media (max-width:360px) { .item { grid-template-columns:auto minmax(0,1fr) auto; } .item>svg { display:none; } }
