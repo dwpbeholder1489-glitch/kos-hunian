@@ -9,7 +9,7 @@ import { Empty, Field, Loading, toast } from '@/components/ui';
 import { supabase } from '@/lib/supabase';
 import { errMsg, rp, tgl, today } from '@/lib/format';
 import { tglJam } from '@/lib/workflow';
-import { ASSISTANT_APPS, ASSISTANT_MCP_URL, activityLabel, draftKind, draftStatus, sourceLabel } from '@/lib/assistant';
+import { ASSISTANT_APPS, ASSISTANT_MCP_URL, SIMPLE_KINDS, activityLabel, draftKind, draftSourcePath, draftStatus, draftTitle, sourceLabel } from '@/lib/assistant';
 
 const REPORTS = { financials: 'Laba rugi dan neraca', cashflow: 'Arus kas' };
 const ERRORS = {
@@ -21,11 +21,23 @@ const ERRORS = {
   invalid_session: 'Sesi berakhir. Masuk kembali ke PRASARA.',
 };
 
-// Halaman catatan asli transaksi yang disimpan dari draf asisten.
+// Halaman catatan asli transaksi yang disimpan dari draf asisten (null = menu tidak tersedia untuk peran/bisnis ini).
 function sourceHref(kos, draft) {
-  if (pathAllowed(kos, '/kas')) return '/kas';
-  return '/pengeluaran?bulan=' + String(draft.tanggal).slice(0, 7);
+  const path = draftSourcePath(draft);
+  if (['expenses', 'cash_entries'].includes(draft.ref_table) && !pathAllowed(kos, '/kas')) {
+    return '/pengeluaran?bulan=' + String(draft.tanggal).slice(0, 7);
+  }
+  return pathAllowed(kos, path.split('?')[0]) ? path : null;
 }
+
+// Kemampuan tahap 2 mengikuti jenis bisnis & modul aktif (daftar dari database).
+const READ_CAPS = [['cari_produk', 'barang & stok'], ['kontak', 'kasbon & utang'], ['penjualan', 'laporan penjualan'],
+  ['saran_belanja', 'saran belanja'], ['pendidikan', 'tagihan peserta']];
+const DRAFT_CAPS = [['draf_pembelian', 'pembelian dari nota'], ['draf_penjualan', 'penjualan'], ['draf_bayar_kontak', 'terima kasbon / bayar utang'],
+  ['draf_stok', 'penyesuaian stok'], ['draf_produk', 'barang baru / ubah harga'], ['draf_bayar_peserta', 'pembayaran tagihan peserta']];
+const pick = (list, tools) => list.filter(([key]) => (tools || []).includes(key)).map(([, label]) => ', ' + label).join('');
+const readCaps = (tools) => pick(READ_CAPS, tools);
+const draftCaps = (tools) => pick(DRAFT_CAPS, tools);
 
 export default function BusinessAssistant({ kos, session, version }) {
   const [status, setStatus] = useState(null);
@@ -140,8 +152,8 @@ export default function BusinessAssistant({ kos, session, version }) {
             disabled={busy} onClick={() => !status.allow_drafts && changeMode(true)}>Baca + Pratinjau</button>
         </div>
         <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>
-          <li><b>Baca</b>: laba rugi, neraca, arus kas, dan daftar catatan biaya & kas.</li>
-          <li><b>Pratinjau</b>: asisten menyiapkan draf biaya, prive, atau pendapatan lain lengkap dengan jurnal dan peringatan dobel.</li>
+          <li><b>Baca</b>: laba rugi, neraca, arus kas, catatan biaya & kas{readCaps(status.tools)}.</li>
+          <li><b>Pratinjau</b>: asisten menyiapkan draf (biaya, prive, pendapatan lain, setoran modal, kas ↔ bank{draftCaps(status.tools)}) lengkap dengan jurnal dan peringatan dobel. Draf diuji ke aturan PRASARA yang sama dengan menu aslinya.</li>
           <li>Draf <b>belum tercatat</b>. Transaksi baru masuk Kas, Pembukuan, dan laporan setelah Anda membuka tautan draf dan menekan <b>Simpan</b> di sini.</li>
         </ul>
       </div>
@@ -168,7 +180,7 @@ export default function BusinessAssistant({ kos, session, version }) {
           </ol>
         </details>
         <p className="small muted" style={{ margin: 0 }}>Gemini: menambah server khusus saat ini hanya untuk akun pribadi di Amerika Serikat, jadi belum bisa dipakai dari Indonesia. Tidak ada biaya API: AI dibayar lewat langganan chat Anda sendiri.</p>
-        <p className="small muted" style={{ margin: 0 }}>Contoh perintah: “Siapkan pratinjau biaya listrik Rp200.000 hari ini dibayar tunai.”</p>
+        <p className="small muted" style={{ margin: 0 }}>Contoh perintah: “Siapkan pratinjau biaya listrik Rp200.000 hari ini dibayar tunai.” atau kirim foto nota supplier lalu tulis “Buat draf pembelian dari nota ini, barang sudah datang, bayar tunai.”</p>
       </div>
     </ModuleSection>}
 
@@ -177,12 +189,12 @@ export default function BusinessAssistant({ kos, session, version }) {
       {status.drafts.length ? <ul className="stack" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
         {status.drafts.map((d) => <li key={d.id} className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
           <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-            <b>{draftKind(d.jenis)} · {rp(d.jumlah)}</b>
-            <div className="small muted">{tgl(d.tanggal)} · {d.akun === 'bank' ? 'Bank' : 'Kas'}{d.kategori ? ' · ' + d.kategori : ''}{d.keterangan ? ' · ' + d.keterangan : ''}</div>
+            <b>{draftTitle(d)}{d.jumlah ? ' · ' + rp(d.jumlah) : ''}</b>
+            <div className="small muted">{tgl(d.tanggal)}{d.akun ? ' · ' + (d.akun === 'bank' ? 'Bank' : 'Kas') : ''}{d.kategori ? ' · ' + d.kategori : ''}{d.ref_label ? ' · ' + d.ref_label : ''}{d.keterangan ? ' · ' + d.keterangan : ''}</div>
             <div className="small muted">{sourceLabel(d.client)} · {draftStatus(d)}</div>
           </div>
           {d.status === 'menunggu' && !d.kedaluwarsa && <button type="button" className="sm primary" onClick={() => setDraftId(d.id)}>Periksa</button>}
-          {d.status === 'disimpan' && <Link className="btn sm" href={sourceHref(kos, d)}>Lihat catatan</Link>}
+          {d.status === 'disimpan' && sourceHref(kos, d) && <Link className="btn sm" href={sourceHref(kos, d)}>Lihat catatan</Link>}
         </li>)}
       </ul> : <Empty title="Belum ada draf" text="Minta asisten menyiapkan pratinjau transaksi, lalu periksa di sini." />}
     </ModuleSection>}
@@ -268,13 +280,18 @@ function DraftReview({ id, kos, onDone }) {
     return <>{head}<div className="notice">Draf ini untuk bisnis <b>{draft.business_name}</b>.{' '}
       {other && <button type="button" className="sm primary" onClick={() => pickKos(other.id)}>Pindah ke bisnis itu</button>}</div></>;
   }
-  if (saved) return <>{head}<div className="notice" role="status">
-    ✓ {draftKind(draft.jenis)} {rp(draft.jumlah)} tercatat{saved.jurnal_seimbang ? ' dan jurnal seimbang' : ''}.{' '}
-    <Link href={sourceHref(kos, draft)} style={{ textDecoration: 'underline' }}>Lihat catatan</Link>
-    {' · '}<button type="button" className="sm" onClick={close}>Selesai</button>
-  </div></>;
+  if (saved) {
+    const href = sourceHref(kos, { ...draft, ref_table: saved.ref_table, ref_id: saved.ref_id, ref_label: saved.hasil?.number || saved.hasil?.nama });
+    const amount = saved.hasil?.total ?? draft.jumlah;
+    return <>{head}<div className="notice" role="status">
+      ✓ {draftTitle(draft)}{amount ? ' ' + rp(amount) : ''} tercatat{saved.jurnal_seimbang ? ' dan jurnal seimbang' : ''}.{' '}
+      {href && <Link href={href} style={{ textDecoration: 'underline' }}>Lihat catatan</Link>}
+      {' · '}<button type="button" className="sm" onClick={close}>Selesai</button>
+    </div></>;
+  }
 
   const check = draft.check || {};
+  if (!SIMPLE_KINDS.has(draft.jenis)) return <>{head}<DraftCheck draft={draft} check={check} busy={busy} decide={decide} close={close} /></>;
   const open = draft.status === 'menunggu' && !draft.kedaluwarsa;
   return <>
     {head}
@@ -314,4 +331,54 @@ function DraftReview({ id, kos, onDone }) {
       {!open && <div><button type="button" className="sm" onClick={close}>Tutup</button></div>}
     </div>
   </>;
+}
+
+// Kartu pemeriksaan umum untuk draf tahap 2 (pembelian, penjualan, stok, barang, kasbon/utang, tagihan peserta).
+// Angka & jurnal berasal dari uji coba fungsi resmi PRASARA di server (dibatalkan), jadi sama dengan saat disimpan.
+function DraftCheck({ draft, check, busy, decide, close }) {
+  const open = draft.status === 'menunggu' && !draft.kedaluwarsa;
+  const blocked = open && check.ok === false;
+  return <div className="stack">
+    {!open && <div className="notice small">Draf ini {draftStatus(draft).toLowerCase()}.</div>}
+    <dl>
+      <dt>Bisnis</dt><dd>{draft.business_name}</dd>
+      <dt>Jenis</dt><dd>{draftKind(draft.jenis)}</dd>
+      <dt>Ringkasan</dt><dd style={{ overflowWrap: 'anywhere' }}><b>{check.title || draftTitle(draft)}</b></dd>
+      {(check.rows || []).map((row) => <Fragment key={row.label}>
+        <dt>{row.label}</dt><dd style={{ overflowWrap: 'anywhere' }}>{row.rp ? rp(row.value) : String(row.value ?? '-')}</dd>
+      </Fragment>)}
+      {!check.rows?.length && draft.jumlah ? <><dt>Jumlah</dt><dd><b>{rp(draft.jumlah)}</b></dd></> : null}
+      <dt>Tanggal</dt><dd>{tgl(draft.tanggal)}</dd>
+      {draft.keterangan && <><dt>Keterangan</dt><dd style={{ overflowWrap: 'anywhere' }}>{draft.keterangan}</dd></>}
+      <dt>Dari</dt><dd>{sourceLabel(draft.client)}</dd>
+    </dl>
+    {check.items?.length > 0 && <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>
+      {check.items.map((item, index) => <li key={index} style={{ overflowWrap: 'anywhere' }}>
+        <b>{item.nama || item.satuan}</b>
+        {item.jumlah != null && <> · {Number(item.jumlah).toLocaleString('id-ID')} {item.satuan}{item.harga != null ? ' × ' + rp(item.harga) : ''}{item.subtotal != null ? ' = ' + rp(item.subtotal) : ''}</>}
+        {item.jumlah == null && item.nama && item.isi != null && <> · isi {Number(item.isi).toLocaleString('id-ID')}</>}
+        {item.harga_ecer != null && item.jumlah == null && <> · jual {rp(item.harga_ecer)}{Number(item.harga_grosir) > 0 ? ' · grosir ' + rp(item.harga_grosir) : ''}</>}
+        {item.modal_lama != null && <div className="muted">Modal sebelumnya {rp(item.modal_lama)}{item.perubahan_modal_pct ? ` (${item.perubahan_modal_pct > 0 ? '+' : ''}${item.perubahan_modal_pct}%)` : ''}{item.harga_jual ? ` · harga jual ${rp(item.harga_jual)}` : ''}{item.margin_pct != null ? ` · margin ${item.margin_pct}%` : ''}</div>}
+        {item.harga_manual && <span className="muted"> · harga manual</span>}
+      </li>)}
+    </ul>}
+    {check.effect && <p className="small" style={{ margin: 0 }}><b>Dampak:</b> {check.effect}</p>}
+    {check.journal?.length > 0 && <table className="small">
+      <thead><tr><th>Akun jurnal</th><th style={{ textAlign: 'right' }}>Debit</th><th style={{ textAlign: 'right' }}>Kredit</th></tr></thead>
+      <tbody>{check.journal.map((line) => <tr key={line.akun}>
+        <td>{line.akun}</td><td style={{ textAlign: 'right' }}>{Number(line.debit) ? rp(line.debit) : ''}</td><td style={{ textAlign: 'right' }}>{Number(line.kredit) ? rp(line.kredit) : ''}</td>
+      </tr>)}</tbody>
+    </table>}
+    {(check.problems || []).map((p, index) => <div key={index} className="notice bad small">{p.message}</div>)}
+    {(check.warnings || []).map((w, index) => <div key={index} className="notice small">{w.message}</div>)}
+    {check.duplicates?.length > 0 && <ul className="small muted" style={{ margin: 0 }}>
+      {check.duplicates.map((x, index) => <li key={index}>{x.sumber}{x.tanggal ? ': ' + tgl(x.tanggal) : ''}{x.jumlah ? ' · ' + rp(x.jumlah) : ''}{x.keterangan ? ' · ' + x.keterangan : ''}</li>)}
+    </ul>}
+    {open && <div className="row">
+      <button type="button" className="primary" disabled={busy || blocked} onClick={() => decide('simpan')}>{busy ? 'Menyimpan…' : 'Simpan transaksi'}</button>
+      <button type="button" disabled={busy} onClick={() => decide('tolak')}>Tolak</button>
+    </div>}
+    {blocked && <p className="small muted" style={{ margin: 0 }}>Data berubah sejak draf dibuat. Perbaiki di menu terkait atau minta asisten membuat draf baru.</p>}
+    {!open && <div><button type="button" className="sm" onClick={close}>Tutup</button></div>}
+  </div>;
 }
