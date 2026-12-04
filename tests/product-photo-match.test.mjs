@@ -27,3 +27,13 @@ test('blank or unrelated photos have no product result', () => {
   assert.deepEqual(matchProductPhoto('Kemasan baru halal', [goreng, korean, aqua, large]), []);
   assert.deepEqual(matchProductPhoto('Aqua air mineral 600 ml', [{ ...aqua, active: false }]), []);
 });
+
+test('live camera suggests a product only after it leads two frames clearly', async () => {
+  const { liveSuggestion } = await import('../lib/product-photo-match.mjs');
+  const all = [goreng, korean, aqua, large];
+  assert.equal(liveSuggestion(['Mie Sedaap KOREAN SPICY 87 GR'], all).sure, null);
+  assert.equal(liveSuggestion(['Mie Sedaap KOREAN SPICY 87 GR', '', 'SEDAAP korean spicy'], all).sure.id, korean.id);
+  assert.equal(liveSuggestion(['', '', ''], all).candidates.length, 0);
+  // Brand only (variant not readable): candidates may appear, but nothing is marked sure.
+  assert.equal(liveSuggestion(['Mie Sedaap', 'Mie Sedaap'], all).sure, null);
+});
