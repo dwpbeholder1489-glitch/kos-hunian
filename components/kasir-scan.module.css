@@ -196,3 +196,15 @@
 .missAdd { border: 0; background: linear-gradient(180deg, #16a34a, #15803d); color: #fff; }
 .missSkip { justify-self: center; border: 0; background: none; color: #31453d; font-weight: 600; text-decoration: underline; min-height: 36px; padding: 0 8px; }
 .missNote { color: #7f1d1d; font-size: 13px; }
+
+/* Isi harga yang masih kosong langsung dari layar pindai */
+.fill { display: grid; gap: 8px; margin-top: 8px; color: #14251f; }
+.fill label { display: grid; gap: 4px; }
+.fill small { color: #64746d; font-size: 13px; }
+.fillBox { display: flex; align-items: center; gap: 6px; padding: 0 12px; min-height: 48px; border: 1px solid #dce7e0; border-radius: 12px; background: #fff; }
+.fillBox i { font-style: normal; font-weight: 700; color: #64746d; }
+.fillBox input { flex: 1; min-width: 0; border: 0; padding: 8px 0; background: none; font-size: 18px; font-weight: 700; outline: none; }
+.fillBox:focus-within { border-color: #15803d; box-shadow: 0 0 0 3px rgba(21,128,61,.15); }
+.fill button { min-height: 48px; border: 0; border-radius: 12px; background: #15803d; color: #fff; font-weight: 700; font-size: 16px; }
+.fill button:disabled { opacity: .55; }
+.fill em { font-style: normal; color: #b91c1c; font-size: 14px; }

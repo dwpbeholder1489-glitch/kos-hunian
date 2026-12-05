@@ -41,7 +41,7 @@ const Icon = ({ n, size = 22 }) => <svg width={size} height={size} viewBox="0 0 
 const round3 = (n) => Math.round(Number(n) * 1000) / 1000;
 
 export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unitsFor, priceOf, lookup, onAdd, previewAdd, onLine, onRemove, onClose, onOpenCart,
-  canRegister = false, cats = [], onLinkBarcode, onCreateProduct }) {
+  canRegister = false, cats = [], onLinkBarcode, onCreateProduct, onFillPrice = null }) {
   const [reg, setReg] = useState(null); // { code, start } — daftarkan barcode belum terdaftar
   const [video, setVideo] = useState(null);
   const [facing, setFacing] = useState('environment');
@@ -68,6 +68,7 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
   const refreshing = useRef(false);
   const closed = useRef(false);
   const [reloadBusy, setReloadBusy] = useState(false);
+  const [fill, setFill] = useState({ value: '', busy: false, error: '' }); // isi harga kosong dari layar pindai
   paused.current = opts || editPrice || Boolean(reg) || found?.reason === 'katalog';
 
   useEffect(() => {
@@ -114,6 +115,7 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
     const unit = hit.unit || units[0];
     if (!unit || !(priceOf(unit) > 0)) {
       playScanError();
+      setFill({ value: '', busy: false, error: '' });
       setFound({ unknown: code, reason: 'harga', product: hit.product, unit });
       return;
     }
@@ -193,6 +195,23 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
     else setFound({ product: p, unit: u, code, added: true, saved: true });
   }
 
+  // Isi harga eceran yang masih kosong → katalog dimuat ulang, barang masuk keranjang, kamera aktif lagi.
+  async function submitFill(event) {
+    event.preventDefault();
+    const target = found;
+    const value = Number(fill.value.replace(/\D/g, ''));
+    if (!target?.product || !target.unit || !(value > 0) || fill.busy) return;
+    setFill((f) => ({ ...f, busy: true, error: '' }));
+    try {
+      const hit = await onFillPrice(target.product, target.unit.name, value);
+      if (closed.current) return;
+      setFill({ value: '', busy: false, error: '' });
+      registered({ ...hit, add: true }, target.unknown);
+    } catch (e) {
+      setFill((f) => ({ ...f, busy: false, error: e?.message || 'Harga belum tersimpan. Coba lagi.' }));
+    }
+  }
+
   async function reloadRegistered() {
     if (refreshing.current) return;
     refreshing.current = true;
@@ -258,7 +277,18 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
           <Icon n="alert" />
           <div>
             <b>{`Harga ${found.unit?.name || ''} ${found.product?.name || ''} belum diisi`}</b>
-            <span>{found.registered ? 'Barcode sudah tersimpan. ' : ''}Isi harga jualnya di Barang & stok agar bisa dijual.</span>
+            <span>{found.registered ? 'Barcode sudah tersimpan. ' : ''}{onFillPrice && found.product && found.unit ? 'Isi harga jualnya di sini agar bisa langsung dijual.' : 'Isi harga jualnya di Barang & stok agar bisa dijual.'}</span>
+            {onFillPrice && found.product && found.unit && <form className={css.fill} onSubmit={submitFill}>
+              <label>
+                <small>Harga jual per {found.unit.name}</small>
+                <span className={css.fillBox}><i>Rp</i><input inputMode="numeric" enterKeyHint="done" autoComplete="off" aria-label={`Harga jual per ${found.unit.name}`}
+                  placeholder="0" value={fill.value} disabled={fill.busy}
+                  onChange={(e) => { const digits = e.target.value.replace(/\D/g, '').slice(0, 12); setFill({ value: digits ? Number(digits).toLocaleString('id-ID') : '', busy: false, error: '' }); }} /></span>
+              </label>
+              <button type="submit" disabled={fill.busy || !fill.value}>{fill.busy ? 'Menyimpan…' : 'Simpan & Tambahkan'}</button>
+              {fill.error && <em role="alert">{fill.error}</em>}
+              <small>Harga eceran tersimpan di Barang &amp; stok. Harga grosir tetap diatur di sana.</small>
+            </form>}
           </div>
         </div>}
 
