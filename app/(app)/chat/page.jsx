@@ -13,6 +13,7 @@ import { errMsg } from '@/lib/format';
 import { canArea, isEducation } from '@/lib/business';
 import { CONV_STATUS, fmtDay, fmtTime } from '@/lib/tracking';
 import StaffChat from '@/components/chat/StaffChat';
+import ChatThreadBoundary from '@/components/chat/ChatRecovery';
 import EducationCommunication from '@/components/chat/EducationCommunication';
 import styles from '@/components/chat/chat.module.css';
 
@@ -111,7 +112,9 @@ function CustomerChatPage() {
     {setup && settings && <ChatSettings kosId={kosId} kos={kos} enabled={d.enabled} onSaved={() => { setSetup(false); load(); }} />}
     <div className={`${styles.layout} ${!wide && sel ? styles.single : ''}`}>
       {showList && list}
-      {sel ? <StaffChat key={sel} convId={sel} kosId={kosId} fullscreen={!wide} onBack={wide ? null : () => pick(null)} onChanged={load} />
+      {sel ? <ChatThreadBoundary key={sel} onBack={() => pick(null)}>
+        <StaffChat convId={sel} kosId={kosId} fullscreen={!wide} onBack={wide ? null : () => pick(null)} onChanged={load} />
+      </ChatThreadBoundary>
         : wide && <div className="panel muted" style={{ alignSelf: 'start' }}>Pilih percakapan di kiri untuk membalas.</div>}
     </div>
   </>;

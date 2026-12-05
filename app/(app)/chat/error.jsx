@@ -1,14 +1,11 @@
 'use client';
 
 import Link from 'next/link';
+import { ChatRecovery } from '@/components/chat/ChatRecovery';
 
-export default function ChatError() {
-  return <section className="panel stack" role="alert">
-    <h1>Chat pelanggan belum dapat dibuka</h1>
-    <p>Coba muat ulang untuk membuka percakapan kembali.</p>
-    <div className="row">
-      <button className="primary" type="button" onClick={() => window.location.reload()}>Muat ulang</button>
-      <Link href="/buka">Kembali ke beranda</Link>
-    </div>
-  </section>;
+export default function ChatError({ error }) {
+  return <div className="stack">
+    <ChatRecovery error={error} />
+    <Link href="/buka">Kembali ke beranda</Link>
+  </div>;
 }
