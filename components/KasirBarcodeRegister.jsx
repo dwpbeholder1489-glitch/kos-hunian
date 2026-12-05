@@ -3,7 +3,7 @@
 // Kasir › layar pindai: barcode belum terdaftar → hubungkan ke barang yang ada / buat barang baru / abaikan
 // (permintaan pemilik 5 Des 2026). Server: barcode_link (barcode tambahan, tidak menimpa) & product_save (barang baru).
 // Hanya tampilan & isian; penyimpanan lewat onLink/onCreate dari halaman Kasir (keranjang tidak disentuh di sini).
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import ListThumb from '@/components/media/ListThumb';
 import { angka, parseRp, rp } from '@/lib/format';
 import css from './kasir-register.module.css';
@@ -26,7 +26,10 @@ const I = {
 const Icon = ({ n, size = 22 }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{I[n]}</svg>;
 
 const norm = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
-const numIn = (v) => { const n = Number(String(v ?? '').replace(/\./g, '').replace(',', '.')); return Number.isFinite(n) ? n : NaN; };
+function numIn(value) {
+  const text = String(value).trim();
+  return /^(?:\d+(?:[.,]\d{0,3})?|[.,]\d{1,3})$/.test(text) ? Number(text.replace(',', '.')) : NaN;
+}
 
 function AddToggle({ on, setOn, label }) {
   return (
@@ -41,6 +44,7 @@ function AddToggle({ on, setOn, label }) {
 export default function KasirBarcodeRegister({ code, kosName, start = 'pick', products, unitsFor, thumbs = {}, cats = [], priceOf, onLink, onCreate, onDone, onCancel }) {
   const [view, setView] = useState(start); // pick | link | new
   const [busy, setBusy] = useState(false);
+  const saving = useRef(false);
   const [error, setError] = useState('');
   const [addOn, setAddOn] = useState(() => { try { return localStorage.getItem(ADD_KEY) !== '0'; } catch { return true; } });
   // hubungkan
@@ -60,19 +64,21 @@ export default function KasirBarcodeRegister({ code, kosName, start = 'pick', pr
   const chosenUnit = pickUnits.find((u) => u.name === pickUnit) || null;
 
   async function saveLink() {
-    if (!pick || !chosenUnit || busy) return;
+    if (!pick || !chosenUnit || saving.current) return;
+    saving.current = true;
     setBusy(true); setError('');
     try {
       const hit = await onLink(pick, chosenUnit.name, code);
       onDone({ ...hit, add: addOn });
     } catch (e) { setError(e?.message || 'Barcode belum tersimpan. Coba lagi.'); }
+    saving.current = false;
     setBusy(false);
   }
 
   const isi = numIn(f.isi);
-  const hasIsi = String(f.isi).trim() !== '' && isi > 1;
+  const hasIsi = isi > 0 && isi !== 1;
   async function saveNew() {
-    if (busy) return;
+    if (saving.current) return;
     const name = f.name.trim(); const unit = f.unit.trim(); const base = (f.base || '').trim();
     const cost = f.cost.trim() ? parseRp(f.cost) : 0; const price = f.price.trim() ? parseRp(f.price) : 0;
     const stock = f.stock.trim() ? numIn(f.stock) : 0;
@@ -85,11 +91,13 @@ export default function KasirBarcodeRegister({ code, kosName, start = 'pick', pr
     else if (!(cost >= 0) || !(price >= 0)) msg = 'Harga harus angka.';
     else if (!(stock >= 0)) msg = 'Stok harus angka 0 atau lebih.';
     if (msg) { setError(msg); return; }
+    saving.current = true;
     setBusy(true); setError('');
     try {
       const hit = await onCreate({ name, cat: f.cat || null, unit, isi: hasIsi ? isi : null, base: hasIsi ? base : unit, cost, price, stock, code });
-      onDone({ ...hit, add: addOn && price > 0 });
+      onDone({ ...hit, add: addOn });
     } catch (e) { setError(e?.message || 'Produk belum tersimpan. Coba lagi.'); }
+    saving.current = false;
     setBusy(false);
   }
 
@@ -99,7 +107,7 @@ export default function KasirBarcodeRegister({ code, kosName, start = 'pick', pr
   return (
     <div className={css.wrap} role="dialog" aria-modal="true" aria-label={`Kasir · ${title}`}>
       <header className={css.head}>
-        <button type="button" onClick={back} aria-label="Kembali"><Icon n="back" size={26} /></button>
+        <button type="button" onClick={back} disabled={busy} aria-label="Kembali"><Icon n="back" size={26} /></button>
         <div><b>{kosName}</b><small>Kasir · {title}</small></div>
       </header>
 

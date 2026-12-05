@@ -29,8 +29,8 @@
 .side button[aria-pressed="true"] { background: #16a34a; border-color: #bbf7d0; }
 .hint { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; max-width: calc(100% - 24px); padding: 9px 16px; border-radius: 999px; background: rgba(10,20,15,.72); color: #fff; font-size: 14px; font-weight: 600; }
 .hint span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hintBad { white-space: normal; border-radius: 14px; background: rgba(127,29,29,.88); }
-.hintBad span { white-space: normal; }
+.hintBad { width: max-content; flex-wrap: wrap; white-space: normal; border-radius: 14px; background: rgba(127,29,29,.88); }
+.hintBad span { flex: 1 1 70%; white-space: normal; }
 .hint button { flex: none; border: 0; border-radius: 999px; padding: 4px 10px; background: #fff; color: #7f1d1d; font-weight: 700; }
 
 .body { flex: 1; min-height: 0; overflow-y: auto; margin-top: -16px; padding: 12px 12px 8px; border-radius: 20px 20px 0 0; background: #f4f7f5; position: relative; }

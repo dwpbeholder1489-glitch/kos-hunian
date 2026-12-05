@@ -46,3 +46,24 @@ test('typing targets are left alone', () => {
   assert.equal(isTypingTarget({ tagName: 'BUTTON' }), false);
   assert.equal(isTypingTarget(null), false);
 });
+
+test('Tab terminates each intended scan, including repeats of the same label', () => {
+  const codes = [];
+  const wedge = createWedge((code) => codes.push(code));
+  assert.equal(type(wedge, 'Pack-6', 100, 10, 'Tab'), true);
+  assert.equal(type(wedge, 'Pack-6', 180, 10, 'Tab'), true);
+  assert.deepEqual(codes, ['Pack-6', 'Pack-6']);
+});
+
+test('overflow, skipped focus and navigation keys cannot submit fragments', () => {
+  const codes = [];
+  const wedge = createWedge((code) => codes.push(code), { maxLength: 6 });
+  assert.equal(type(wedge, 'X123456', 100, 5), false);
+  for (const [i, key] of [...'ABC'].entries()) wedge({ key, time: 200 + i });
+  wedge.reset();
+  assert.equal(wedge({ key: 'Enter', time: 205 }), false);
+  for (const [i, key] of [...'XYZ'].entries()) wedge({ key, time: 300 + i });
+  wedge({ key: 'ArrowLeft', time: 305 });
+  assert.equal(wedge({ key: 'Enter', time: 306 }), false);
+  assert.deepEqual(codes, []);
+});

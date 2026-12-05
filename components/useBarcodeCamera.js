@@ -20,7 +20,7 @@ export function cameraMessage(error) {
 }
 
 // onCode(code) boleh async; selama berjalan pembacaan berhenti. paused = ref boolean (mis. sedang membaca foto).
-export function useBarcodeCamera({ video, format, onCode, paused, facing = 'environment', attempt = 0 }) {
+export function useBarcodeCamera({ video, format, onCode, onFrame, paused, facing = 'environment', attempt = 0 }) {
   const [camera, setCamera] = useState({ mode: 'loading', message: 'Membuka kamera…' });
   const [preview, setPreview] = useState(false);
   const [zoom, setZoom] = useState(null);
@@ -30,6 +30,8 @@ export function useBarcodeCamera({ video, format, onCode, paused, facing = 'envi
   const busy = useRef(false);
   const codeRef = useRef(onCode);
   codeRef.current = onCode;
+  const frameRef = useRef(onFrame);
+  frameRef.current = onFrame;
 
   useEffect(() => {
     if (!video) return;
@@ -69,10 +71,13 @@ export function useBarcodeCamera({ video, format, onCode, paused, facing = 'envi
           if (reader.usingNative && Date.now() - lastNativeRead >= NO_READ_MS) await reader.useFallback();
           const code = await reader.read(element);
           if (signal.aborted) return;
-          if (code && !paused?.current) {
+          const accepted = paused?.current ? false : frameRef.current?.(code);
+          if (code) {
             lastNativeRead = Date.now();
-            busy.current = true;
-            try { await codeRef.current?.(code); } finally { busy.current = false; }
+            if (accepted !== false) {
+              busy.current = true;
+              try { await codeRef.current?.(code); } finally { busy.current = false; }
+            }
           }
         }
       } catch {
