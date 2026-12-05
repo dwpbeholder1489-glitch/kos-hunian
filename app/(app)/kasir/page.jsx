@@ -950,16 +950,21 @@ function Checkout({ kos, kosId, d, tier, cart, setCart, lead, contact, setContac
         const autoWholesale = c.auto && c.price < regularWithBreak;
         return (
           <div className={detailStyles.item} key={c.key} data-open={opened}>
-            <span className={detailStyles.thumb}>{thumbOf(c.product_id) ? <ListThumb path={thumbOf(c.product_id)} size={64} radius={10} /> : <span className="pos-ini" aria-hidden="true">{c.name.trim().slice(0, 1).toUpperCase()}</span>}</span>
-            <div className={detailStyles.name}>
-              <b>{c.name}</b>
-              <span className={detailStyles.meta}>
-                <span className={detailStyles.stock} data-over={over}>Stok: {angka(stockInUnit)} {unitShort(c.unit).toLowerCase()}</span>
-                {baseAmount !== 1 && <span>Isi: {angka(baseAmount)} {unitBase}/{unitShort(c.unit).toLowerCase()}</span>}
-              </span>
+            <div className={detailStyles.top}>
+              <span className={detailStyles.thumb}>{thumbOf(c.product_id) ? <ListThumb path={thumbOf(c.product_id)} size={52} radius={10} /> : <span className="pos-ini" aria-hidden="true">{c.name.trim().slice(0, 1).toUpperCase()}</span>}</span>
+              <div className={detailStyles.name}>
+                <div className={detailStyles.head}>
+                  <b>{c.name}</b>
+                  <span className={detailStyles.price}><b><span>{rp(c.price)}</span>/{unitShort(c.unit).toLowerCase()}</b>{!c.auto && <small>manual</small>}</span>
+                </div>
+                <span className={detailStyles.meta}>
+                  <span className={detailStyles.stock} data-over={over}>Stok: {angka(stockInUnit)} {unitShort(c.unit).toLowerCase()}</span>
+                  {baseAmount !== 1 && <span>Isi: {angka(baseAmount)} {unitBase}/{unitShort(c.unit).toLowerCase()}</span>}
+                </span>
+              </div>
+              <button type="button" className={detailStyles.kebab} aria-expanded={opened} aria-label={`Pilihan lain ${c.name}`} onClick={() => setLineOpen(opened ? null : c.key)}>⋮</button>
             </div>
-            <div className={detailStyles.price}><b><span>{rp(c.price)}</span>/{unitShort(c.unit).toLowerCase()}</b>{!c.auto && <small>manual</small>}</div>
-            <button type="button" className={detailStyles.kebab} aria-expanded={opened} aria-label={`Pilihan lain ${c.name}`} onClick={() => setLineOpen(opened ? null : c.key)}>⋮</button>
+            <div className={detailStyles.bottom}>
             <div className={detailStyles.controls}>
               <div className="qtybox">
                 <button aria-label={`Kurangi ${c.name}`} onClick={() => (c.qty <= 1 ? delLine(c.key) : setLine(c.key, { qty: Math.round((c.qty - 1) * 1000) / 1000 }))}>−</button>
@@ -978,6 +983,7 @@ function Checkout({ kos, kosId, d, tier, cart, setCart, lead, contact, setContac
               ))}</div>
             </div>}
             <div className={detailStyles.amounts}><small>Subtotal</small><b className={detailStyles.value}>{rp(c.qty * c.price)}</b></div>
+            </div>
             {cost?.below && <span className={detailStyles.warning + ' ' + detailStyles.full} role="status">Harga jual di bawah HPP.</span>}
             <div className={detailStyles.full}>
             {opened && <div className={detailStyles.detail}>

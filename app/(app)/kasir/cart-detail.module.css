@@ -33,37 +33,42 @@
 .scanBtn { flex:none; width:48px; min-height:46px; padding:0; display:grid; place-items:center; border:1px solid var(--line); border-radius:10px; background:var(--surface); color:var(--gold-fg,var(--gold)); }
 
 .items { display:grid; gap:8px; container:cartitems / inline-size; }
-.item { display:grid; grid-template-columns:64px minmax(min(96px,30cqi),1fr) minmax(0,auto) 28px; grid-template-areas:"thumb name price kebab" "ctrl ctrl amt amt" "units units units units" "full full full full"; align-items:start; gap:8px 8px; min-width:0; padding:10px; border:1px solid var(--line); border-radius:14px; background:var(--surface); overflow-wrap:anywhere; }
-@container cartitems (min-width:520px) {
-  .item { grid-template-columns:64px auto minmax(0,1fr) minmax(0,auto) 28px; grid-template-areas:"thumb name name price kebab" "ctrl ctrl units amt amt" "full full full full full"; }
-}
-.thumb { grid-area:thumb; width:64px; height:64px; border-radius:10px; overflow:hidden; display:grid; place-items:center; background:var(--sunk); }
-.thumb :global(.pos-ini) { width:64px; height:64px; display:grid; place-items:center; font-size:1.4rem; }
-.name { grid-area:name; min-width:0; display:grid; gap:5px; }
-.name > b { font-size:.98rem; line-height:1.25; }
-.meta { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; color:var(--muted); font-size:.82rem; }
-.stock { white-space:nowrap; padding:2px 8px; border-radius:7px; background:#dcf3e3; color:#166534; font-weight:700; }
+.item { display:grid; gap:8px; min-width:0; padding:10px; border:1px solid var(--line); border-radius:14px; background:var(--surface); overflow-wrap:anywhere; }
+/* Baris atas: foto · nama (memanjang dulu, harga di kanan; turun bila tidak cukup) · ⋮ */
+.top { display:flex; align-items:flex-start; gap:10px; min-width:0; }
+.thumb { flex:none; width:52px; height:52px; border-radius:10px; overflow:hidden; display:grid; place-items:center; background:var(--sunk); }
+.thumb :global(.pos-ini) { width:52px; height:52px; display:grid; place-items:center; font-size:1.25rem; }
+.name { flex:1; min-width:0; display:grid; gap:4px; }
+.head { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:2px 10px; min-width:0; }
+.head > b { flex:0 1 auto; min-width:0; font-size:.93rem; line-height:1.25; overflow-wrap:break-word; }
+.meta { display:flex; flex-wrap:wrap; align-items:center; gap:3px 10px; color:var(--muted); font-size:.78rem; }
+.stock { white-space:nowrap; padding:1px 7px; border-radius:6px; background:#dcf3e3; color:#166534; font-weight:700; }
 .stock[data-over="true"] { background:#fde8e8; color:#b91c1c; }
-.price { grid-area:price; display:grid; justify-items:end; text-align:right; min-width:0; max-width:42cqi; }
-.price b { color:var(--gold-fg,var(--gold)); font-size:1rem; overflow-wrap:break-word; }
-.price b > span { white-space:nowrap; }
-.price small { color:var(--muted); font-size:.75rem; }
-.kebab { grid-area:kebab; width:28px; min-height:32px; padding:0; border:0; background:none; color:inherit; font-size:1.3rem; font-weight:700; line-height:1; }
-.controls { grid-area:ctrl; display:flex; align-items:center; gap:6px; min-width:0; }
-.controls :global(.qtybox) { flex:none; gap:0; padding:0; display:flex; align-items:center; border:1px solid var(--line); border-radius:10px; overflow:hidden; }
-.controls :global(.qtybox button) { min-width:40px; min-height:42px; padding:0; border:0; background:none; color:var(--gold-fg,var(--gold)); font-size:1.3rem; }
-.controls :global(.qtybox input) { flex:none; width:52px; min-height:42px; padding:2px; text-align:center; font-size:16px; font-weight:700; border:0; border-inline:1px solid var(--line); border-radius:0; }
-.calc { width:44px; min-height:44px; padding:0; display:grid; place-items:center; border:1px solid var(--line); border-radius:10px; background:var(--surface); color:var(--gold-fg,var(--gold)); }
+.price { flex:none; margin-inline-start:auto; display:flex; align-items:baseline; gap:4px; text-align:right; }
+.price b { color:var(--gold-fg,var(--gold)); font-size:.88rem; white-space:nowrap; }
+.price small { color:var(--muted); font-size:.72rem; }
+.kebab { flex:none; width:24px; min-height:30px; margin-inline-end:-4px; padding:0; border:0; background:none; color:inherit; font-size:1.2rem; font-weight:700; line-height:1; }
+/* Baris bawah: jumlah + kalkulator · Satuan Cepat · Subtotal (HP: satuan turun ke baris sendiri) */
+.bottom { display:flex; flex-wrap:wrap; align-items:center; gap:8px 10px; min-width:0; }
+.controls { flex:none; display:flex; align-items:center; gap:6px; min-width:0; }
+.controls :global(.qtybox) { flex:none; gap:0; padding:0; display:flex; align-items:center; border:1px solid var(--line); border-radius:9px; overflow:hidden; }
+.controls :global(.qtybox button) { min-width:36px; min-height:38px; padding:0; border:0; background:none; color:var(--gold-fg,var(--gold)); font-size:1.2rem; }
+.controls :global(.qtybox input) { flex:none; width:48px; min-height:38px; padding:2px; text-align:center; font-size:16px; font-weight:700; border:0; border-inline:1px solid var(--line); border-radius:0; }
+.calc { width:40px; min-height:40px; padding:0; display:grid; place-items:center; border:1px solid var(--line); border-radius:9px; background:var(--surface); color:var(--gold-fg,var(--gold)); }
 .calc[aria-expanded="true"] { background:var(--gold-soft); border-color:var(--gold); }
-.units { grid-area:units; display:grid; gap:4px; min-width:0; }
-.units > small { color:var(--muted); font-size:.8rem; }
+.units { order:3; flex:1 1 100%; display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; min-width:0; }
+.units > small { color:var(--muted); font-size:.74rem; }
 .units > div { display:flex; flex-wrap:wrap; gap:5px; }
-.units button { min-height:36px; min-width:48px; padding:3px 10px; border:1px solid #9fcfb0; border-radius:8px; background:var(--surface); color:#166534; font-weight:600; font-size:.86rem; }
+.units button { min-height:32px; min-width:42px; padding:2px 9px; border:1px solid #9fcfb0; border-radius:7px; background:var(--surface); color:#166534; font-weight:600; font-size:.8rem; }
 .units button[aria-pressed="true"] { background:#166534; border-color:#166534; color:#fff; font-weight:700; }
 .units button:focus-visible { outline:2px solid #16a34a; outline-offset:2px; }
-.amounts { grid-area:amt; justify-self:end; display:grid; justify-items:start; min-width:112px; padding:6px 10px; border-radius:10px; background:var(--sunk); }
-.amounts small { color:var(--muted); font-size:.78rem; }
-.value { font-size:1.08rem; color:var(--text); font-variant-numeric:tabular-nums; white-space:nowrap; }
+.amounts { margin-inline-start:auto; display:grid; justify-items:start; padding:4px 10px; border-radius:9px; background:var(--sunk); }
+.amounts small { color:var(--muted); font-size:.72rem; }
+.value { font-size:.98rem; color:var(--text); font-variant-numeric:tabular-nums; white-space:nowrap; }
+@container cartitems (min-width:520px) {
+  .units { order:0; flex:1 1 180px; }
+  .amounts { padding-inline-start:12px; border-inline-start:1px solid var(--line); border-radius:0 9px 9px 0; }
+}
 .full { grid-column:1 / -1; display:grid; gap:6px; min-width:0; }
 .full:empty { display:none; }
 .good { color:var(--good); font-size:.82rem; }
@@ -113,11 +118,6 @@
   .footer button { font-size:.92rem; }
 }
 @container cartpanel (max-width:330px) {
-  .item { grid-template-columns:56px minmax(0,1fr) 28px; grid-template-areas:"thumb name kebab" "thumb price price" "ctrl ctrl ctrl" "units units units" "full full full"; }
-  .thumb, .thumb :global(.pos-ini) { width:56px; height:56px; }
-  .price { justify-items:start; text-align:left; max-width:none; }
-  .controls { justify-content:space-between; }
-  .amounts { grid-area:auto; grid-column:1 / -1; justify-self:stretch; display:flex; justify-content:space-between; align-items:baseline; order:0; }
 }
 @container cartpanel (max-width:330px) {
   .toolbar { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
