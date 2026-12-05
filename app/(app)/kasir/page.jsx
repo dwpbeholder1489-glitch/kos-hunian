@@ -6,6 +6,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ScanButton } from '@/components/BarcodeScan';
 import KasirScanScreen from '@/components/KasirScanScreen';
+import KasirBarcodeRegister from '@/components/KasirBarcodeRegister';
+import { createPortal } from 'react-dom';
 import ProductPhotoButton from '@/components/ProductPhotoScan';
 import { playScanError, playScanSuccess, prepareScanSound } from '@/lib/scan-sound';
 import { createWedge, isTypingTarget } from '@/lib/scanner-wedge.mjs';
@@ -91,6 +93,7 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
   const [held, setHeld] = useState([]);      // transaksi ditahan (di perangkat ini)
   const [sheet, setSheet] = useState(null);
   const [scanOpen, setScanOpen] = useState(false); // layar pindai barcode layar penuh
+  const [quickNew, setQuickNew] = useState(null);   // + Barang baru: { name, code } isian awal
   const [cmd, setCmd] = useState({ k: '', n: 0 });  // perintah ke panel bayar: 'pay' | 'disc'
   const [lastSale, setLastSale] = useState(null);
   // nama kasir dari sesi (tetap ada saat offline)
@@ -291,6 +294,16 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
     return line.qty > 1 ? [{...line,qty:Math.round((line.qty-1)*1000)/1000}] : [];
   }),d,tier,contact || null));
   const canFavorite = canArea(kos,'stock') && !d.offline;
+  const canAddProduct = canArea(kos,'stock') && !d.offline; // + Barang baru (izin stok, perlu internet)
+  // Isian awal dari kotak cari: angka/kode tanpa spasi (≥6) = barcode, selain itu = nama barang.
+  const openQuickNew = (text = '') => {
+    const t = String(text || '').trim();
+    setQuickNew(/^[0-9A-Za-z-]{6,40}$/.test(t) && /\d/.test(t) && !/\s/.test(t) ? { code: t } : { name: t });
+  };
+  const quickDone = ({ product, unit, add: put }) => {
+    setQuickNew(null); setQ('');
+    if (put && basePrice(d, unit, tier, contact) > 0) add(product, unit);
+  };
   const toggleFavorite = async (product) => {
     if (!canFavorite || favoriteBusy) return;
     setFavoriteBusy(product.id);
@@ -380,6 +393,7 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
         <label className="pos-q"><PosIcon n="search" /><input type="search" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { prepareScanSound(); if (e.key === 'Enter') { e.preventDefault(); scanned(q, false); } }} placeholder="Cari produk (nama, kode, atau barcode)…" aria-label="Cari barang" /></label>
         <div className="pos-scan-actions">
           <button type="button" className={styles.scan} aria-label="Pindai barcode" onClick={() => { prepareScanSound(); setScanOpen(true); }}><NavIcon name="barcode" /></button>
+          {canAddProduct && <button type="button" className={styles.scan} aria-label="Tambah barang baru" title="+ Barang baru" data-guide-target="pos-new-product" onClick={() => openQuickNew('')}><NavIcon name="plus" /></button>}
           <ProductPhotoButton className={styles.scan} icon={<NavIcon name="photo" />} iconOnly purpose="cart" products={d.products} thumbs={thumbs}
             unitsFor={(product) => unitsOf(product, d.units).map((unit) => ({ ...unit, displayPrice: basePrice(d, unit, tier, contact) }))}
             onPick={(product, unit) => {
@@ -404,6 +418,7 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
         </div>
       </div>
       {shown.length === 0 ? <Empty title={d.products.length ? 'Barang tidak ditemukan' : 'Belum ada barang'}>
+        {canAddProduct && <button type="button" onClick={() => openQuickNew(q)}>+ Barang baru{q.trim() ? ` "${q.trim().slice(0, 30)}"` : ''}</button>}
         {!d.products.length && canArea(kos,'stock') && <Link href="/barang">Buka Barang &amp; Stok</Link>}
       </Empty> : <div className={styles.products} data-layout={layout}>{shown.slice(0,limit).map((product) => {
         const units = unitsOf(product,d.units);
@@ -465,6 +480,11 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
         lookup={lookup} onAdd={add} onLine={scanLine} onRemove={scanRemove}
         canRegister={canArea(kos, 'stock') && !d.offline} cats={d.cats || []} onLinkBarcode={linkBarcode} onCreateProduct={createProduct}
         onClose={() => setScanOpen(false)} onOpenCart={() => setScanOpen(false)} />}
+      {quickNew && typeof document !== 'undefined' && createPortal(<div className={styles.quickNew} data-scan-screen="">
+        <KasirBarcodeRegister quick start="new" prefill={quickNew} kosName={kos?.name || 'bisnis ini'} products={d.products} unitsFor={(product) => unitsOf(product, d.units)}
+          thumbs={thumbs} cats={d.cats || []} priceOf={(unit) => basePrice(d, unit, tier, contact)} onLink={linkBarcode} onCreate={createProduct}
+          onDone={quickDone} onCancel={() => setQuickNew(null)} />
+      </div>, document.body)}
       {sheet === 'cust' && <Sheet title="Pelanggan" onClose={() => setSheet(null)}>
         <CustPick contacts={d.contacts} value={contact} onPick={(id) => { setContact(id); setSheet(null); }} />
         <span className="small muted">Pelanggan wajib untuk kasbon. Untuk cara bayar lain opsional: harga khusus pelanggan (daftar harga) dan riwayat belanja ikut tercatat. Pelanggan baru bisa ditambah saat Bayar dengan Kasbon, atau di menu Pelanggan.</span>

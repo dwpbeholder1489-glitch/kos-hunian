@@ -3,6 +3,7 @@
 // Kasir › layar pindai: barcode belum terdaftar → hubungkan ke barang yang ada / buat barang baru / abaikan
 // (permintaan pemilik 5 Des 2026). Server: barcode_link (barcode tambahan, tidak menimpa) & product_save (barang baru).
 // Hanya tampilan & isian; penyimpanan lewat onLink/onCreate dari halaman Kasir (keranjang tidak disentuh di sini).
+// Mode cepat (`quick`, tombol + Barang baru di Kasir): tanpa barcode terpindai — barcode boleh diketik/discan ke kolomnya atau dikosongkan.
 import { useMemo, useState } from 'react';
 import ListThumb from '@/components/media/ListThumb';
 import { angka, parseRp, rp } from '@/lib/format';
@@ -38,7 +39,7 @@ function AddToggle({ on, setOn, label }) {
   );
 }
 
-export default function KasirBarcodeRegister({ code, kosName, start = 'pick', products, unitsFor, thumbs = {}, cats = [], priceOf, onLink, onCreate, onDone, onCancel }) {
+export default function KasirBarcodeRegister({ code = '', quick = false, prefill = {}, kosName, start = 'pick', products, unitsFor, thumbs = {}, cats = [], priceOf, onLink, onCreate, onDone, onCancel }) {
   const [view, setView] = useState(start); // pick | link | new
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -48,7 +49,7 @@ export default function KasirBarcodeRegister({ code, kosName, start = 'pick', pr
   const [pick, setPick] = useState(null);
   const [pickUnit, setPickUnit] = useState('');
   // barang baru
-  const [f, setF] = useState({ name: '', cat: '', unit: 'pcs', isi: '', base: 'pcs', cost: '', price: '', stock: '' });
+  const [f, setF] = useState({ name: prefill.name || '', cat: '', unit: 'pcs', isi: '', base: 'pcs', cost: '', price: '', stock: '', code: prefill.code || '' });
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
 
   const results = useMemo(() => {
@@ -76,25 +77,27 @@ export default function KasirBarcodeRegister({ code, kosName, start = 'pick', pr
     const name = f.name.trim(); const unit = f.unit.trim(); const base = (f.base || '').trim();
     const cost = f.cost.trim() ? parseRp(f.cost) : 0; const price = f.price.trim() ? parseRp(f.price) : 0;
     const stock = f.stock.trim() ? numIn(f.stock) : 0;
+    const barcode = quick ? (f.code.trim() || null) : code;
     let msg = '';
     if (!name) msg = 'Isi nama produk.';
-    else if (!unit) msg = 'Isi satuan yang dipindai (mis. pcs, box).';
+    else if (!unit) msg = 'Isi satuannya (mis. pcs, box).';
     else if (String(f.isi).trim() !== '' && !(isi > 0)) msg = 'Isi per satuan harus angka.';
     else if (hasIsi && !base) msg = 'Isi satuan dasarnya (mis. pcs).';
     else if (hasIsi && base.toLowerCase() === unit.toLowerCase()) msg = `Satuan isi harus berbeda dari ${unit}.`;
     else if (!(cost >= 0) || !(price >= 0)) msg = 'Harga harus angka.';
     else if (!(stock >= 0)) msg = 'Stok harus angka 0 atau lebih.';
+    else if (barcode && (barcode.length < 3 || barcode.length > 40)) msg = 'Barcode harus 3–40 karakter, atau kosongkan.';
     if (msg) { setError(msg); return; }
     setBusy(true); setError('');
     try {
-      const hit = await onCreate({ name, cat: f.cat || null, unit, isi: hasIsi ? isi : null, base: hasIsi ? base : unit, cost, price, stock, code });
+      const hit = await onCreate({ name, cat: f.cat || null, unit, isi: hasIsi ? isi : null, base: hasIsi ? base : unit, cost, price, stock, code: barcode });
       onDone({ ...hit, add: addOn && price > 0 });
     } catch (e) { setError(e?.message || 'Produk belum tersimpan. Coba lagi.'); }
     setBusy(false);
   }
 
-  const title = view === 'new' ? 'Produk Baru' : 'Tambah Barcode';
-  const back = () => { setError(''); if (view === 'pick' || (view === 'link' && start === 'link')) onCancel(); else setView('pick'); };
+  const title = quick ? 'Barang Baru' : view === 'new' ? 'Produk Baru' : 'Tambah Barcode';
+  const back = () => { setError(''); if (view === 'pick' || view === start) onCancel(); else setView('pick'); };
 
   return (
     <div className={css.wrap} role="dialog" aria-modal="true" aria-label={`Kasir · ${title}`}>
@@ -104,14 +107,14 @@ export default function KasirBarcodeRegister({ code, kosName, start = 'pick', pr
       </header>
 
       <div className={css.body}>
-        <div className={css.alert}>
+        {!quick && <div className={css.alert}>
           <span className={css.barIcon}><Icon n="bars" size={30} /><i>?</i></span>
           <div>
             <b>Barcode belum terdaftar</b>
             <span className={css.code}>Kode: {code}</span>
             <small>Barcode ini belum ada di data produk {kosName}.</small>
           </div>
-        </div>
+        </div>}
 
         {view === 'pick' && <>
           <h3 className={css.h}>Pilih tindakan</h3>
@@ -179,15 +182,19 @@ export default function KasirBarcodeRegister({ code, kosName, start = 'pick', pr
         </>}
 
         {view === 'new' && <div className={css.form}>
-          <div className={css.newHead}><span className={css.cIcon}><Icon n="plusBox" size={26} /></span><span><b>Buat Produk Baru</b><small>Daftarkan produk baru dengan barcode {code}.</small></span></div>
-          <label className={css.field}><span>Barcode</span>
-            <span className={css.locked}><Icon n="bars" size={18} /><span>{code}</span><Icon n="lock" size={18} /></span></label>
+          <div className={css.newHead}><span className={css.cIcon}><Icon n="plusBox" size={26} /></span><span><b>Buat Produk Baru</b><small>{quick ? 'Daftarkan barang baru tanpa keluar dari Kasir. Yang wajib hanya nama dan satuan.' : `Daftarkan produk baru dengan barcode ${code}.`}</small></span></div>
+          {quick ? <label className={css.field}><span>Barcode (opsional)</span>
+            <input value={f.code} onChange={set('code')} placeholder="Ketik atau scan dengan alat scan, boleh kosong" inputMode="text"
+              autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} enterKeyHint="next"
+              onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} /></label>
+          : <label className={css.field}><span>Barcode</span>
+            <span className={css.locked}><Icon n="bars" size={18} /><span>{code}</span><Icon n="lock" size={18} /></span></label>}
           <label className={css.field}><span>Nama Produk <i>*</i></span>
             <input value={f.name} onChange={set('name')} placeholder="mis. Beng-Beng Original 22G" autoComplete="off" /></label>
           {cats.length > 0 && <label className={css.field}><span>Kategori</span>
             <select value={f.cat} onChange={set('cat')}><option value="">Tanpa kategori</option>{cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}
           <div className={css.row2}>
-            <label className={css.field}><span>Satuan yang dipindai <i>*</i></span>
+            <label className={css.field}><span>{quick ? 'Satuan jual' : 'Satuan yang dipindai'} <i>*</i></span>
               <input value={f.unit} onChange={set('unit')} list="kasir-reg-units" autoComplete="off" /></label>
             <label className={css.field}><span>Isi per {f.unit.trim() || 'satuan'}</span>
               <span className={css.withSuffix}>
@@ -209,7 +216,7 @@ export default function KasirBarcodeRegister({ code, kosName, start = 'pick', pr
           <AddToggle on={addOn} setOn={setAddOn} label={f.price.trim() && parseRp(f.price) > 0 ? `Tambah 1 ${f.unit.trim() || 'satuan'} ke keranjang setelah disimpan.` : 'Isi Harga Jual agar bisa langsung masuk keranjang.'} />
         </div>}
 
-        {error && <p className={css.error} role="alert">{error}</p>}
+        {error && <p className={css.error} role="alert" ref={(el) => el?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' })}>{error}</p>}
       </div>
 
       {view !== 'pick' && <footer className={css.foot}>
