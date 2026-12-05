@@ -2,7 +2,8 @@
 // Chat pelanggan (pemilik & staf area kasir/operasional): kotak masuk semua percakapan dari portal toko (/b), portal grosir (/c)
 // dan cek pesanan jasa (/b/[slug]/cek). Data: cx_inbox / cx_thread (database memeriksa akses); setelan chat: cx_settings_set (settings).
 // HP: daftar → ketuk → percakapan. Laptop: daftar di kiri, percakapan di kanan (+ panel detail ≥1440px).
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { subscribeChatUpdates } from '@/lib/chat-realtime.mjs';
 import { supabase } from '@/lib/supabase';
 import { useKos } from '@/components/KosProvider';
 import { PageHeader, useMedia } from '@/components/Page';
@@ -39,28 +40,42 @@ function CustomerChatPage() {
   const [sel, setSel] = useState(null);
   const [setup, setSetup] = useState(false);
   useEffect(() => { try { const c = new URLSearchParams(window.location.search).get('c'); if (c) setSel(c); } catch {} }, []);
+  const request = useRef(0);
   const load = useCallback(async () => {
-    if (!kosId) return;
-    const { data, error } = await supabase.rpc('cx_inbox', { p_kos: kosId, p_filter: filter, p_search: q.trim() || null });
-    if (error || !Array.isArray(data?.rows)) {
-      setErr(error ? errMsg(error) : 'Daftar percakapan belum dapat dimuat.');
-    } else {
-      setErr(''); setD(data);
+    if (!kosId || !supabase) return;
+    const current = ++request.current;
+    try {
+      const { data, error } = await supabase.rpc('cx_inbox', { p_kos: kosId, p_filter: filter, p_search: q.trim() || null });
+      if (current !== request.current) return;
+      if (error || !Array.isArray(data?.rows)) {
+        setErr(error ? errMsg(error) : 'Daftar percakapan belum dapat dimuat.');
+      } else {
+        setErr(''); setD(data);
+      }
+    } catch (error) {
+      if (current === request.current) setErr(errMsg(error));
     }
   }, [kosId, filter, q]);
+  const latestLoad = useRef(load);
   useEffect(() => {
+    latestLoad.current = load;
     const t0 = setTimeout(load, q ? 300 : 0);
-    const t = setInterval(() => { if (!document.hidden) load(); }, 10000);
-    return () => { clearTimeout(t0); clearInterval(t); };
+    const tick = () => { if (!document.hidden) load(); };
+    const t = setInterval(tick, 10000);
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      request.current++;
+      clearTimeout(t0);
+      clearInterval(t);
+      document.removeEventListener('visibilitychange', tick);
+    };
   }, [load, q]);
   useEffect(() => {
     if (!kosId || !supabase) return;
-    const channel = supabase.channel('cx-inbox:' + kosId)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'cx_room_updates' }, () => {
-        if (!document.hidden) load();
-      }).subscribe();
-    return () => { supabase.removeChannel(channel); };
-  }, [kosId, load]);
+    return subscribeChatUpdates(supabase, 'cx-inbox:' + kosId, () => {
+      if (!document.hidden) latestLoad.current();
+    });
+  }, [kosId]);
   const pick = (id) => {
     setSel(id);
     const url = new URL(window.location.href); if (id) url.searchParams.set('c', id); else url.searchParams.delete('c');

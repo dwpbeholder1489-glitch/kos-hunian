@@ -5,6 +5,7 @@ import TransactionWhatsApp from '@/components/TransactionWhatsApp';
 // status, prioritas, penugasan, konteks transaksi + kontrol tracking (toko/grosir).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { subscribeChatUpdates } from '@/lib/chat-realtime.mjs';
 import { supabase } from '@/lib/supabase';
 import RoomOrder from './RoomOrder';
 import NavIcon from '@/components/NavIcon';
@@ -74,11 +75,12 @@ export default function StaffChat({ convId, kosId, onBack, onChanged, fullscreen
     tick();
     const t = setInterval(tick, 5000);
     let debounce;
-    const channel = supabase.channel('staff-room-' + convId).on('postgres_changes',{
-      event:'*',schema:'public',table:'cx_room_updates',filter:'conversation_id=eq.' + convId,
-    },() => { clearTimeout(debounce); debounce = setTimeout(tick,120); }).subscribe();
+    const stop = subscribeChatUpdates(supabase, 'staff-room-' + convId, () => {
+      clearTimeout(debounce);
+      debounce = setTimeout(tick, 120);
+    }, convId);
     document.addEventListener('visibilitychange',tick);
-    return () => { alive = false; clearInterval(t); clearTimeout(debounce); document.removeEventListener('visibilitychange',tick); supabase.removeChannel(channel); };
+    return () => { alive = false; clearInterval(t); clearTimeout(debounce); document.removeEventListener('visibilitychange',tick); stop(); };
   }, [load,convId]);
   // ikut ke pesan terbaru hanya bila sedang di bawah (membaca pesan lama tidak terganggu); keyboard naik → tetap di bawah
   useEffect(() => { const el = listRef.current; if (el && stick.current) el.scrollTop = el.scrollHeight; }, [messages.length, box?.height]);
