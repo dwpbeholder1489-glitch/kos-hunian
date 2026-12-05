@@ -141,6 +141,7 @@ PRASARA: platform bisnis multi-usaha, berawal dari SaaS manajemen kos (Next.js A
 ## Prinsip kerja kode
 Saat menulis, meninjau, atau merapikan kode, pakai skill proyek `karpathy-guidelines` (`.claude/skills/karpathy-guidelines/SKILL.md`): pikir dulu & sebutkan asumsi, sederhana dulu, ubah seperlunya, target yang bisa diverifikasi. Aturan di file ini tetap menang (pembaruan panduan, migrasi, dan uji tetap wajib).
 Saat menulis/mengubah migrasi, RLS, fungsi, index, atau memeriksa query lambat, pakai juga skill proyek `supabase-postgres-best-practices` (lihat catatan PRASARA di bagian atasnya).
+Saat membuat atau meninjau tampilan (halaman, komponen, formulir, CSS), pakai skill proyek `web-design-guidelines` untuk memeriksa aksesibilitas, fokus, formulir, animasi, teks panjang, dan sentuhan di HP (lihat catatan PRASARA di bagian atasnya).
 
 ## Pemeliharaan Learning Center
 
