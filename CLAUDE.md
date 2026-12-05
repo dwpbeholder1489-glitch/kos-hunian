@@ -138,6 +138,9 @@ PRASARA: platform bisnis multi-usaha, berawal dari SaaS manajemen kos (Next.js A
 - Keamanan: otorisasi di server/database, audit trail, tidak menampilkan rahasia, status jujur (Verified/Partial/UI only).
 - Sebelum menyatakan selesai: uji (database lokal, esbuild, render statis + screenshot bila UI) dan pikirkan kasus nyata pengguna (mis. barang tanpa barcode, iPhone/Safari).
 
+## Prinsip kerja kode
+Saat menulis, meninjau, atau merapikan kode, pakai skill proyek `karpathy-guidelines` (`.claude/skills/karpathy-guidelines/SKILL.md`): pikir dulu & sebutkan asumsi, sederhana dulu, ubah seperlunya, target yang bisa diverifikasi. Aturan di file ini tetap menang (pembaruan panduan, migrasi, dan uji tetap wajib).
+
 ## Pemeliharaan Learning Center
 
 Perbarui langkah modul di `lib/guide.js`, entri pencarian di `lib/help.js`, dan panduan lengkap di `app/panduan/page.jsx` pada PR perubahan fitur yang sama. Learning Center mengambil materi, rekomendasi, dan jawaban dari sumber ini serta aturan `lib/learning.js`. Bila skenario transaksi, akses, atau dampak antarmodul berubah, sesuaikan aturan, contoh, evaluasi, dan pengujian terkait. Untuk portal publik, perbarui aturan pelanggan di `lib/customerGuide.js`. Gunakan `data-help` untuk petunjuk kolom khusus dan `data-guide-target` yang terdaftar pada tur untuk menandai elemen yang perlu disorot. Uji perhitungan dan isolasi `/api/learning/demo` ketika perubahan menyangkut latihan. Endpoint DEMO hanya boleh memakai kalkulator dan fixture pembelajaran. Uji panduan dan simulasi di layar kecil dan desktop. Workflow `learning-docs` memeriksa ketiga berkas dokumentasi dan menjalankan pengujian aturan.
