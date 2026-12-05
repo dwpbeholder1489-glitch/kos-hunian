@@ -3,9 +3,10 @@
 // SATU mesin kamera pemindai untuk semua layar (lembar Pindai barcode & layar pindai Kasir):
 // buka kamera, fokus terus, zoom, senter, ganti kamera, baca barcode (BarcodeDetector → ZXing cadangan).
 import { useEffect, useRef, useState } from 'react';
-import { createBarcodeReader, loadFallbackDecoder, openBarcodeCamera, previewBarcodeCamera, stopCamera } from '@/lib/barcode-scanner.mjs';
+import { barcodePreviewFrames, createBarcodeReader, loadFallbackDecoder, openBarcodeCamera, previewBarcodeCamera, stopCamera } from '@/lib/barcode-scanner.mjs';
 
 const NO_READ_MS = 8000;
+const GUIDED_NO_READ_MS = 1200;
 const READ_INTERVAL_MS = 160;
 
 export function cameraMessage(error) {
@@ -20,7 +21,7 @@ export function cameraMessage(error) {
 }
 
 // onCode(code) boleh async; selama berjalan pembacaan berhenti. paused = ref boolean (mis. sedang membaca foto).
-export function useBarcodeCamera({ video, format, onCode, paused, facing = 'environment', attempt = 0 }) {
+export function useBarcodeCamera({ video, format, onCode, onFrame, paused, guideRef, facing = 'environment', attempt = 0 }) {
   const [camera, setCamera] = useState({ mode: 'loading', message: 'Membuka kamera…' });
   const [preview, setPreview] = useState(false);
   const [zoom, setZoom] = useState(null);
@@ -30,6 +31,8 @@ export function useBarcodeCamera({ video, format, onCode, paused, facing = 'envi
   const busy = useRef(false);
   const codeRef = useRef(onCode);
   codeRef.current = onCode;
+  const frameRef = useRef(onFrame);
+  frameRef.current = onFrame;
 
   useEffect(() => {
     if (!video) return;
@@ -40,6 +43,7 @@ export function useBarcodeCamera({ video, format, onCode, paused, facing = 'envi
     let timer;
     let reader;
     let lastNativeRead;
+    const waitForDecode = guideRef ? GUIDED_NO_READ_MS : NO_READ_MS;
     let track;
 
     function release() {
@@ -66,13 +70,16 @@ export function useBarcodeCamera({ video, format, onCode, paused, facing = 'envi
       if (signal.aborted) return;
       try {
         if (!busy.current && !paused?.current && element.readyState >= 2 && element.videoWidth > 0) {
-          if (reader.usingNative && Date.now() - lastNativeRead >= NO_READ_MS) await reader.useFallback();
+          if (reader.usingNative && Date.now() - lastNativeRead >= waitForDecode) await reader.useFallback();
           const code = await reader.read(element);
           if (signal.aborted) return;
-          if (code && !paused?.current) {
-            lastNativeRead = Date.now();
-            busy.current = true;
-            try { await codeRef.current?.(code); } finally { busy.current = false; }
+          const accepted = paused?.current ? false : frameRef.current?.(code);
+          if (code) {
+            if (!guideRef || accepted !== false) lastNativeRead = Date.now();
+            if (accepted !== false) {
+              busy.current = true;
+              try { await codeRef.current?.(code); } finally { busy.current = false; }
+            }
           }
         }
       } catch {
@@ -109,7 +116,13 @@ export function useBarcodeCamera({ video, format, onCode, paused, facing = 'envi
       try {
         reader = await createBarcodeReader({
           Detector: window.BarcodeDetector,
-          loadFallback: () => loadFallbackDecoder({ format }),
+          loadFallback: () => loadFallbackDecoder({
+            format,
+            getScanFrames: guideRef ? (source, width, height) => {
+              const guide = guideRef.current;
+              return guide && barcodePreviewFrames(width, height, source.getBoundingClientRect(), guide.getBoundingClientRect());
+            } : undefined,
+          }),
           format,
           onFallback: (state) => {
             if (signal.aborted) return;
@@ -132,7 +145,7 @@ export function useBarcodeCamera({ video, format, onCode, paused, facing = 'envi
 
     start();
     return release;
-  }, [attempt, format, video, facing, paused]);
+  }, [attempt, format, video, facing, paused, guideRef]);
 
   const setZoomLevel = (next) => {
     if (!zoom) return;

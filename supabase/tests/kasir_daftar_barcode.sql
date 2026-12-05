@@ -1,5 +1,5 @@
--- Uji Kasir › daftarkan barcode dari layar pindai (migrasi 20261205090000). Database baru; lulus = semua kolom t, tanpa ERROR.
-\set ON_ERROR_STOP off
+-- Uji Kasir › daftarkan barcode dari layar pindai (termasuk konsistensi lintas format). Database baru; lulus = semua kolom t, tanpa ERROR.
+\set ON_ERROR_STOP on
 insert into auth.users(id,email) values ('bc000000-0000-0000-0000-000000000001','pemilik-bc@x.com'), ('bc000000-0000-0000-0000-000000000002','kasir-bc@x.com'),
   ('bc000000-0000-0000-0000-000000000003','gudang-bc@x.com'), ('bc000000-0000-0000-0000-000000000004','orang-lain@x.com') on conflict do nothing;
 insert into kos(id,name,owner_id,plan,paid_until,setup_status,business_type) values
@@ -65,4 +65,14 @@ select pg_temp.sebagai(:'KO');
 select product_save(:'K', null, 'Wafer Coklat', 'pcs', 50000.0/24, 0, '[{"name":"pcs","price_retail":0},{"name":"Box","content_qty":24,"content_unit":"pcs","price_retail":60000,"barcode":"777000111"}]', 0, null) as wafer \gset
 select (barcode_find(:'K', '777000111')->>'product_id') = :'wafer' and barcode_find(:'K', '777000111')->>'unit' = 'Box' as f_dikenali;
 select pg_temp.gagal($$select product_save('$$ || :'K' || $$', null, 'Dobel', 'pcs', 0, 0, '[{"name":"pcs","price_retail":1000,"barcode":"BOX-2"}]', 0, null)$$) like '%sudah dipakai%' as f_dobel_ditolak;
+reset role;
+
+\echo == G. UPC-A dan EAN-13 ekuivalen tidak bisa menunjuk ke dua satuan
+set role authenticated;
+select pg_temp.sebagai(:'KO');
+select product_save(:'K', null, 'UPC Contoh', 'pcs', 0, 0, '[{"name":"pcs","price_retail":1000,"barcode":"036000291452"}]', 0, null) as upc \gset
+select (barcode_link(:'upc', 'pcs', '0036000291452')->>'added')::boolean = false as g_utama_sendiri,
+       pg_temp.gagal($$select barcode_link('$$ || :'choki' || $$', 'pcs', '0036000291452')$$) like '%sudah dipakai%' as g_link_dobel,
+       pg_temp.gagal($$select unit_barcodes_set('$$ || :'choki' || $$', 'pcs', '{0036000291452}')$$) like '%sudah dipakai%' as g_edit_dobel,
+       pg_temp.gagal($$select product_save('$$ || :'K' || $$', null, 'Dobel UPC', 'pcs', 0, 0, '[{"name":"pcs","price_retail":1000,"barcode":"0036000291452"}]', 0, null)$$) like '%sudah dipakai%' as g_utama_dobel;
 reset role;

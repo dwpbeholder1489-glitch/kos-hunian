@@ -10,6 +10,7 @@ import KasirBarcodeRegister from '@/components/KasirBarcodeRegister';
 import { createPortal } from 'react-dom';
 import ProductPhotoButton from '@/components/ProductPhotoScan';
 import { playScanError, playScanSuccess, prepareScanSound } from '@/lib/scan-sound';
+import { lookupKasirBarcode } from '@/lib/kasir-barcode.mjs';
 import { createWedge, isTypingTarget } from '@/lib/scanner-wedge.mjs';
 import { moduleOn, canArea } from '@/lib/business';
 import { supabase } from '@/lib/supabase';
@@ -64,17 +65,23 @@ export default function Kasir() {
 function KasirWorkspace({ accountKey, uid: accountId }) {
   const { kos, kosId, ver, session } = useKos();
   const [raw, setD] = useState(null);
+  const catalogRequest = useRef(0);
+  const catalogReady = useRef(false);
   const online = useNet();
   const queue = useQueue();
   const [antre, setAntre] = useState(false);
   const [err, setErr] = useState(null);
   const [q, setQ] = useState('');
+  const searchBurst = useRef('');
+  // Search rerenders as keys arrive. Allow a longer gap here because a burst must match a catalog code.
+  const [searchWedge] = useState(() => createWedge((code) => { searchBurst.current = code; }, { maxGapMs: 150 }));
   useEffect(() => {
     const barcode = new URLSearchParams(window.location.search).get('barcode');
     if (barcode) setQ(barcode);
   }, []);
   const [tier, setTier] = useState('ecer');
   const [cart, setCart] = useState([]);
+  const [cartRestored, setCartRestored] = useState(false);
   const [lead, setLead] = useState(null); // permintaan halaman bisnis yang sedang diproses {id, number, name, phone}
   const [done, setDone] = useState(null);
   const [shift, setShift] = useState(undefined);
@@ -92,6 +99,7 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
   const [note, setNote] = useState('');
   const [held, setHeld] = useState([]);      // transaksi ditahan (di perangkat ini)
   const [sheet, setSheet] = useState(null);
+  const [cartOpen, setCartOpen] = useState(false);
   const [scanOpen, setScanOpen] = useState(false); // layar pindai barcode layar penuh
   const [quickNew, setQuickNew] = useState(null);   // + Barang baru: { name, code } isian awal
   const [cmd, setCmd] = useState({ k: '', n: 0 });  // perintah ke panel bayar: 'pay' | 'disc'
@@ -121,12 +129,15 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
   useEffect(() => { supabase.rpc('shift_current', { p_kos: kosId }).then(({ data, error }) => setShift(error ? undefined : data)); }, [kosId, ver, done]);
 
   const load = async () => {
+    const request = ++catalogRequest.current;
     // katalog kasir dari database tanpa harga modal (aman untuk karyawan kasir); salinannya disimpan di HP untuk Kasir offline
     const { data, error } = await supabase.rpc('kasir_catalog', { p_kos: kosId });
     if (error) {
+      if (request !== catalogRequest.current || catalogReady.current) return null;
       if (isNetErr(error)) {
         const c = await loadCatalog(accountId, kosId);
-        if (c?.data) { setErr(null); return setD({ ...c.data, offline: true, cachedAt: c.at }); }
+        if (request !== catalogRequest.current) return null;
+        if (c?.data) { catalogReady.current = true; setErr(null); setD({ ...c.data, offline: true, cachedAt: c.at }); return null; }
         return setErr('OFFLINE_KOSONG');
       }
       return setErr(errMsg(error));
@@ -134,8 +145,11 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
     const c = await supabase.from('product_categories').select('id, name, sort').eq('kos_id', kosId).order('sort').order('name');
     const next = { products: data.products, units: data.units, contacts: data.customers, cats: c.data || [], breaks: data.breaks || [], policy: data.stock_policy || 'izinkan',
       listItems: data.list_items || [], pricePolicy: data.price_policy || {} };
-    setErr(null); setD(next);
-    saveCatalog(accountId, kosId, next);
+    if (request === catalogRequest.current) {
+      catalogReady.current = true;
+      setErr(null); setD(next);
+      saveCatalog(accountId, kosId, next);
+    }
     return next;
   };
   useEffect(() => { load(); }, [kosId, ver]);
@@ -165,8 +179,12 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
       setHeld(JSON.parse(localStorage.getItem(heldKey(accountKey)) || '[]'));
       setLastSale(localStorage.getItem(lastKey(accountKey)) || null);
     } catch {}
+    setCartRestored(true);
   }, [accountKey]);
-  useEffect(() => { try { localStorage.setItem(cartKey(accountKey), JSON.stringify({ cart, tier, lead, contact, discount, note })); } catch {} }, [cart, tier, lead, contact, discount, note, accountKey]);
+  useEffect(() => {
+    if (!cartRestored) return;
+    try { localStorage.setItem(cartKey(accountKey), JSON.stringify({ cart, tier, lead, contact, discount, note })); } catch {}
+  }, [cartRestored, cart, tier, lead, contact, discount, note, accountKey]);
   const saveHeld = (h) => { setHeld(h); try { localStorage.setItem(heldKey(accountKey), JSON.stringify(h)); } catch {} };
 
   const shown = useMemo(() => {
@@ -184,7 +202,7 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
     return list;
   }, [d, q, catF, sort]);
 
-  const clearAll = () => { setCart([]); setLead(null); setContact(''); setDiscount(''); setNote(''); };
+  const clearAll = () => { setCartOpen(false); setCart([]); setLead(null); setContact(''); setDiscount(''); setNote(''); };
   // Tahan: keranjang disimpan di daftar tunggu perangkat ini, kasir bisa melayani pembeli berikutnya
   const hold = () => {
     if (!cart.length) return toast('Keranjang kosong — tidak ada yang ditahan.');
@@ -202,6 +220,7 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
   // Pintasan keyboard (laptop): F2 pelanggan · F3 diskon · F4 catatan · F5 tahan · F6 riwayat · F10 bayar
   const keyRef = useRef(null);
   keyRef.current = (e) => {
+    if (scanOpen || e.defaultPrevented) return;
     const map = { F2: () => setSheet('cust'), F3: () => cart.length && setCmd({ k: 'disc', n: Date.now() }), F4: () => setSheet('note'), F5: hold, F6: () => { window.location.href = '/penjualan'; }, F10: () => cart.length && setCmd({ k: 'pay', n: Date.now() }) };
     if (map[e.key] && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); map[e.key](); }
   };
@@ -214,32 +233,36 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
     const wedge = createWedge((code) => scannedRef.current?.(code, true));
     const prime = () => prepareScanSound();
     const onKey = (e) => {
-      if (isTypingTarget(e.target) || document.querySelector('dialog[open][data-smart-sheet], [data-scan-screen]')) return;
-      prepareScanSound();
+      if (isTypingTarget(e.target) || e.isComposing || e.repeat || document.querySelector('dialog[open], [data-scan-screen]')) { wedge.reset(); return; }
       if (wedge({ key: e.key, time: e.timeStamp || performance.now(), ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey })) e.preventDefault();
     };
     window.addEventListener('keydown', onKey);
-    window.addEventListener('pointerdown', prime, { once: true });
-    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('pointerdown', prime); };
+    window.addEventListener('blur', wedge.reset);
+    window.addEventListener('click', prime);
+    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('blur', wedge.reset); window.removeEventListener('click', prime); };
   }, []);
 
   if (err === 'OFFLINE_KOSONG') return <Empty title="Kasir belum siap offline di HP ini" text="Buka Kasir sekali saat ada internet supaya daftar barang & harga tersimpan di HP. Setelah itu Kasir bisa dipakai walau internet putus." />;
   if (err) return <div className="notice bad">{err.includes('kasir_catalog') ? 'Database sedang diperbarui. Coba lagi beberapa menit lagi.' : err}</div>;
   if (!d) return <Loading />;
 
+  const cartWithAddedUnit = (current, p, u, step, manual) => {
+    const key = p.id + '|' + u.name;
+    const priced = manual > 0 ? { price: manual, auto: false } : {};
+    const existing = current.find((line) => line.key === key);
+    const next = existing
+      ? current.map((line) => line.key === key ? { ...line, qty: Math.round((Number(line.qty) + step) * 1000) / 1000, ...priced } : line)
+      : [...current, { key, product_id: p.id, name: p.name, unit: u.name, unit_qty: Number(u.qty), qty: step,
+          price: basePrice(d, u, tier, contact), auto: true, ...priced, ...(p.track_serial ? { serials: '' } : {}) }];
+    return reprice(next, d, tier, contact || null);
+  };
+
   // n = jumlah ditambah (bawaan 1); manual = harga diubah kasir (baris jadi harga manual, tidak ikut promo)
   const add = (p, u, n = 1, manual = null) => {
     const key = p.id + '|' + u.name;
     const step = Number(n) > 0 ? Number(n) : 1;
-    const priced = manual > 0 ? { price: manual, auto: false } : {};
-    setSelectedUnits((current) => ({...current,[p.id]:u.name}));
-    setCart((current) => {
-      const existing = current.find((line) => line.key === key);
-      const next = existing
-        ? current.map((line) => line.key === key ? {...line,qty: Math.round((line.qty+step)*1000)/1000,...priced} : line)
-        : [...current,{key,product_id:p.id,name:p.name,unit:u.name,unit_qty:Number(u.qty),qty:step,price:basePrice(d,u,tier,contact),auto:true,...priced,...(p.track_serial ? { serials:'' } : {})}];
-      return reprice(next,d,tier,contact || null);
-    });
+    setSelectedUnits((current) => ({ ...current, [p.id]: u.name }));
+    setCart((current) => cartWithAddedUnit(current, p, u, step, manual));
     const used = cart.filter((line) => line.product_id === p.id).reduce((sum,line) => sum+line.qty*Number(line.unit_qty || 1),0)+step*Number(u.qty || 1);
     const available = Number(p.stock || 0)-Number(p.reserved || 0)-Number(p.held || 0);
     if (d.policy !== 'izinkan' && used > available) toast(d.policy === 'tolak'
@@ -249,21 +272,14 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
     return key;
   };
   // Cari barang dari kode (barcode utama, barcode tambahan, atau SKU) — tanpa menambah ke keranjang.
-  const lookup = (code) => {
-    const c = String(code || '').trim().toLowerCase();
-    if (!c) return null;
-    const u = d.units.find((x) => (x.barcode || '').toLowerCase() === c || (x.codes || []).some((k) => String(k).toLowerCase() === c));
-    const p = u ? d.products.find((x) => x.id === u.product_id) : d.products.find((x) => (x.sku || '').toLowerCase() === c);
-    return p ? { product: p, unit: u || null } : null;
-  };
+  const lookup = (code) => lookupKasirBarcode(d, code);
   // Layar pindai › barcode belum terdaftar: hubungkan ke barang lama / buat barang baru, lalu katalog dimuat ulang.
   // Keranjang tidak disentuh di sini; layar pindai yang memutuskan masuk keranjang atau tidak.
   const freshHit = async (productId, unitName) => {
-    const next = await load();
+    const next = await load().catch(() => null);
     const p = next?.products?.find((x) => x.id === productId);
     const u = next?.units?.find((x) => x.product_id === productId && x.name === unitName);
-    if (!p || !u) throw new Error('Tersimpan, tetapi katalog Kasir belum termuat. Tutup layar pindai lalu cari barangnya.');
-    return { product: p, unit: u };
+    return p && u ? { product: p, unit: u } : { refresh: () => freshHit(productId, unitName) };
   };
   const linkBarcode = async (product, unitName, code) => {
     const { error } = await supabase.rpc('barcode_link', { p_product: product.id, p_unit: unitName, p_code: code });
@@ -313,11 +329,10 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
   };
   // Scanner barcode (Bluetooth/USB mengetik kode lalu Enter) atau kamera: barcode cocok → langsung masuk keranjang
   const byCode = (code) => {
-    const c = String(code || '').trim().toLowerCase();
-    if (!c) return false;
-    const u = d.units.find((x) => (x.barcode || '').toLowerCase() === c || (x.codes || []).some((k) => String(k).toLowerCase() === c));
-    const p = u ? d.products.find((x) => x.id === u.product_id) : d.products.find((x) => (x.sku || '').toLowerCase() === c);
-    if (!p) { toast(`Kode ${code} belum terdaftar. Tambahkan di Barang & stok.`); return false; }
+    if (!code?.trim()) return false;
+    const { product: p, unit: u, reason } = lookup(code) || {};
+    if (reason === 'duplikat') { toast('Barcode dipakai lebih dari satu satuan. Periksa di Barang & stok.'); return false; }
+    if (!p) { toast(`Kode ${code} belum terdaftar. Buka Pindai barcode untuk mendaftarkannya.`); return false; }
     const unit = u || unitsOf(p, d.units)[0];
     if (!unit || !(basePrice(d,unit,tier,contact) > 0)) { toast(`Harga ${unit?.name || 'satuan'} ${p.name} belum diisi.`); return null; }
     add(p, unit); setQ(''); return `${p.name} · ${unit.name}`;
@@ -330,6 +345,19 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
     return result;
   };
   scannedRef.current = scanned;
+  const scanSearchKey = (e) => {
+    prepareScanSound();
+    if (e.nativeEvent.isComposing || e.repeat) { searchWedge.reset(); return; }
+    searchBurst.current = '';
+    searchWedge({ key: e.key, time: e.timeStamp, ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey });
+    if (e.key !== 'Enter' && (e.key !== 'Tab' || e.shiftKey || !searchBurst.current)) return;
+    const value = e.currentTarget.value;
+    const burst = searchBurst.current;
+    const code = burst && lookup(burst) && !lookup(value) ? burst : value;
+    if (e.key === 'Tab' && !lookup(code)) return;
+    e.preventDefault();
+    scanned(code, false);
+  };
   const switchTier = (t) => { setTier(t); setCart(reprice(cart, d, t, contact || null)); };
   const cust = contact ? d.contacts.find((item) => item.id === contact) : null;
   const actions = [
@@ -390,7 +418,7 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
           <button key={id || 'all'} role="tab" aria-selected={catF === id} className={catF === id ? 'on' : ''} onClick={() => setCatF(id)}>{nm}</button>
         ))}</div>}
       <div className={styles.search} data-guide-target="pos-search">
-        <label className="pos-q"><PosIcon n="search" /><input type="search" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { prepareScanSound(); if (e.key === 'Enter') { e.preventDefault(); scanned(q, false); } }} placeholder="Cari produk (nama, kode, atau barcode)…" aria-label="Cari barang" /></label>
+        <label className="pos-q"><PosIcon n="search" /><input type="search" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={scanSearchKey} onBlur={searchWedge.reset} placeholder="Cari produk (nama, kode, atau barcode)…" aria-label="Cari barang" /></label>
         <div className="pos-scan-actions">
           <button type="button" className={styles.scan} aria-label="Pindai barcode" onClick={() => { prepareScanSound(); setScanOpen(true); }}><NavIcon name="barcode" /></button>
           {canAddProduct && <button type="button" className={styles.scan} aria-label="Tambah barang baru" title="+ Barang baru" data-guide-target="pos-new-product" onClick={() => openQuickNew('')}><NavIcon name="plus" /></button>}
@@ -461,7 +489,7 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
     </div>
   );
 
-  const panelProps = { kos, kosId, d, tier, cart, setCart, lead, contact, setContact, discount, setDiscount, note, setNote, cmd, thumbs, mobile: !desk, keyboard, onHold: hold, reloadContacts: load, offline: d.offline,
+  const panelProps = { kos, kosId, d, tier, cart, setCart, lead, contact, setContact, discount, setDiscount, note, setNote, cmd, thumbs, cartOpen, setCartOpen, mobile: !desk, keyboard, onHold: hold, reloadContacts: load, offline: d.offline,
     onDone: (r) => { clearAll(); setDone(r); setSeq((x) => x + 1); if (!r.offline) { setLastSale(r.id); try { localStorage.setItem(lastKey(accountKey), r.id); } catch {} } load(); } };
   const emptyPanel = (
     <aside className="pos-cart panel" data-guide-target="pos-cart" aria-label="Keranjang">
@@ -477,9 +505,9 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
       {cart.length>0 ? <Checkout key={seq} {...panelProps} /> : desk ? emptyPanel : null}
       {scanOpen && <KasirScanScreen kos={kos} products={d.products} thumbs={thumbs} cart={cart}
         unitsFor={(product) => unitsOf(product, d.units)} priceOf={(unit) => basePrice(d, unit, tier, contact)}
-        lookup={lookup} onAdd={add} onLine={scanLine} onRemove={scanRemove}
+        lookup={lookup} onAdd={add} previewAdd={(p, u, n, manual) => cartWithAddedUnit(cart, p, u, n, manual)} onLine={scanLine} onRemove={scanRemove}
         canRegister={canArea(kos, 'stock') && !d.offline} cats={d.cats || []} onLinkBarcode={linkBarcode} onCreateProduct={createProduct}
-        onClose={() => setScanOpen(false)} onOpenCart={() => setScanOpen(false)} />}
+        onClose={() => setScanOpen(false)} onOpenCart={(hasItems) => { setScanOpen(false); if (!desk && hasItems) setCartOpen(true); }} />}
       {quickNew && typeof document !== 'undefined' && createPortal(<div className={styles.quickNew} data-scan-screen="">
         <KasirBarcodeRegister quick start="new" prefill={quickNew} kosName={kos?.name || 'bisnis ini'} products={d.products} unitsFor={(product) => unitsOf(product, d.units)}
           thumbs={thumbs} cats={d.cats || []} priceOf={(unit) => basePrice(d, unit, tier, contact)} onLink={linkBarcode} onCreate={createProduct}
@@ -544,12 +572,11 @@ function PosIcon({ n }) {
   return <svg className="pos-ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{P[n]}</svg>;
 }
 
-function Checkout({ kos, kosId, d, tier, cart, setCart, lead, contact, setContact, discount, setDiscount, note, setNote, cmd, thumbs, mobile, keyboard, onHold, onDone, reloadContacts, offline }) {
+function Checkout({ kos, kosId, d, tier, cart, setCart, lead, contact, setContact, discount, setDiscount, note, setNote, cmd, thumbs, cartOpen, setCartOpen, mobile, keyboard, onHold, onDone, reloadContacts, offline }) {
   const { session } = useKos();
   const [offReason, setOffReason] = useState('');   // offline: alasan diskon di atas batas (dicatat untuk pemilik)
   const [payOpen, setPayOpen] = useState(false);  // lembar Pembayaran (cara bayar, uang diterima, simpan)
   const [discOpen, setDiscOpen] = useState(!!discount);
-  const [cartOpen, setCartOpen] = useState(false);
   const openPayment = () => { setCartOpen(false); setPayOpen(true); };
   const [cartQuery, setCartQuery] = useState('');
   const [unitChange, setUnitChange] = useState(null);
@@ -715,6 +742,7 @@ function Checkout({ kos, kosId, d, tier, cart, setCart, lead, contact, setContac
   const cmd0 = useRef(cmd?.n);   // perintah lama (sebelum panel ini dibuat) diabaikan
   useEffect(() => {
     if (!cmd?.n || cmd.n === cmd0.current) return;
+    cmd0.current = cmd.n;
     if (cmd.k === 'pay') { if (payOpen) pay(); else openPayment(); }
     if (cmd.k === 'disc') { if (mobile) setCartOpen(true); setDiscOpen(true); setTimeout(() => discRef.current?.focus(), 120); }
   }, [cmd?.n]);

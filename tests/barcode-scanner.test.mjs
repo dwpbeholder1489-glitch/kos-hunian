@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { barcodeFrame, createBarcodeReader, loadFallbackDecoder, openBarcodeCamera, previewBarcodeCamera } from '../lib/barcode-scanner.mjs';
+import { barcodeFrame, barcodePreviewFrames, createBarcodeReader, loadFallbackDecoder, openBarcodeCamera, previewBarcodeCamera } from '../lib/barcode-scanner.mjs';
 
 test('camera retries flexible constraints when the preferred camera is unavailable', async () => {
   const requests = [];
@@ -75,6 +75,16 @@ test('product frame targets the center and still checks the full image', () => {
   assert.deepEqual(barcodeFrame(1000, 1800, 'linear', 3), { x: 0, y: 0, width: 1000, height: 1800 });
 });
 
+test('preview guide maps to sensor pixels with quiet-zone padding and the visible crop', () => {
+  const result = barcodePreviewFrames(1600, 800,
+    { left: 20, top: 100, right: 420, bottom: 500, width: 400, height: 400 },
+    { left: 70, top: 180, right: 320, bottom: 300, width: 250, height: 120 });
+  assert.deepEqual(result, {
+    visible: { x: 400, y: 0, width: 800, height: 800 },
+    target: { x: 440, y: 112, width: 620, height: 336 },
+  });
+});
+
 test('native failure during scan switches once and decodes the current frame', async () => {
   let reads = 0;
   let fallbackStarts = 0;
@@ -128,9 +138,10 @@ test('product (linear) camera mode reads a barcode on almost every frame across 
   const bars = '10100010110100111011001100100110111101001110101010110011011011001000010101110010011101000100101';
   const W = 1280;
   const H = 720;
+  let label = { x: 400, y: 300, module: 5, height: 120 };
   const pixel = (x, y) => {
-    const i = Math.floor((x - 400) / 5);
-    return y > 300 && y < 420 && i >= 0 && i < bars.length && bars[i] === '1' ? 0 : 255;
+    const i = Math.floor((x - label.x) / label.module);
+    return y > label.y && y < label.y + label.height && bars[i] === '1' ? 0 : 255;
   };
   let drawn;
   const documentBefore = globalThis.document;
@@ -162,8 +173,20 @@ test('product (linear) camera mode reads a barcode on almost every frame across 
     const read = await loadFallbackDecoder({ format: 'linear' });
     const results = Array.from({ length: 12 }, () => read({ videoWidth: W, videoHeight: H }));
     const ok = results.filter((code) => code === '5901234123457').length;
-    // Only the inverted-colour check (1 of 8 frames) may miss; the old mode lost 4 of every 8 frames to it.
     assert.ok(ok >= 10, `read ${ok}/12 frames: ${results.join(',')}`);
+
+    label = { x: 330, y: 565, module: 2, height: 40 };
+    const readOffCenter = await loadFallbackDecoder({
+      format: 'linear',
+      getScanFrames: () => ({
+        target: { x: 260, y: 170, width: 760, height: 360 },
+        visible: { x: 140, y: 0, width: 1000, height: 720 },
+      }),
+    });
+    assert.deepEqual(
+      Array.from({ length: 4 }, () => readOffCenter({ videoWidth: W, videoHeight: H })),
+      [null, null, null, '5901234123457'],
+    );
   } finally {
     if (documentBefore === undefined) delete globalThis.document;
     else globalThis.document = documentBefore;

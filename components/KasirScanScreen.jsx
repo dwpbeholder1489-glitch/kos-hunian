@@ -9,11 +9,12 @@ import ListThumb from '@/components/media/ListThumb';
 import KasirBarcodeRegister from './KasirBarcodeRegister';
 import { useBarcodeCamera } from './useBarcodeCamera';
 import { playScanError, playScanSuccess, prepareScanSound } from '@/lib/scan-sound';
+import { createCameraBarcodeGate } from '@/lib/kasir-barcode.mjs';
+import { createWedge, isTypingTarget } from '@/lib/scanner-wedge.mjs';
 import { logoUrl } from '@/lib/logo';
 import { angka, parseRp, rp } from '@/lib/format';
 import css from './kasir-scan.module.css';
 
-const SAME_CODE_MS = 2500;
 const AUTO_KEY = 'prasara-scan-auto';
 
 const I = {
@@ -39,7 +40,7 @@ const Icon = ({ n, size = 22 }) => <svg width={size} height={size} viewBox="0 0 
 
 const round3 = (n) => Math.round(Number(n) * 1000) / 1000;
 
-export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unitsFor, priceOf, lookup, onAdd, onLine, onRemove, onClose, onOpenCart,
+export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unitsFor, priceOf, lookup, onAdd, previewAdd, onLine, onRemove, onClose, onOpenCart,
   canRegister = false, cats = [], onLinkBarcode, onCreateProduct }) {
   const [reg, setReg] = useState(null); // { code, start } — daftarkan barcode belum terdaftar
   const [video, setVideo] = useState(null);
@@ -47,36 +48,55 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
   const [attempt, setAttempt] = useState(0);
   const [big, setBig] = useState(false);
   const [found, setFound] = useState(null); // { product, unit, code, added } | { unknown: code, reason }
-  const [qty, setQty] = useState(1);
+  const [qtyInput, setQty] = useState('1');
+  const qty = round3(String(qtyInput).replace(',', '.'));
   const [unitName, setUnitName] = useState('');
   const [price, setPrice] = useState(null); // string saat diubah manual
   const [editPrice, setEditPrice] = useState(false);
   const [recent, setRecent] = useState([]); // kunci baris keranjang, terbaru di depan
   const [menu, setMenu] = useState(null);
   const [opts, setOpts] = useState(false);
+  const [soundTest, setSoundTest] = useState(null);
   const [typed, setTyped] = useState('');
   const [auto, setAuto] = useState(() => { try { return localStorage.getItem(AUTO_KEY) === '1'; } catch { return false; } });
   const [mounted, setMounted] = useState(false);
-  const last = useRef({ code: null, at: 0 });
+  const [cameraGate] = useState(createCameraBarcodeGate);
+  const scanRef = useRef(null);
+  const guideRef = useRef(null);
+  const pendingCommitted = useRef(null);
   const paused = useRef(false);
-  paused.current = opts || editPrice || Boolean(reg);
+  const refreshing = useRef(false);
+  const closed = useRef(false);
+  const [reloadBusy, setReloadBusy] = useState(false);
+  paused.current = opts || editPrice || Boolean(reg) || found?.reason === 'katalog';
 
   useEffect(() => {
     const html = document.documentElement;
     const prev = html.style.overflow;
     html.style.overflow = 'hidden';
-    prepareScanSound();
     setMounted(true);
-    return () => { html.style.overflow = prev; };
+    closed.current = false;
+    return () => { closed.current = true; html.style.overflow = prev; };
   }, []);
 
-  function show(code, fromCamera) {
-    const now = Date.now();
-    if (fromCamera) {
-      const repeat = last.current.code === code && now - last.current.at < SAME_CODE_MS;
-      last.current = { code, at: now };
-      if (repeat) return;
-    }
+  useEffect(() => {
+    const wedge = createWedge((code) => scanRef.current?.(code));
+    const onKey = (event) => {
+      if (closed.current || paused.current || isTypingTarget(event.target) || event.isComposing || event.repeat) {
+        wedge.reset();
+        return;
+      }
+      if (wedge({ key: event.key, time: event.timeStamp, ctrl: event.ctrlKey, alt: event.altKey, meta: event.metaKey })) event.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('blur', wedge.reset);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('blur', wedge.reset);
+    };
+  }, []);
+
+  function show(code) {
     commitPending(); // barang sebelumnya yang belum ditekan + Keranjang ikut ditumpuk, tidak hilang
     const hit = lookup(code);
     if (!hit?.product) {
@@ -105,9 +125,11 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
     }
   }
 
+  scanRef.current = show;
   const { camera, preview, zoom, setZoomLevel, torch, toggleTorch } = useBarcodeCamera({
-    video, format: 'linear', attempt, facing, paused,
-    onCode: (code) => show(code, true),
+    video, format: 'linear', attempt, facing, paused, guideRef,
+    onFrame: (code) => isTypingTarget(document.activeElement) ? false : cameraGate(code),
+    onCode: show,
   });
 
   function remember(key) {
@@ -119,41 +141,45 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
   const units = useMemo(() => (product ? unitsFor(product) : []), [product, unitsFor]);
   const unit = units.find((u) => u.name === unitName) || found?.unit || null;
   const autoPrice = unit ? priceOf(unit) : 0;
-  const manualPrice = price !== null ? parseRp(price) : null;
+  const enteredPrice = price !== null ? parseRp(price) : 0;
+  const manualPrice = enteredPrice > 0 ? enteredPrice : null;
   const shownPrice = manualPrice ?? autoPrice;
+  const priceOverride = manualPrice !== autoPrice ? manualPrice : null;
   const available = product ? Number(product.stock || 0) - Number(product.reserved || 0) - Number(product.held || 0) : 0;
   const stockInUnit = unit ? round3(available / Number(unit.qty || 1)) : 0;
   const content = unit && Number(unit.qty) > 1 ? `Isi: ${angka(unit.qty)} ${product?.base_unit || ''}` : null;
 
   // Barang di kartu yang belum masuk keranjang → masukkan dengan jumlah/satuan/harga yang sedang dipilih.
   function commitPending() {
-    if (!product || !unit || found?.added || !(qty > 0)) return;
-    const key = onAdd(product, unit, qty, manualPrice && manualPrice > 0 && manualPrice !== autoPrice ? manualPrice : null);
+    if (!product || !unit || found?.added || pendingCommitted.current === found || !(qty > 0) || !(shownPrice > 0)) return;
+    pendingCommitted.current = found;
+    const key = onAdd(product, unit, qty, priceOverride);
     remember(key);
+    return key;
   }
   function leave(go) {
-    commitPending();
-    go();
+    const key = commitPending();
+    closed.current = true;
+    go(Boolean(key || cart.length));
   }
 
   function addFound() {
-    if (!product || !unit || !(qty > 0)) return;
+    if (!product || !unit || !(qty > 0) || !(shownPrice > 0)) return;
     prepareScanSound();
-    const key = onAdd(product, unit, qty, manualPrice && manualPrice > 0 && manualPrice !== autoPrice ? manualPrice : null);
-    remember(key);
+    if (!found.added) commitPending();
+    else remember(onAdd(product, unit, qty, priceOverride));
     playScanSuccess();
-    setFound((f) => f && { ...f, added: true });
+    setFound((f) => f && { ...f, added: true, saved: false });
     setQty(1);
     setPrice(null);
     setEditPrice(false);
   }
 
   // Barcode baru tersimpan (dihubungkan / barang baru) → tutup lembar, kamera aktif lagi; masuk keranjang bila dipilih.
-  function registered({ product: p, unit: u, add }) {
-    const code = reg?.code;
+  function registered({ product: p, unit: u, add, refresh }, code = reg?.code) {
     setReg(null);
-    last.current = { code, at: Date.now() }; // barcode yang masih di depan kamera tidak terbaca dua kali
-    if (!p || !u) { setFound(null); return; }
+    cameraGate(code); // barcode yang masih di depan kamera tidak terbaca dua kali
+    if (!p || !u) { setFound({ unknown: code, reason: 'katalog', refresh, add }); return; }
     setQty(1); setUnitName(u.name); setPrice(null); setEditPrice(false);
     if (!(priceOf(u) > 0)) { playScanError(); setFound({ unknown: code, reason: 'harga', product: p, unit: u, registered: true }); return; }
     playScanSuccess();
@@ -161,11 +187,26 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
     else setFound({ product: p, unit: u, code, added: true, saved: true });
   }
 
+  async function reloadRegistered() {
+    if (refreshing.current) return;
+    refreshing.current = true;
+    setReloadBusy(true);
+    try {
+      const hit = await found.refresh();
+      if (!closed.current) registered({ ...hit, add: found.add }, found.unknown);
+    } finally {
+      refreshing.current = false;
+      if (!closed.current) setReloadBusy(false);
+    }
+  }
+
   const lines = recent.map((key) => cart.find((c) => c.key === key)).filter(Boolean);
-  // Barang di kartu yang belum masuk ikut dihitung (akan ditumpuk saat pindai berikutnya / Selesai).
-  const pending = product && unit && !found?.added && qty > 0 ? { key: product.id + '|' + unit.name, value: qty * shownPrice } : null;
-  const itemCount = cart.length + (pending && !cart.some((c) => c.key === pending.key) ? 1 : 0);
-  const subtotal = cart.reduce((sum, c) => sum + Number(c.qty) * Number(c.price), 0) + (pending ? pending.value : 0);
+  // Pratinjau memakai harga keranjang yang sama, termasuk harga berdasarkan jumlah.
+  const previewCart = product && unit && !found?.added && qty > 0 && shownPrice > 0
+    ? previewAdd(product, unit, qty, priceOverride)
+    : cart;
+  const itemCount = previewCart.length;
+  const subtotal = previewCart.reduce((sum, line) => sum + Number(line.qty) * Number(line.price), 0);
   const logo = logoUrl(kos?.profile?.logo_path);
 
   const screen = (
@@ -184,7 +225,7 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
 
       <div className={css.cam + (big ? ' ' + css.camBig : '')}>
         <video ref={setVideo} muted autoPlay playsInline aria-label="Pratinjau kamera" />
-        {preview && <div className={css.frame} aria-hidden="true"><i /><i /><i /><i /><span className={css.laser} /></div>}
+        {preview && <div ref={guideRef} className={css.frame} aria-hidden="true"><i /><i /><i /><i /><span className={css.laser} /></div>}
         <div className={css.side}>
           {zoom && <>
             <button type="button" aria-pressed={zoom.value >= 1.9} onClick={() => setZoomLevel(2)}>2×</button>
@@ -194,14 +235,17 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
         </div>
         <div className={css.hint + (camera.mode === 'error' ? ' ' + css.hintBad : '')} role="status">
           <Icon n={camera.mode === 'error' ? 'alert' : 'scan'} size={20} /><span>{camera.message}</span>
-          {camera.mode === 'error' && <button type="button" onClick={() => setAttempt((n) => n + 1)}>Coba lagi</button>}
+          {camera.mode === 'error' && <>
+            <button type="button" onClick={() => setAttempt((n) => n + 1)}>Coba lagi</button>
+            <button type="button" onClick={() => setOpts(true)}>Ketik kode</button>
+          </>}
         </div>
       </div>
 
       <div className={css.body}>
         {!found && <div className={css.card + ' ' + css.empty}>
           <b>Belum ada barang terpindai</b>
-          <span>Penuhi kotak hijau dengan barcode dari jarak ±15–20 cm. {auto ? 'Barang langsung masuk keranjang.' : 'Barang tertumpuk otomatis saat Anda memindai barang berikutnya atau menekan Selesai. Ubah jumlah/satuan dulu bila perlu.'}</span>
+          <span>Masukkan seluruh barcode ke kotak hijau. Jika kecil, gunakan 2× bila tersedia. {auto ? 'Barang langsung masuk keranjang.' : 'Barang tertumpuk otomatis saat Anda memindai barang berikutnya atau menekan Selesai. Ubah jumlah/satuan dulu bila perlu.'}</span>
         </div>}
 
         {found?.unknown && found.reason === 'harga' && <div className={css.card + ' ' + css.bad} role="alert">
@@ -212,7 +256,16 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
           </div>
         </div>}
 
-        {found?.unknown && found.reason !== 'harga' && <section className={css.card + ' ' + css.missing} role="alert" aria-label="Barcode tidak ditemukan">
+        {found?.unknown && ['duplikat', 'katalog'].includes(found.reason) && <div className={css.card + ' ' + css.bad} role="alert">
+          <Icon n="alert" />
+          <div>
+            <b>{found.reason === 'duplikat' ? 'Barcode dipakai lebih dari satu satuan' : 'Barcode sudah tersimpan'}</b>
+            <span>{found.reason === 'duplikat' ? 'Periksa barcode di Barang & stok sebelum menjual barang ini.' : 'Muat ulang katalog untuk melanjutkan tanpa mendaftarkan ulang barcode.'}</span>
+            {found.reason === 'katalog' && <button type="button" disabled={reloadBusy} onClick={reloadRegistered}>{reloadBusy ? 'Memuat…' : 'Muat ulang katalog'}</button>}
+          </div>
+        </div>}
+
+        {found?.unknown && found.reason === 'kode' && <section className={css.card + ' ' + css.missing} role="alert" aria-label="Barcode tidak ditemukan">
           <div className={css.missTop}>
             <span className={css.missIcon} aria-hidden="true"><Icon n="bars" size={30} /><i>?</i></span>
             <div>
@@ -264,19 +317,19 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
           <div className={css.actions}>
             <label className={css.qty}><span className={css.lbl}>Jumlah</span>
               <span className={css.stepper}>
-                <button type="button" onClick={() => setQty((q) => Math.max(1, round3(q - 1)))} aria-label="Kurangi jumlah">−</button>
-                <input inputMode="decimal" value={qty} onChange={(e) => { const n = Number(String(e.target.value).replace(',', '.')); setQty(Number.isFinite(n) && n > 0 ? n : 1); }} aria-label="Jumlah" />
-                <button type="button" className={css.plus} onClick={() => setQty((q) => round3(q + 1))} aria-label="Tambah jumlah">+</button>
+                <button type="button" onClick={() => setQty(Math.max(1, round3((qty || 1) - 1)))} aria-label="Kurangi jumlah">−</button>
+                <input inputMode="decimal" value={qtyInput} onChange={(e) => { if (/^\d*(?:[.,]\d{0,3})?$/.test(e.target.value)) setQty(e.target.value); }} onBlur={() => { if (!(qty > 0)) setQty(1); }} aria-label="Jumlah" />
+                <button type="button" className={css.plus} onClick={() => setQty(round3((qty || 0) + 1))} aria-label="Tambah jumlah">+</button>
               </span>
             </label>
             <label className={css.unit}><span className={css.lbl}>Satuan</span>
               <span className={css.select}><Icon n="box" size={20} />
                 <select value={unit.name} onChange={(e) => { setUnitName(e.target.value); setPrice(null); }} aria-label="Satuan">
-                  {units.map((u) => <option key={u.name} value={u.name}>{u.name}</option>)}
+                  {units.filter((u) => u.name === unit.name || priceOf(u) > 0).map((u) => <option key={u.name} value={u.name}>{u.name}</option>)}
                 </select>
               </span>
             </label>
-            <button type="button" className={css.add} onClick={addFound}><Icon n="cart" size={18} /> {found.added ? '+ Lagi' : '+ Keranjang'}</button>
+            <button type="button" className={css.add} disabled={!(shownPrice > 0) || !(qty > 0)} onClick={addFound}><Icon n="cart" size={18} /> {found.added && !found.saved ? '+ Lagi' : '+ Keranjang'}</button>
           </div>
         </section>}
 
@@ -312,7 +365,7 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
 
       {reg && <KasirBarcodeRegister code={reg.code} start={reg.start} kosName={kos?.name || 'bisnis ini'} products={products} unitsFor={unitsFor}
         thumbs={thumbs} cats={cats} priceOf={priceOf} onLink={onLinkBarcode} onCreate={onCreateProduct}
-        onDone={registered} onCancel={() => { last.current = { code: reg.code, at: Date.now() }; setReg(null); setFound(null); }} />}
+        onDone={registered} onCancel={() => { cameraGate(reg.code); setReg(null); setFound(null); }} />}
 
       {opts && <div className={css.optsWrap} onClick={(e) => { if (e.target === e.currentTarget) setOpts(false); }}>
         <div className={css.opts} role="dialog" aria-label="Opsi pemindai">
@@ -321,13 +374,21 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
             <input type="checkbox" checked={auto} onChange={(e) => { setAuto(e.target.checked); try { localStorage.setItem(AUTO_KEY, e.target.checked ? '1' : '0'); } catch { /* perangkat menolak penyimpanan */ } }} />
             <span><b>Langsung masuk keranjang</b><small>Barang yang terpindai langsung ditambah 1 tanpa menekan + Keranjang.</small></span>
           </label>
-          <form className={css.manual} onSubmit={(e) => { e.preventDefault(); if (typed.trim()) { show(typed.trim(), false); setTyped(''); setOpts(false); } }}>
+          <form className={css.manual} onSubmit={(e) => { e.preventDefault(); if (typed.trim()) { show(typed.trim()); setTyped(''); setOpts(false); } }}>
             <label>Ketik kode barcode
               <input value={typed} onChange={(e) => setTyped(e.target.value)} autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="off" enterKeyHint="done" placeholder="Masukkan kode" />
             </label>
             <button type="submit" disabled={!typed.trim()}>Cari kode</button>
           </form>
-          <small className={css.note}>Bunyi bip mengikuti volume HP. Di iPhone, matikan mode senyap agar terdengar. Senter hanya tersedia bila kamera & browser mendukung.</small>
+          <button type="button" className={css.close} disabled={soundTest === 'testing'} onClick={async () => {
+            setSoundTest('testing');
+            setSoundTest(await playScanSuccess() ? 'played' : 'blocked');
+          }}>Tes bip</button>
+          <small className={css.note} role="status">
+            {soundTest === 'testing' ? 'Mencoba memutar bip…'
+              : soundTest === 'blocked' ? 'Browser belum bisa memutar bip. Ketuk Tes bip lagi.'
+              : 'Jika bip tidak terdengar, periksa volume media, mode senyap, dan perangkat audio Bluetooth.'}
+          </small>
           <button type="button" className={css.close} onClick={() => setOpts(false)}>Tutup</button>
         </div>
       </div>}
