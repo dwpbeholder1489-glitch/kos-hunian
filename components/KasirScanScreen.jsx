@@ -62,6 +62,7 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
   const [mounted, setMounted] = useState(false);
   const [cameraGate] = useState(createCameraBarcodeGate);
   const scanRef = useRef(null);
+  const guideRef = useRef(null);
   const pendingCommitted = useRef(null);
   const paused = useRef(false);
   const refreshing = useRef(false);
@@ -126,7 +127,7 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
 
   scanRef.current = show;
   const { camera, preview, zoom, setZoomLevel, torch, toggleTorch } = useBarcodeCamera({
-    video, format: 'linear', attempt, facing, paused,
+    video, format: 'linear', attempt, facing, paused, guideRef,
     onFrame: (code) => isTypingTarget(document.activeElement) ? false : cameraGate(code),
     onCode: show,
   });
@@ -224,7 +225,7 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
 
       <div className={css.cam + (big ? ' ' + css.camBig : '')}>
         <video ref={setVideo} muted autoPlay playsInline aria-label="Pratinjau kamera" />
-        {preview && <div className={css.frame} aria-hidden="true"><i /><i /><i /><i /><span className={css.laser} /></div>}
+        {preview && <div ref={guideRef} className={css.frame} aria-hidden="true"><i /><i /><i /><i /><span className={css.laser} /></div>}
         <div className={css.side}>
           {zoom && <>
             <button type="button" aria-pressed={zoom.value >= 1.9} onClick={() => setZoomLevel(2)}>2×</button>
@@ -244,7 +245,7 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
       <div className={css.body}>
         {!found && <div className={css.card + ' ' + css.empty}>
           <b>Belum ada barang terpindai</b>
-          <span>Penuhi kotak hijau dengan barcode dari jarak ±15–20 cm. {auto ? 'Barang langsung masuk keranjang.' : 'Barang tertumpuk otomatis saat Anda memindai barang berikutnya atau menekan Selesai. Ubah jumlah/satuan dulu bila perlu.'}</span>
+          <span>Masukkan seluruh barcode ke kotak hijau. Jika kecil, gunakan 2× bila tersedia. {auto ? 'Barang langsung masuk keranjang.' : 'Barang tertumpuk otomatis saat Anda memindai barang berikutnya atau menekan Selesai. Ubah jumlah/satuan dulu bila perlu.'}</span>
         </div>}
 
         {found?.unknown && found.reason === 'harga' && <div className={css.card + ' ' + css.bad} role="alert">
