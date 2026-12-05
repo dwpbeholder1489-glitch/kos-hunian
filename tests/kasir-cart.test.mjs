@@ -29,3 +29,8 @@ test('quick unit labels shorten common names and keep product variants distinct'
   assert.deepEqual(labels('Pcs', 'Renteng 10', 'Renteng 20', 'Kilogram', 'Dus khusus'), ['Pcs', 'Rtg 10', 'Rtg 20', 'kg', 'Dus khusus']);
   assert.deepEqual(labels('Renteng', 'Rtg', 'Mililiter 250'), ['Renteng', 'Rtg', 'mL 250']);
 });
+
+test('nama satuan "1 dus = 40 pcs" ditampilkan singkat', () => {
+  assert.deepEqual(cartUnitLabels([{ name: 'pcs' }, { name: '1 dus = 40 pcs' }, { name: 'Box' }]), ['pcs', 'dus', 'Box']);
+  assert.deepEqual(cartUnitLabels([{ name: 'dus' }, { name: '1 dus = 40 pcs' }]), ['dus', '1 dus = 40 pcs']);
+});
