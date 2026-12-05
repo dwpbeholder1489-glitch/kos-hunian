@@ -231,13 +231,12 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
     const prime = () => prepareScanSound();
     const onKey = (e) => {
       if (isTypingTarget(e.target) || e.isComposing || e.repeat || document.querySelector('dialog[open], [data-scan-screen]')) { wedge.reset(); return; }
-      prepareScanSound();
       if (wedge({ key: e.key, time: e.timeStamp || performance.now(), ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey })) e.preventDefault();
     };
     window.addEventListener('keydown', onKey);
     window.addEventListener('blur', wedge.reset);
-    window.addEventListener('pointerdown', prime, { once: true });
-    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('blur', wedge.reset); window.removeEventListener('pointerdown', prime); };
+    window.addEventListener('click', prime);
+    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('blur', wedge.reset); window.removeEventListener('click', prime); };
   }, []);
 
   if (err === 'OFFLINE_KOSONG') return <Empty title="Kasir belum siap offline di HP ini" text="Buka Kasir sekali saat ada internet supaya daftar barang & harga tersimpan di HP. Setelah itu Kasir bisa dipakai walau internet putus." />;

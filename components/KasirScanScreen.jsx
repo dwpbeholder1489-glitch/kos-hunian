@@ -56,6 +56,7 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
   const [recent, setRecent] = useState([]); // kunci baris keranjang, terbaru di depan
   const [menu, setMenu] = useState(null);
   const [opts, setOpts] = useState(false);
+  const [soundTest, setSoundTest] = useState(null);
   const [typed, setTyped] = useState('');
   const [auto, setAuto] = useState(() => { try { return localStorage.getItem(AUTO_KEY) === '1'; } catch { return false; } });
   const [mounted, setMounted] = useState(false);
@@ -72,7 +73,6 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
     const html = document.documentElement;
     const prev = html.style.overflow;
     html.style.overflow = 'hidden';
-    prepareScanSound();
     setMounted(true);
     closed.current = false;
     return () => { closed.current = true; html.style.overflow = prev; };
@@ -85,7 +85,6 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
         wedge.reset();
         return;
       }
-      prepareScanSound();
       if (wedge({ key: event.key, time: event.timeStamp, ctrl: event.ctrlKey, alt: event.altKey, meta: event.metaKey })) event.preventDefault();
     };
     window.addEventListener('keydown', onKey);
@@ -380,7 +379,15 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
             </label>
             <button type="submit" disabled={!typed.trim()}>Cari kode</button>
           </form>
-          <small className={css.note}>Bunyi bip mengikuti volume HP. Di iPhone, matikan mode senyap agar terdengar. Senter hanya tersedia bila kamera & browser mendukung.</small>
+          <button type="button" className={css.close} disabled={soundTest === 'testing'} onClick={async () => {
+            setSoundTest('testing');
+            setSoundTest(await playScanSuccess() ? 'played' : 'blocked');
+          }}>Tes bip</button>
+          <small className={css.note} role="status">
+            {soundTest === 'testing' ? 'Mencoba memutar bip…'
+              : soundTest === 'blocked' ? 'Browser belum bisa memutar bip. Ketuk Tes bip lagi.'
+              : 'Jika bip tidak terdengar, periksa volume media, mode senyap, dan perangkat audio Bluetooth.'}
+          </small>
           <button type="button" className={css.close} onClick={() => setOpts(false)}>Tutup</button>
         </div>
       </div>}
