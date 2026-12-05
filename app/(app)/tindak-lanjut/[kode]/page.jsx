@@ -13,6 +13,9 @@ import { PriorityChip, StatusChip, okNeed, fuErr, useFollowupRefresh, fuStyles a
 import { followupDef, followupView, EVENT, STATUS, whenTxt } from '@/lib/followup';
 import { canArea } from '@/lib/business';
 import { ScanButton } from '@/components/BarcodeScan';
+import ListThumb, { useThumbs } from '@/components/media/ListThumb';
+import Lightbox from '@/components/media/Lightbox';
+import { mediaUrl } from '@/lib/media';
 import { errMsg, today } from '@/lib/format';
 
 const addDays = (n) => { const d = new Date(today() + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
@@ -163,6 +166,9 @@ function BarcodeList({ items, kosId, count, onDone }) {
   const [codes, setCodes] = useState({});
   const [busy, setBusy] = useState(null);
   const [done, setDone] = useState([]);
+  const [view, setView] = useState(null);
+  // Foto utama produk (sama dengan Barang & Kasir) agar barang mudah dicocokkan saat memindai
+  const thumbs = useThumbs(kosId, 'product');
   const save = async (i, scanned) => {
     const code = String(scanned ?? codes[i.id] ?? '').trim();
     if (!code) return toast('Pindai atau ketik barcode dulu');
@@ -182,7 +188,12 @@ function BarcodeList({ items, kosId, count, onDone }) {
       <div className={s.rows}>
         {list.map((i) => (
           <div key={i.id} className={s.bcRow}>
-            <span className={s.rowMain}><b>{i.name}</b><small>Satuan {i.unit}{i.sku ? ` · Kode ${i.sku}` : ''}</small></span>
+            <div className={s.bcHead}>
+              {thumbs[i.id]
+                ? <button type="button" className={s.bcPhoto} aria-label={`Lihat foto ${i.name}`} onClick={() => setView({ path: thumbs[i.id], caption: i.name })}><ListThumb path={thumbs[i.id]} size={56} radius={10} /></button>
+                : <span className={s.bcPhoto} aria-hidden="true"><NavIcon name="/barang" /></span>}
+              <span className={s.rowMain}><b>{i.name}</b><small>Satuan {i.unit}{i.sku ? ` · Kode ${i.sku}` : ''}</small></span>
+            </div>
             <div className={s.bcAct}>
               <input inputMode="numeric" autoComplete="off" placeholder="Barcode" value={codes[i.id] || ''} aria-label={`Barcode ${i.name}`}
                 onChange={(e) => setCodes((c) => ({ ...c, [i.id]: e.target.value }))} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); save(i); } }} />
@@ -194,6 +205,7 @@ function BarcodeList({ items, kosId, count, onDone }) {
           </div>
         ))}
       </div>
+      {view && <Lightbox items={[view]} urlOf={mediaUrl} onClose={() => setView(null)} />}
       {done.length > 0 && <button type="button" className={s.more} onClick={onDone}>Perbarui daftar</button>}
       {count > items.length && <p className="small muted" style={{ margin: '8px 0 0' }}>Menampilkan {items.length} pertama dari {count}.</p>}
     </section>
