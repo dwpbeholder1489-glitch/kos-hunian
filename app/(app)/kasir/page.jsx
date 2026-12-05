@@ -840,19 +840,34 @@ function Checkout({ kos, kosId, d, tier, cart, setCart, lead, contact, setContac
     if (!unit || unit.name===c.unit || !(Number(unit.qty)>0) || !(c.qty>0)) return null;
     const key = c.product_id+'|'+unit.name;
     const existing = current.find((line)=>line.key===key);
-    const qty = Math.round((Number(c.qty)+Number(existing?.qty || 0))*1000)/1000;
+    // Ganti satuan = konversi jumlah (24 pcs → 1 Box). Tidak pas satu kemasan → kemasan penuh + sisa tetap di satuan lama;
+    // kurang dari satu kemasan → dijadikan 1 kemasan (kasir memang memilih menjual satuan itu).
+    const factor = Number(unit.qty);
+    const sourceBase = toBase(c.qty, c.unit_qty);
+    const exact = Math.round(sourceBase / factor * 1000) / 1000;
+    const whole = Math.floor(sourceBase / factor + 0.0005);
+    let moved = exact, rest = 0, roundedUp = false;
+    if (Math.abs(exact - Math.round(exact)) > 0.0005) {
+      if (whole < 1) { moved = 1; roundedUp = true; }
+      else {
+        const restQty = Math.round((sourceBase - whole * factor) / Number(c.unit_qty || 1) * 1000) / 1000;
+        if (splitSerials(c.serials).length || !(restQty > 0)) moved = exact;
+        else { moved = whole; rest = restQty; }
+      }
+    } else moved = Math.round(exact);
+    const qty = Math.round((moved+Number(existing?.qty || 0))*1000)/1000;
     const price = quantityPrice(d, unit, qty, tier, contact);
     const serials = [...splitSerials(c.serials),...splitSerials(existing?.serials)];
     const newBase = toBase(qty,unit.qty);
     const otherBase = current.filter((line) => line.product_id === c.product_id && line.key !== c.key && line.key !== key)
       .reduce((sum, line) => sum + toBase(line.qty, line.unit_qty), 0);
-    const reservedBase = Math.round((otherBase + newBase) * 1000) / 1000;
+    const reservedBase = Math.round((otherBase + newBase + toBase(rest, c.unit_qty)) * 1000) / 1000;
     const over = reservedBase>stockOf(c.product_id)+0.0005;
     const problem = !(price>0) ? 'Harga satuan tujuan belum tersedia.'
       : serials.length>newBase ? 'Nomor seri melebihi jumlah hasil konversi.'
       : new Set(serials).size!==serials.length ? 'Nomor seri ganda. Periksa kedua baris dahulu.'
       : over && d.policy==='tolak' ? 'Stok tersedia tidak mencukupi.' : '';
-    return {unit,existing,qty,price,key,serials,newBase,over,problem};
+    return {unit,existing,qty,moved,rest,roundedUp,price,key,serials,newBase,over,problem};
   }
   function applyUnit(c, target) {
     if (busy || target.name === c.unit) return;
@@ -862,12 +877,16 @@ function Checkout({ kos, kosId, d, tier, cart, setCart, lead, contact, setContac
       const source = current.find((line) => line.key === c.key);
       const change = source && previewUnit(source, target, current);
       if (!change || change.problem) return current;
-      const { unit, key, existing, qty, price, serials } = change;
+      const { unit, key, existing, qty, rest, price, serials } = change;
       const row = { ...source, key, unit: unit.name, unit_qty: Number(unit.qty), qty, price, auto: true,
         ...((source.serials !== undefined || existing?.serials !== undefined) ? { serials: serials.join(', ') } : {}) };
-      return reprice(current.flatMap((line) => line.key === source.key ? [row] : line.key === key ? [] : [line]), d, tier, contact || null);
+      const left = rest > 0 ? [{ ...source, qty: rest }, row] : [row];
+      return reprice(current.flatMap((line) => line.key === source.key ? left : line.key === key ? [] : [line]), d, tier, contact || null);
     });
-    if (!c.auto || preview.existing?.auto === false) toast('Harga satuan baru dihitung otomatis.');
+    const from = `${angka(c.qty)} ${unitShort(c.unit)}`, to = `${angka(preview.moved)} ${unitShort(target.name)}`;
+    toast(preview.roundedUp ? `${from} kurang dari 1 ${unitShort(target.name)} — dijadikan 1 ${unitShort(target.name)}.`
+      : preview.rest > 0 ? `${from} → ${to} + sisa ${angka(preview.rest)} ${unitShort(c.unit)}.`
+      : `${from} → ${to}${!c.auto || preview.existing?.auto === false ? ' · harga dihitung otomatis' : ''}.`);
     setLineOpen(null);
     setCartQuery('');
   }
@@ -939,7 +958,7 @@ function Checkout({ kos, kosId, d, tier, cart, setCart, lead, contact, setContac
                 {baseAmount !== 1 && <span>Isi: {angka(baseAmount)} {unitBase}/{unitShort(c.unit).toLowerCase()}</span>}
               </span>
             </div>
-            <div className={detailStyles.price}><b>{rp(c.price)}/{unitShort(c.unit).toLowerCase()}</b>{!c.auto && <small>manual</small>}</div>
+            <div className={detailStyles.price}><b><span>{rp(c.price)}</span>/{unitShort(c.unit).toLowerCase()}</b>{!c.auto && <small>manual</small>}</div>
             <button type="button" className={detailStyles.kebab} aria-expanded={opened} aria-label={`Pilihan lain ${c.name}`} onClick={() => setLineOpen(opened ? null : c.key)}>⋮</button>
             <div className={detailStyles.controls}>
               <div className="qtybox">
@@ -973,8 +992,8 @@ function Checkout({ kos, kosId, d, tier, cart, setCart, lead, contact, setContac
               <button type="button" className="sm ghost" style={{ color: 'var(--bad)' }} onClick={() => delLine(c.key)}>Hapus dari keranjang</button>
             </div>}
             {c.auto && listPrice(d, contact || null, c.product_id, c.unit) != null && <span className="small" style={{ color: 'var(--good)' }}>Harga khusus pelanggan{cust?.price_list ? ` (${cust.price_list})` : ''}</span>}
-            {autoWholesale && <span className={detailStyles.good}>Harga grosir otomatis · biasa {rp(regularWithBreak)} / {c.unit}</span>}
-            {c.auto && !autoWholesale && c.price < (base(c) || 0) && <span className="small" style={{ color: 'var(--good)' }}>Harga beli banyak: {rp(c.price)} per {c.unit} (biasa {rp(base(c))})</span>}
+            {autoWholesale && <span className={detailStyles.good}>Harga grosir otomatis · biasa {rp(regularWithBreak)} / {unitShort(c.unit).toLowerCase()}</span>}
+            {c.auto && !autoWholesale && c.price < (base(c) || 0) && <span className="small" style={{ color: 'var(--good)' }}>Harga beli banyak: {rp(c.price)} per {unitShort(c.unit).toLowerCase()} (biasa {rp(base(c))})</span>}
             {c.serials !== undefined && <div className="row" style={{ flexWrap: 'nowrap', alignItems: 'flex-end', gap: 6 }}>
               <Field label={`Nomor seri / IMEI (${splitSerials(c.serials).length}/${angka(toBase(c.qty, c.unit_qty))}, boleh menyusul)`}><input style={{ minWidth:0, fontSize:16 }} value={c.serials} onChange={(e) => setLine(c.key, { serials: e.target.value })} placeholder="scan atau ketik, pisahkan koma" /></Field>
               <ScanButton onCode={(code) => { setLine(c.key, { serials: (c.serials.trim() ? c.serials.trim() + ', ' : '') + code }); return true; }} />

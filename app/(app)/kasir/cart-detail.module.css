@@ -33,7 +33,7 @@
 .scanBtn { flex:none; width:48px; min-height:46px; padding:0; display:grid; place-items:center; border:1px solid var(--line); border-radius:10px; background:var(--surface); color:var(--gold-fg,var(--gold)); }
 
 .items { display:grid; gap:8px; container:cartitems / inline-size; }
-.item { display:grid; grid-template-columns:64px minmax(0,1fr) minmax(0,auto) 28px; grid-template-areas:"thumb name price kebab" "ctrl ctrl amt amt" "units units units units" "full full full full"; align-items:start; gap:8px 8px; min-width:0; padding:10px; border:1px solid var(--line); border-radius:14px; background:var(--surface); overflow-wrap:anywhere; }
+.item { display:grid; grid-template-columns:64px minmax(min(96px,30cqi),1fr) minmax(0,auto) 28px; grid-template-areas:"thumb name price kebab" "ctrl ctrl amt amt" "units units units units" "full full full full"; align-items:start; gap:8px 8px; min-width:0; padding:10px; border:1px solid var(--line); border-radius:14px; background:var(--surface); overflow-wrap:anywhere; }
 @container cartitems (min-width:520px) {
   .item { grid-template-columns:64px auto minmax(0,1fr) minmax(0,auto) 28px; grid-template-areas:"thumb name name price kebab" "ctrl ctrl units amt amt" "full full full full full"; }
 }
@@ -42,10 +42,11 @@
 .name { grid-area:name; min-width:0; display:grid; gap:5px; }
 .name > b { font-size:.98rem; line-height:1.25; }
 .meta { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; color:var(--muted); font-size:.82rem; }
-.stock { padding:2px 8px; border-radius:7px; background:#dcf3e3; color:#166534; font-weight:700; }
+.stock { white-space:nowrap; padding:2px 8px; border-radius:7px; background:#dcf3e3; color:#166534; font-weight:700; }
 .stock[data-over="true"] { background:#fde8e8; color:#b91c1c; }
-.price { grid-area:price; display:grid; justify-items:end; text-align:right; }
-.price b { color:var(--gold-fg,var(--gold)); font-size:1rem; white-space:nowrap; }
+.price { grid-area:price; display:grid; justify-items:end; text-align:right; min-width:0; max-width:42cqi; }
+.price b { color:var(--gold-fg,var(--gold)); font-size:1rem; overflow-wrap:break-word; }
+.price b > span { white-space:nowrap; }
 .price small { color:var(--muted); font-size:.75rem; }
 .kebab { grid-area:kebab; width:28px; min-height:32px; padding:0; border:0; background:none; color:inherit; font-size:1.3rem; font-weight:700; line-height:1; }
 .controls { grid-area:ctrl; display:flex; align-items:center; gap:6px; min-width:0; }
@@ -106,19 +107,21 @@
   .saved { grid-column:1 / -1; justify-content:flex-start; min-height:40px; }
   .saved > span:nth-child(2) { display:flex; gap:6px; }
   .info { margin-inline-start:auto; }
-  .toolbar { flex-wrap:wrap; }
-  .toolbar > button { flex:1 1 30%; font-size:.86rem; }
+  .toolbar { display:grid; grid-template-columns:minmax(0,1.55fr) minmax(0,1fr) minmax(0,1fr) 40px; gap:5px; }
+  .toolbar > button, .more > button { padding:4px 5px; gap:4px; font-size:.8rem; }
+  .toolbar > .more { width:auto; }
   .footer button { font-size:.92rem; }
 }
 @container cartpanel (max-width:330px) {
   .item { grid-template-columns:56px minmax(0,1fr) 28px; grid-template-areas:"thumb name kebab" "thumb price price" "ctrl ctrl ctrl" "units units units" "full full full"; }
   .thumb, .thumb :global(.pos-ini) { width:56px; height:56px; }
-  .price { justify-items:start; text-align:left; }
+  .price { justify-items:start; text-align:left; max-width:none; }
   .controls { justify-content:space-between; }
   .amounts { grid-area:auto; grid-column:1 / -1; justify-self:stretch; display:flex; justify-content:space-between; align-items:baseline; order:0; }
 }
 @container cartpanel (max-width:330px) {
   .toolbar { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
   .toolbar > .more { width:auto; }
-  .footer button { font-size:.84rem; white-space:normal; line-height:1.15; }
+  .footer button { font-size:.84rem; }
+  .footer button:first-child svg { display:none; }
 }
