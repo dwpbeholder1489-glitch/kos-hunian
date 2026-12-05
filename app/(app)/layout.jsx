@@ -18,6 +18,7 @@ import { planOf, PLANS, BUSINESS, limitOf } from '@/lib/plan';
 import { KosBell } from '@/components/NotifBell';
 import { RetailNotifBell } from '@/components/RetailBell';
 import { NotifBellMenu, NotifLive, ActivationCard } from '@/components/NotifCenter';
+import FollowupCard from '@/components/Followup';
 import ChatPresence from '@/components/chat/ChatPresence';
 import AnnounceBanner from '@/components/AnnounceBanner';
 import { OfflineSync } from '@/components/KasirOffline';
@@ -170,7 +171,7 @@ export default function AppLayout({ children }) {
           <p className="small muted">Hubungi tim PRASARA untuk mengaktifkannya kembali.</p>
           <a href={`https://wa.me/${BUSINESS.whatsapp}?text=${encodeURIComponent(`Halo tim PRASARA, bisnis "${kos.name}" saya ditangguhkan. Mohon info.`)}`} target="_blank" rel="noreferrer"><button className="primary">Hubungi via WhatsApp</button></a>
           {list.length > 1 && <span className="small muted">Bisnis lain bisa dibuka dengan mengetuk nama bisnis di kiri atas.</span>}</div>
-      ) : allowed ? <>{path === home && path !== '/toko' && path !== '/beranda' && !isKuliner(kos) && !isEvent(kos) && !isEducation(kos) && <HomeTop kos={kos} />}{path === home && !isDraft(kos) && <ActivationCard />}<Suspense fallback={<p className="muted">Memuat…</p>}><GuideFallback />{path === home && <OnboardingPrompt />}<div data-guide-content style={{ display: "contents" }}>{children}</div></Suspense></> : isDraft(kos) ? (
+      ) : allowed ? <>{path === home && path !== '/toko' && path !== '/beranda' && !isKuliner(kos) && !isEvent(kos) && !isEducation(kos) && <HomeTop kos={kos} />}{path === home && !isDraft(kos) && <FollowupCard />}{path === home && !isDraft(kos) && <ActivationCard />}<Suspense fallback={<p className="muted">Memuat…</p>}><GuideFallback />{path === home && <OnboardingPrompt />}<div data-guide-content style={{ display: "contents" }}>{children}</div></Suspense></> : isDraft(kos) ? (
         <div className="empty"><h2>{kos.name} masih dalam setup</h2><p className="muted">Menu operasional terbuka setelah pemilik meninjau dan mengaktifkan bisnis di Pusat Konfirmasi.</p>{canArea(kos, 'settings') && <Link href="/konfirmasi"><button className="primary">Buka Pusat Konfirmasi</button></Link>}</div>
       ) : lockedModule ? (
         <FeatureInfo access={moduleAccess} entry={lockedModule} kos={kos} />
