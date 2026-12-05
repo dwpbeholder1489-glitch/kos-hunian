@@ -12,6 +12,7 @@ import { ModulePage, ModuleTabs } from '@/components/ModulePage';
 import { PriorityChip, StatusChip, okNeed, fuErr, useFollowupRefresh, fuStyles as s } from '@/components/Followup';
 import { followupDef, followupView, EVENT, STATUS, whenTxt } from '@/lib/followup';
 import { canArea } from '@/lib/business';
+import { ScanButton } from '@/components/BarcodeScan';
 import { errMsg, today } from '@/lib/format';
 
 const addDays = (n) => { const d = new Date(today() + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
@@ -162,8 +163,8 @@ function BarcodeList({ items, kosId, count, onDone }) {
   const [codes, setCodes] = useState({});
   const [busy, setBusy] = useState(null);
   const [done, setDone] = useState([]);
-  const save = async (i) => {
-    const code = (codes[i.id] || '').trim();
+  const save = async (i, scanned) => {
+    const code = String(scanned ?? codes[i.id] ?? '').trim();
     if (!code) return toast('Pindai atau ketik barcode dulu');
     setBusy(i.id);
     const { error } = await supabase.rpc('barcode_link', { p_product: i.id, p_unit: i.unit, p_code: code });
@@ -177,14 +178,19 @@ function BarcodeList({ items, kosId, count, onDone }) {
   return (
     <section className={s.card}>
       <h3>Produk tanpa barcode ({Math.max(count - done.length, 0)})</h3>
-      <p className="small muted" style={{ margin: '0 0 6px' }}>Arahkan pemindai ke kotak lalu pindai, atau ketik angka di bawah kode batang. Disimpan sebagai barcode satuan yang tertulis.</p>
+      <p className="small muted" style={{ margin: '0 0 6px' }}>Tekan <b>Pindai</b> untuk memakai kamera HP (kode langsung disimpan), gunakan alat pemindai ke kotak, atau ketik angka di bawah kode batang. Disimpan sebagai barcode satuan yang tertulis.</p>
       <div className={s.rows}>
         {list.map((i) => (
           <div key={i.id} className={s.bcRow}>
             <span className={s.rowMain}><b>{i.name}</b><small>Satuan {i.unit}{i.sku ? ` · Kode ${i.sku}` : ''}</small></span>
-            <input inputMode="numeric" autoComplete="off" placeholder="Barcode" value={codes[i.id] || ''} aria-label={`Barcode ${i.name}`}
-              onChange={(e) => setCodes((c) => ({ ...c, [i.id]: e.target.value }))} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); save(i); } }} />
-            <button type="button" className="primary" disabled={busy === i.id} onClick={() => save(i)}>{busy === i.id ? 'Menyimpan…' : 'Simpan'}</button>
+            <div className={s.bcAct}>
+              <input inputMode="numeric" autoComplete="off" placeholder="Barcode" value={codes[i.id] || ''} aria-label={`Barcode ${i.name}`}
+                onChange={(e) => setCodes((c) => ({ ...c, [i.id]: e.target.value }))} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); save(i); } }} />
+              {/* Kamera: kode hasil pindai langsung disimpan (gagal → kode tetap di kotak + pesan) */}
+              <ScanButton className={s.bcScan} icon={<NavIcon name="barcode" size={18} />} label="Pindai" productUnit={i.unit}
+                onCode={(code) => { setCodes((c) => ({ ...c, [i.id]: code })); save(i, code); }} />
+              <button type="button" className="primary" disabled={busy === i.id} onClick={() => save(i)}>{busy === i.id ? 'Menyimpan…' : 'Simpan'}</button>
+            </div>
           </div>
         ))}
       </div>
