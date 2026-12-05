@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cartQuantity, convertedWholesalePrice } from '../lib/kasir-cart.mjs';
+import { cartQuantity, cartUnitLabels, convertedWholesalePrice } from '../lib/kasir-cart.mjs';
 
 const pcs = { product_id: 'beng', qty: 1, price_wholesale: 0 };
 const box = { product_id: 'beng', qty: 24, price_wholesale: 37000 };
@@ -21,4 +21,11 @@ test('wholesale uses the actual product conversion and preserves whole Rupiah to
 test('cart quantities accept positive decimals with comma or period', () => {
   for (const text of ['1,25', '1.25', ' 1,250 ']) assert.equal(cartQuantity(text), 1.25);
   for (const text of ['0', '-1', '', '1.2345', '1box', '1e2']) assert.equal(cartQuantity(text), null);
+});
+
+
+test('quick unit labels shorten common names and keep product variants distinct', () => {
+  const labels = (...names) => cartUnitLabels(names.map((name) => ({ name })));
+  assert.deepEqual(labels('Pcs', 'Renteng 10', 'Renteng 20', 'Kilogram', 'Dus khusus'), ['Pcs', 'Rtg 10', 'Rtg 20', 'kg', 'Dus khusus']);
+  assert.deepEqual(labels('Renteng', 'Rtg', 'Mililiter 250'), ['Renteng', 'Rtg', 'mL 250']);
 });

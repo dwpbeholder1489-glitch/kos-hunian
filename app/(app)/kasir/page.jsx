@@ -26,7 +26,7 @@ import { Sheet, Field, Loading, Empty, run, toast } from '@/components/ui';
 import { rp, angka, parseRp, errMsg, today } from '@/lib/format';
 import { unitsOf, stockText, isLow, unitPrice, breakPrice, uid, PAY, PAY_ALL, splitSerials } from '@/lib/retail';
 import { toBase } from '@/lib/units';
-import { cartQuantity, convertedWholesalePrice } from '@/lib/kasir-cart.mjs';
+import { cartQuantity, cartUnitLabels, convertedWholesalePrice } from '@/lib/kasir-cart.mjs';
 import { useMedia } from '@/components/Page';
 import { saveCatalog, loadCatalog, isNetErr, enqueue, deviceId, localNumber, pendingStock, pendingOf, online as isOnline } from '@/lib/offline';
 import { useNet, useQueue, AntreanSheet, OfflineStrukSheet, offlineStruk, waktu } from '@/components/KasirOffline';
@@ -892,6 +892,7 @@ function Checkout({ kos, kosId, d, tier, cart, setCart, lead, contact, setContac
         const over = baseUsed(c.product_id) > stockOf(c.product_id);
         const opened = lineOpen === c.key;
         const options = unitsOf({ id: c.product_id }, d.units);
+        const labels = cartUnitLabels(options);
         const unitBase = d.products.find(product=>product.id===c.product_id)?.base_unit || options.find(unit=>Number(unit.qty)===1)?.name || c.unit;
         const cost = costCheck[c.key];
         const baseAmount = Number(c.unit_qty);
@@ -915,9 +916,11 @@ function Checkout({ kos, kosId, d, tier, cart, setCart, lead, contact, setContac
                 <button aria-label={`Tambah ${c.name}`} onClick={() => setLine(c.key, { qty: Math.round((c.qty + 1) * 1000) / 1000 })}>+</button>
               </div>
               {options.length > 0 && <div className={detailStyles.units} role="group" aria-label={`Satuan ${c.name}`}>
-                {options.map((unit) => (
+                {options.map((unit, index) => (
                   <button key={unit.name} type="button" aria-pressed={unit.name === c.unit} disabled={busy}
-                    onClick={() => applyUnit(c, unit)}>{unit.name}</button>
+                    aria-label={labels[index] !== unit.name ? `${labels[index]} (${unit.name})` : undefined}
+                    title={labels[index] !== unit.name ? unit.name : undefined}
+                    onClick={() => applyUnit(c, unit)}>{labels[index]}</button>
                 ))}
               </div>}
             </div>
