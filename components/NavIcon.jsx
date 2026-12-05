@@ -124,6 +124,7 @@ const P = {
   '/event': <><path d="M3 11 12 4l9 7" /><path d="M5 10v10h14V10" /></>,
   '/proyek': <><rect x="3" y="6" width="18" height="14" rx="2" /><path d="M8 6V4h8v2M3 12h18M10 12v2h4v-2" /></>,
   '/aktivitas': <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
+  '/tindak-lanjut': <><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z" /></>,
   '/analisis': <><path d="M3 20h18M4 16l5-5 4 3 7-8" /><path d="M16 6h4v4" /></>,
   '/rekap': <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M8 3v4M16 3v4M3 10h18" /><path d="M7 14h4M7 17h7M15 14h2" /></>,
   '/properti': <><path d="M3 21h18M5 21V7l7-4 7 4v14" /><path d="M9 9h2M13 9h2M9 13h2M13 13h2M10 21v-4h4v4" /></>,

@@ -1269,3 +1269,21 @@ export function ScrPenerimaanBarang() {
     <span className="mini-btn cta">Konfirmasi penerimaan</span>
   </Phone>;
 }
+
+export function ScrTindakLanjut() {
+  return <Phone tab="Tindak Lanjut" tabs={['Beranda', 'Tindak Lanjut']} name="Toko Contoh">
+    <span className="chip">DATA CONTOH</span>
+    <Title>Pusat Tindak Lanjut</Title>
+    <div className="row small" style={{ gap: 6 }}><span className="chip info">Semua 3</span><span className="chip">Prioritas 2</span><span className="chip">Lainnya 1</span></div>
+    <div className="unitbox small" style={{ gap: 2, borderLeft: '4px solid var(--bad)' }}>
+      <b>Stok Menipis · Tinggi</b><span className="muted">5 produk di bawah stok minimum, 2 sudah habis</span><span className="muted">Rekomendasi: buat pembelian ke supplier</span>
+    </div>
+    <div className="unitbox small" style={{ gap: 2, borderLeft: '4px solid var(--bad)' }}>
+      <b>Piutang Jatuh Tempo · Tinggi</b><span className="muted">2 pelanggan · Rp 1.250.000 lewat jatuh tempo</span>
+    </div>
+    <div className="unitbox small" style={{ gap: 2 }}>
+      <b>Produk Tanpa Barcode · Rendah</b><span className="muted">12 barang belum punya barcode</span>
+    </div>
+    <span className="mini-btn cta">Buat Pembelian Sekarang</span>
+  </Phone>;
+}

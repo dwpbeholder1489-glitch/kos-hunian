@@ -206,7 +206,13 @@ begin
       ('prj_rundown_restore', format('select public.prj_rundown_restore(%L::uuid, ''dibajak'')', current_setting('uji.rd_ver'))),
       ('event_agenda', format('select public.event_agenda(%L, null)', k)),
       ('prj_stage_set', format('select public.prj_stage_set((select id from public.prj_projects where kos_id = %L limit 1), ''persiapan'')', k)),
-      ('prj_event_info_set', format('select public.prj_event_info_set((select id from public.prj_projects where kos_id = %L limit 1), ''{"guests":1}'')', k))
+      ('prj_event_info_set', format('select public.prj_event_info_set((select id from public.prj_projects where kos_id = %L limit 1), ''{"guests":1}'')', k)),
+      -- Pusat Tindak Lanjut
+      ('followup_list', format('select public.followup_list(%L)', k)),
+      ('followup_get', format('select public.followup_get(%L, ''stok_menipis'')', k)),
+      ('followup_set', format('select public.followup_set(%L, ''stok_menipis'', ''selesai'')', k)),
+      ('followup_history', format('select public.followup_history(%L)', k)),
+      ('followup_scan', format('select public.followup_scan(%L)', k))
     ) v(name, q) loop
     begin
       execute t.q;
