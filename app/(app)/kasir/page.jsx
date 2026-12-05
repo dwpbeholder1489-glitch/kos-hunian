@@ -234,6 +234,7 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
     const prime = () => prepareScanSound();
     const onKey = (e) => {
       if (isTypingTarget(e.target) || e.isComposing || e.repeat || document.querySelector('dialog[open], [data-scan-screen]')) { wedge.reset(); return; }
+      prepareScanSound();
       if (wedge({ key: e.key, time: e.timeStamp || performance.now(), ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey })) e.preventDefault();
     };
     window.addEventListener('keydown', onKey);
