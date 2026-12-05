@@ -8,7 +8,7 @@ import { createPortal } from 'react-dom';
 import ListThumb from '@/components/media/ListThumb';
 import KasirBarcodeRegister from './KasirBarcodeRegister';
 import { useBarcodeCamera } from './useBarcodeCamera';
-import { playScanError, playScanSuccess, prepareScanSound } from '@/lib/scan-sound';
+import { holdScanAudio, playScanError, playScanSuccess, prepareScanSound } from '@/lib/scan-sound';
 import { createCameraBarcodeGate } from '@/lib/kasir-barcode.mjs';
 import { createWedge, isTypingTarget } from '@/lib/scanner-wedge.mjs';
 import { logoUrl } from '@/lib/logo';
@@ -76,7 +76,12 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
     html.style.overflow = 'hidden';
     setMounted(true);
     closed.current = false;
-    return () => { closed.current = true; html.style.overflow = prev; };
+    // Bip tidak boleh "kadang hilang": jalur suara dijaga hidup selama layar pindai terbuka,
+    // dan setiap ketukan di layar ini membangunkan suara lagi (iPhone menahan suara setelah kamera/panggilan).
+    const release = holdScanAudio();
+    const wake = () => prepareScanSound();
+    window.addEventListener('pointerdown', wake, true);
+    return () => { closed.current = true; html.style.overflow = prev; release(); window.removeEventListener('pointerdown', wake, true); };
   }, []);
 
   useEffect(() => {
@@ -86,6 +91,7 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
         wedge.reset();
         return;
       }
+      prepareScanSound(); // ketikan alat scan = interaksi pengguna → suara boleh dibangunkan
       if (wedge({ key: event.key, time: event.timeStamp, ctrl: event.ctrlKey, alt: event.altKey, meta: event.metaKey })) event.preventDefault();
     };
     window.addEventListener('keydown', onKey);
