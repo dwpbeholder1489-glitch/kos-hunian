@@ -500,7 +500,7 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
     </div>
   );
 
-  const panelProps = { kos, kosId, d, tier, cart, setCart, lead, contact, setContact, discount, setDiscount, note, setNote, cmd, thumbs, cartOpen, setCartOpen, mobile: !desk, keyboard, onHold: hold, reloadContacts: load, offline: d.offline,
+  const panelProps = { onNote: () => setSheet('note'), onScan: () => { setCartOpen(false); prepareScanSound(); setScanOpen(true); }, kos, kosId, d, tier, cart, setCart, lead, contact, setContact, discount, setDiscount, note, setNote, cmd, thumbs, cartOpen, setCartOpen, mobile: !desk, keyboard, onHold: hold, reloadContacts: load, offline: d.offline,
     onDone: (r) => { clearAll(); setDone(r); setSeq((x) => x + 1); if (!r.offline) { setLastSale(r.id); try { localStorage.setItem(lastKey(accountKey), r.id); } catch {} } load(); } };
   const emptyPanel = (
     <aside className="pos-cart panel" data-guide-target="pos-cart" aria-label="Keranjang">
@@ -578,12 +578,16 @@ function PosIcon({ n }) {
     barcode: <><path d="M4 6v12M7 6v12M10 6v12M14 6v12M17 6v12M20 6v12" /></>,
     cart: <><path d="M3 4h2l2 11h11l2-8H6" /><circle cx="9" cy="19" r="1.5" /><circle cx="17" cy="19" r="1.5" /></>,
     trash: <><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></>,
+    save: <path d="M6 3h12v18l-6-4-6 4z" />,
+    tag: <><path d="M3 12V4h8l10 10-8 8z" /><circle cx="7.5" cy="8.5" r="1.5" /></>,
+    coins: <><ellipse cx="9" cy="7" rx="6" ry="3" /><path d="M3 7v4c0 1.7 2.7 3 6 3s6-1.3 6-3V7M3 11v4c0 1.7 2.7 3 6 3 1 0 2-.1 2.8-.4" /><ellipse cx="17" cy="15" rx="4" ry="2" /><path d="M13 15v3c0 1.1 1.8 2 4 2s4-.9 4-2v-3" /></>,
+    calc: <><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M8 7h8M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 18h.01M12 18h4" /></>,
     card: <><rect x="3" y="6" width="18" height="12" rx="2" /><path d="M3 10h18" /></>,
   };
   return <svg className="pos-ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{P[n]}</svg>;
 }
 
-function Checkout({ kos, kosId, d, tier, cart, setCart, lead, contact, setContact, discount, setDiscount, note, setNote, cmd, thumbs, cartOpen, setCartOpen, mobile, keyboard, onHold, onDone, reloadContacts, offline }) {
+function Checkout({ kos, kosId, d, tier, cart, setCart, lead, contact, setContact, discount, setDiscount, note, setNote, cmd, thumbs, cartOpen, setCartOpen, mobile, keyboard, onHold, onDone, reloadContacts, offline, onNote, onScan }) {
   const { session } = useKos();
   const [offReason, setOffReason] = useState('');   // offline: alasan diskon di atas batas (dicatat untuk pemilik)
   const [payOpen, setPayOpen] = useState(false);  // lembar Pembayaran (cara bayar, uang diterima, simpan)
@@ -867,31 +871,57 @@ function Checkout({ kos, kosId, d, tier, cart, setCart, lead, contact, setContac
     setLineOpen(null);
     setCartQuery('');
   }
+  const unitShort = (name) => cartUnitLabels([{ name }])[0];
+  // Jumlah barang per satuan dasar (mis. "48 pcs · 2 kg") — satuan dasar tiap produk bisa berbeda
+  const baseTotals = Object.entries(cart.reduce((acc, line) => {
+    const p = d.products.find((x) => x.id === line.product_id);
+    const unitName = p?.base_unit || line.unit;
+    acc[unitName] = Math.round(((acc[unitName] || 0) + toBase(line.qty, line.unit_qty)) * 1000) / 1000;
+    return acc;
+  }, {})).map(([unitName, qty]) => `${angka(qty)} ${unitName}`).join(' · ');
+  // Hemat = harga normal satuan × jumlah − total bayar (grosir otomatis, harga beli banyak, promo, diskon)
+  const normalSum = cart.reduce((sum, line) => sum + Math.round(line.qty * (base(line) || line.price)), 0);
+  const saved = Math.max(0, normalSum - total);
+  const [savedInfo, setSavedInfo] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [rinci, setRinci] = useState(true);
   const footer = <div className={`${detailStyles.footer} ${mobile?'':detailStyles.desktop}`}>
-    <span>Total Belanja <b>{promoBusy?'Menghitung promo…':rp(total)}</b></span>
-    <button type="button" disabled={busy} onClick={onHold}><NavIcon name="/catatan" size={16}/> Simpan Keranjang</button>
-    <button type="button" className="primary" disabled={busy || promoBusy} data-guide-target="pos-pay" onClick={openPayment}><NavIcon name="cart" size={16}/> Checkout</button>
+    <button type="button" disabled={busy} onClick={onHold}><PosIcon n="save" /> Simpan Keranjang</button>
+    <button type="button" className="primary" disabled={busy || promoBusy} data-guide-target="pos-pay" onClick={openPayment}><NavIcon name="cart" size={18}/> {promoBusy ? 'Menghitung promo…' : `Checkout (${productCount})`}</button>
   </div>;
   const cartPanel = (
-    <aside className={mobile?'stack':'pos-cart panel'} data-guide-target="pos-cart" aria-label="Keranjang">
+    <aside className={(mobile?'stack':'pos-cart panel') + ' ' + detailStyles.panel} data-guide-target="pos-cart" aria-label="Keranjang">
       <div className={detailStyles.summary} data-desktop={!mobile}>
-        <div><strong>Keranjang ({angka(itemCount)})</strong><small>{productCount} produk berbeda</small></div>
-        <div><span>Subtotal</span><b>{rp(sub)}</b></div>
-        <div><span>Diskon</span><b>{rp(sub-total)}</b></div>
-        <div><span>Total</span><strong>{rp(total)}</strong></div>
+        <div className={detailStyles.sumCount}><span className={detailStyles.sumIcon} aria-hidden="true"><NavIcon name="cart" size={30} /></span>
+          <span><strong>{angka(productCount)} Produk</strong><small>Total {baseTotals || '0'}</small></span></div>
+        <div className={detailStyles.sumSub}><span>Subtotal</span><b>{rp(sub)}</b></div>
+        <button type="button" className={detailStyles.saved} aria-expanded={savedInfo} onClick={() => setSavedInfo(!savedInfo)}>
+          <span aria-hidden="true"><PosIcon n="coins" /></span><span><b>Hemat</b><b>{rp(saved)}</b></span><span className={detailStyles.info} aria-hidden="true">i</span>
+        </button>
+        {savedInfo && <small className={detailStyles.savedNote}>Hemat = harga normal semua barang ({rp(normalSum)}) dikurangi total bayar ({rp(total)}): harga grosir otomatis, harga beli banyak, promo, dan diskon.</small>}
+      </div>
+      <div className={detailStyles.toolbar}>
+        <button type="button" onClick={() => { setRinci(true); setDiscOpen(true); setShowPromo(true); if (!offline) setPromoRefresh((n) => n + 1); setTimeout(() => discRef.current?.focus(), 60); }}>
+          <PosIcon n="tag" /> Promo &amp; Diskon{(pro > 0 || disc > 0) && <i className={detailStyles.dot} aria-label="ada potongan" />}</button>
+        <button type="button" onClick={onNote}><PosIcon n="note" /> Catatan{note.trim() ? ' ✓' : ''}</button>
+        <button type="button" disabled={busy} onClick={onHold}><PosIcon n="save" /> Simpan</button>
+        <div className={detailStyles.more}>
+          <button type="button" aria-label="Pilihan lain keranjang" aria-expanded={moreOpen} onClick={() => setMoreOpen(!moreOpen)}>⋯</button>
+          {moreOpen && <div className={detailStyles.moreMenu} role="menu">
+            <button type="button" role="menuitem" className={detailStyles.warning} onClick={() => { setMoreOpen(false); if (window.confirm('Kosongkan keranjang?')) setCart([]); }}><PosIcon n="trash" /> Kosongkan keranjang</button>
+          </div>}
+        </div>
       </div>
       <div className={detailStyles.tools}>
-        <input type="search" aria-label="Cari produk di keranjang" placeholder="Cari produk di keranjang…" value={cartQuery} onChange={(e)=>setCartQuery(e.target.value)} />
-        <button type="button" disabled={offline || promoBusy} onClick={()=>{setShowPromo(true);setPromoRefresh(n=>n+1);}}><PosIcon n="disc" /> Terapkan Promo</button>
-        <button type="button" className={detailStyles.warning} onClick={()=>{if(window.confirm('Kosongkan keranjang?')) setCart([]);}}><PosIcon n="trash" /> Kosongkan</button>
+        <label className={detailStyles.find}><PosIcon n="search" /><input type="search" aria-label="Cari produk di keranjang" placeholder="Cari produk di keranjang…" value={cartQuery} onChange={(e)=>setCartQuery(e.target.value)} /></label>
+        {onScan && <button type="button" className={detailStyles.scanBtn} aria-label="Pindai barcode" onClick={onScan}><NavIcon name="barcode" size={24} /></button>}
       </div>
-      {offline && <span className="small muted">Promo tersedia saat online.</span>}
-      {showPromo && !offline && <span role="status" className="small muted">{promoBusy?'Memeriksa promo…':promoError?'Promo belum bisa diperiksa. Coba lagi.':promo.items.length?'Promo yang berlaku tercantum pada diskon.':'Tidak ada promo yang berlaku.'}</span>}
       {cust && <span className="small">Pelanggan: <b>{cust.name}</b>{cust.price_list ? ` · harga ${cust.price_list}` : ''}</span>}
       <div className={detailStyles.items}>{!cartRows.length && <span className="small muted">Tidak ada produk yang cocok.</span>}{cartRows.map((c) => {
         const over = baseUsed(c.product_id) > stockOf(c.product_id);
         const opened = lineOpen === c.key;
-        const options = unitsOf({ id: c.product_id }, d.units);
+        // Satuan cepat: hanya satuan yang terdaftar di produk ini, dari yang terkecil
+        const options = [...unitsOf({ id: c.product_id }, d.units)].sort((a, b) => Number(a.qty) - Number(b.qty));
         const labels = cartUnitLabels(options);
         const unitBase = d.products.find(product=>product.id===c.product_id)?.base_unit || options.find(unit=>Number(unit.qty)===1)?.name || c.unit;
         const cost = costCheck[c.key];
@@ -900,35 +930,37 @@ function Checkout({ kos, kosId, d, tier, cart, setCart, lead, contact, setContac
         const regularWithBreak = breakPrice(d.breaks, c.product_id, c.unit, tier, c.qty, base(c));
         const autoWholesale = c.auto && c.price < regularWithBreak;
         return (
-          <div className={detailStyles.item} key={c.key}>
-            <div className={detailStyles.head}>
-              <span className="pos-ith">{thumbOf(c.product_id) ? <ListThumb path={thumbOf(c.product_id)} size={44} radius={8} /> : <span className="pos-ini sm" aria-hidden="true">{c.name.trim().slice(0, 1).toUpperCase()}</span>}</span>
-              <div className={detailStyles.name}>
-                <b>{c.name}</b>
-                <small>Stok tersedia {angka(stockInUnit)} {c.unit}{baseAmount !== 1 && ` · 1 ${c.unit} = ${angka(baseAmount)} ${unitBase}`}</small>
-              </div>
-              <button type="button" className="sm ghost pos-more" aria-expanded={opened} aria-label={`Pilihan lain ${c.name}`} onClick={() => setLineOpen(opened ? null : c.key)}>⋯</button>
+          <div className={detailStyles.item} key={c.key} data-open={opened}>
+            <span className={detailStyles.thumb}>{thumbOf(c.product_id) ? <ListThumb path={thumbOf(c.product_id)} size={64} radius={10} /> : <span className="pos-ini" aria-hidden="true">{c.name.trim().slice(0, 1).toUpperCase()}</span>}</span>
+            <div className={detailStyles.name}>
+              <b>{c.name}</b>
+              <span className={detailStyles.meta}>
+                <span className={detailStyles.stock} data-over={over}>Stok: {angka(stockInUnit)} {unitShort(c.unit).toLowerCase()}</span>
+                {baseAmount !== 1 && <span>Isi: {angka(baseAmount)} {unitBase}/{unitShort(c.unit).toLowerCase()}</span>}
+              </span>
             </div>
+            <div className={detailStyles.price}><b>{rp(c.price)}/{unitShort(c.unit).toLowerCase()}</b>{!c.auto && <small>manual</small>}</div>
+            <button type="button" className={detailStyles.kebab} aria-expanded={opened} aria-label={`Pilihan lain ${c.name}`} onClick={() => setLineOpen(opened ? null : c.key)}>⋮</button>
             <div className={detailStyles.controls}>
               <div className="qtybox">
                 <button aria-label={`Kurangi ${c.name}`} onClick={() => (c.qty <= 1 ? delLine(c.key) : setLine(c.key, { qty: Math.round((c.qty - 1) * 1000) / 1000 }))}>−</button>
                 <QtyInput label={`Jumlah ${c.name}`} value={c.qty} onChange={(n) => setLine(c.key, { qty: n })} />
                 <button aria-label={`Tambah ${c.name}`} onClick={() => setLine(c.key, { qty: Math.round((c.qty + 1) * 1000) / 1000 })}>+</button>
               </div>
-              {options.length > 0 && <div className={detailStyles.units} role="group" aria-label={`Satuan ${c.name}`}>
-                {options.map((unit, index) => (
-                  <button key={unit.name} type="button" aria-pressed={unit.name === c.unit} disabled={busy}
-                    aria-label={labels[index] !== unit.name ? `${labels[index]} (${unit.name})` : undefined}
-                    title={labels[index] !== unit.name ? unit.name : undefined}
-                    onClick={() => applyUnit(c, unit)}>{labels[index]}</button>
-                ))}
-              </div>}
+              <button type="button" className={detailStyles.calc} aria-label={`Ubah harga ${c.name}`} title="Ubah harga" aria-expanded={opened} onClick={() => setLineOpen(opened ? null : c.key)}><PosIcon n="calc" /></button>
             </div>
-            <div className={detailStyles.amounts}>
-              <span>{rp(c.price)} / {c.unit}{!c.auto && ' · manual'}</span>
-              <span>Subtotal <b className={detailStyles.value}>{rp(c.qty * c.price)}</b></span>
-            </div>
-            {cost?.below && <span className={detailStyles.warning} role="status">Harga jual di bawah HPP.</span>}
+            {options.length > 0 && <div className={detailStyles.units} role="group" aria-label={`Satuan ${c.name}`}>
+              <small>Satuan Cepat:</small>
+              <div>{options.map((unit, index) => (
+                <button key={unit.name} type="button" aria-pressed={unit.name === c.unit} disabled={busy}
+                  aria-label={labels[index] !== unit.name ? `${labels[index]} (${unit.name})` : undefined}
+                  title={labels[index] !== unit.name ? unit.name : undefined}
+                  onClick={() => applyUnit(c, unit)}>{unit.name === c.unit && <span aria-hidden="true">✓ </span>}{labels[index]}</button>
+              ))}</div>
+            </div>}
+            <div className={detailStyles.amounts}><small>Subtotal</small><b className={detailStyles.value}>{rp(c.qty * c.price)}</b></div>
+            {cost?.below && <span className={detailStyles.warning + ' ' + detailStyles.full} role="status">Harga jual di bawah HPP.</span>}
+            <div className={detailStyles.full}>
             {opened && <div className={detailStyles.detail}>
               <Field label={`Harga per ${c.unit}`}><input inputMode="numeric" aria-label={`Harga ${c.name}`} value={angka(c.price)} onChange={(e) => setLine(c.key, { price: parseRp(e.target.value), auto: false })} /></Field>
               {!c.auto && <button type="button" className="sm" onClick={() => setLine(c.key, { auto: true })}>Kembalikan harga normal</button>}
@@ -941,7 +973,7 @@ function Checkout({ kos, kosId, d, tier, cart, setCart, lead, contact, setContac
               <button type="button" className="sm ghost" style={{ color: 'var(--bad)' }} onClick={() => delLine(c.key)}>Hapus dari keranjang</button>
             </div>}
             {c.auto && listPrice(d, contact || null, c.product_id, c.unit) != null && <span className="small" style={{ color: 'var(--good)' }}>Harga khusus pelanggan{cust?.price_list ? ` (${cust.price_list})` : ''}</span>}
-            {autoWholesale && <span className="small" style={{ color: 'var(--good)' }}>Harga grosir otomatis</span>}
+            {autoWholesale && <span className={detailStyles.good}>Harga grosir otomatis · biasa {rp(regularWithBreak)} / {c.unit}</span>}
             {c.auto && !autoWholesale && c.price < (base(c) || 0) && <span className="small" style={{ color: 'var(--good)' }}>Harga beli banyak: {rp(c.price)} per {c.unit} (biasa {rp(base(c))})</span>}
             {c.serials !== undefined && <div className="row" style={{ flexWrap: 'nowrap', alignItems: 'flex-end', gap: 6 }}>
               <Field label={`Nomor seri / IMEI (${splitSerials(c.serials).length}/${angka(toBase(c.qty, c.unit_qty))}, boleh menyusul)`}><input style={{ minWidth:0, fontSize:16 }} value={c.serials} onChange={(e) => setLine(c.key, { serials: e.target.value })} placeholder="scan atau ketik, pisahkan koma" /></Field>
@@ -949,20 +981,32 @@ function Checkout({ kos, kosId, d, tier, cart, setCart, lead, contact, setContac
             </div>}
             {c.serials !== undefined && serialProblem(c) && <span className="small" style={{ color: 'var(--bad)' }}>{serialProblem(c)}</span>}
             {over && <span className="small" style={{ color: d.policy === 'tolak' ? 'var(--bad)' : 'var(--warn)' }}>{d.policy === 'tolak' ? `Melebihi stok yang bisa dijual (${angka(Math.max(0, stockOf(c.product_id)))}) — tidak bisa dibayar.` : 'Melebihi stok yang bisa dijual (sudah dikurangi pesanan grosir & barang ditahan). Tetap bisa dijual; periksa stok nanti.'}</span>}
+            </div>
           </div>
         );
       })}</div>
-      <div className="pos-sum">
-        {promo.items.map((x) => <div className="row between small" key={x.id} style={{ color: 'var(--good)', flexWrap: 'nowrap', gap: 8 }}><span style={{ minWidth: 0 }}>Promo · {x.name}</span><b style={{ whiteSpace: 'nowrap' }}>−{rp(x.amount)}</b></div>)}
-        {promo.items.length > 0 && cart.some((c) => !c.auto) && <span className="small muted">Barang yang harganya diubah manual tidak ikut promo.</span>}
-        <div className="row between" style={{ flexWrap: 'nowrap' }}>
-          <span className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>{pro > 0 ? 'Diskon tambahan' : 'Diskon'}
-            <button type="button" className="pos-pct" aria-label="Isi diskon" aria-pressed={discOpen} onClick={() => { setDiscOpen(!discOpen); setTimeout(() => discRef.current?.focus(), 30); }}>%</button></span>
-          {discOpen ? <input ref={discRef} inputMode="numeric" aria-label="Diskon (rupiah)" style={{ width: 'min(140px, 45%)', minWidth: 0, fontSize: 16, textAlign: 'right' }} value={discount} onChange={(e) => setDiscount(e.target.value)} placeholder="0" /> : <span>{disc > 0 ? '−' + rp(disc) : rp(0)}</span>}
+      <div className={detailStyles.rinci}>
+        <div className={detailStyles.rinciLeft}>
+          <button type="button" className={detailStyles.rinciHead} aria-expanded={rinci} onClick={() => setRinci(!rinci)}><PosIcon n="note" /> <b>Rincian &amp; Promo</b> <span aria-hidden="true">{rinci ? '⌃' : '⌄'}</span></button>
+          {rinci && <>
+            <button type="button" disabled={offline || promoBusy} onClick={()=>{setShowPromo(true);setPromoRefresh(n=>n+1);}}><PosIcon n="tag" /> Pakai Promo <span aria-hidden="true">›</span></button>
+            <button type="button" aria-pressed={discOpen} onClick={() => { setDiscOpen(!discOpen); setTimeout(() => discRef.current?.focus(), 30); }}><span aria-hidden="true" className={detailStyles.pct}>%</span> Diskon Manual <span aria-hidden="true">›</span></button>
+            {offline && <small className="muted">Promo tersedia saat online.</small>}
+            {showPromo && !offline && <small role="status" className="muted">{promoBusy?'Memeriksa promo…':promoError?'Promo belum bisa diperiksa. Coba lagi.':promo.items.length?'Promo yang berlaku tercantum di rincian.':'Tidak ada promo yang berlaku.'}</small>}
+          </>}
         </div>
-        {overDisc && <span className="small" style={{ color: 'var(--warn)' }}>Diskon {angka(discPct)}% melewati batas {angka(pol.max_disc)}% dari pemilik. {offline ? 'Saat offline tetap bisa disimpan dengan alasan; pemilik akan memeriksanya.' : canAllow ? 'Anda bisa mengizinkannya dengan alasan saat menyimpan.' : 'Perlu izin pemilik/pengelola, atau kurangi diskon.'}</span>}
-        {rate > 0 && <div className="row between"><span>PPN {rate}% (termasuk harga)</span><span>{rp(ppn)}</span></div>}
-        {note.trim() && <span className="small muted">Catatan: {note}</span>}
+        <div className={detailStyles.rinciRight}>
+          <div><span>Subtotal</span><b>{rp(sub)}</b></div>
+          {promo.items.map((x) => <div key={x.id} className={detailStyles.goodRow}><span>Promo · {x.name}</span><b>−{rp(x.amount)}</b></div>)}
+          <div><span>{pro > 0 ? 'Diskon tambahan' : 'Diskon'}</span>
+            {discOpen ? <input ref={discRef} inputMode="numeric" aria-label="Diskon (rupiah)" value={discount} onChange={(e) => setDiscount(e.target.value)} placeholder="0" />
+              : <b className={detailStyles.minus}>−{rp(disc)}</b>}</div>
+          {rate > 0 && <div><span>PPN {rate}% (termasuk harga)</span><span>{rp(ppn)}</span></div>}
+          <div className={detailStyles.grand}><b>Total Pembayaran</b><strong>{promoBusy ? '…' : rp(total)}</strong></div>
+        </div>
+        {promo.items.length > 0 && cart.some((c) => !c.auto) && <small className={detailStyles.full + ' muted'}>Barang yang harganya diubah manual tidak ikut promo.</small>}
+        {overDisc && <small className={detailStyles.full} style={{ color: 'var(--warn)' }}>Diskon {angka(discPct)}% melewati batas {angka(pol.max_disc)}% dari pemilik. {offline ? 'Saat offline tetap bisa disimpan dengan alasan; pemilik akan memeriksanya.' : canAllow ? 'Anda bisa mengizinkannya dengan alasan saat menyimpan.' : 'Perlu izin pemilik/pengelola, atau kurangi diskon.'}</small>}
+        {note.trim() && <small className={detailStyles.full + ' muted'}>Catatan: {note}</small>}
       </div>
       {!mobile && footer}
     </aside>
