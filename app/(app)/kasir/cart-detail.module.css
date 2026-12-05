@@ -12,13 +12,18 @@
 .name small { color:var(--muted); }
 .value { text-align:right; }
 .controls { display:flex; align-items:center; flex-wrap:wrap; gap:5px; }
-.controls > button { min-height:44px; padding:4px 8px; white-space:normal; }
+.units { display:flex; flex:1 1 140px; flex-wrap:wrap; align-items:center; gap:5px; min-width:0; }
+.units button { min-height:40px; max-width:100%; padding:4px 9px; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:inherit; overflow-wrap:anywhere; }
+.units button[aria-pressed="true"] { background:#166534; border-color:#166534; color:#fff; font-weight:700; }
+.units button:focus-visible { outline:2px solid #16a34a; outline-offset:2px; }
+.amounts { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:4px 10px; font-size:.83rem; }
+.amounts b { margin-inline-start:5px; font-size:1rem; }
 .controls :global(.qtybox) { display:flex; align-items:center; border:1px solid var(--line); border-radius:8px; }
 .controls :global(.qtybox button) { min-width:40px; min-height:44px; padding:0; border:0; }
-.controls :global(.qtybox input) { width:42px; min-height:44px; padding:2px; text-align:center;font-size:16px; border:0; }
-.detail,.change { display:grid; min-width:0; gap:7px; padding:8px; border-radius:9px; background:var(--sunk); }
-.detail :is(input,select),.change :is(input,select) { min-width:0; width:100%; min-height:44px; font-size:16px; }
-.change button,.detail button { min-height:44px; white-space:normal; }
+.controls :global(.qtybox input) { width:54px; min-height:44px; padding:2px; text-align:center;font-size:16px; border:0; }
+.detail { display:grid; min-width:0; gap:7px; padding:8px; border-radius:9px; background:var(--sunk); }
+.detail input { min-width:0; width:100%; min-height:44px; font-size:16px; }
+.detail button { min-height:44px; white-space:normal; }
 .preview { margin:0; display:grid; gap:4px; font-size:.82rem; }
 .preview div { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:5px; }
 .preview dd { margin:0; font-weight:700; text-align:right; }
