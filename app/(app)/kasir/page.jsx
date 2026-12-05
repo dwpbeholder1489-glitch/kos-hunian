@@ -314,6 +314,12 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
     toast(`${f.name} ditambahkan ke Barang & stok`);
     return freshHit(id, f.unit);
   };
+  const fillPrice = async (product, unitName, price) => {
+    const { error } = await supabase.rpc('unit_price_fill', { p_product: product.id, p_unit: unitName, p_price: price });
+    if (error) throw new Error(errMsg(error));
+    toast(`Harga ${product.name} (${unitName}) tersimpan`);
+    return freshHit(product.id, unitName);
+  };
   const scanLine = (key, patch) => setCart((current) => reprice(current.map((line) => line.key === key ? {...line,...patch} : line),d,tier,contact || null));
   const scanRemove = (key) => setCart((current) => current.filter((line) => line.key !== key));
   const removeOne = (key) => setCart((current) => reprice(current.flatMap((line) => {
@@ -518,6 +524,7 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
         unitsFor={(product) => unitsOf(product, d.units)} priceOf={(unit) => basePrice(d, unit, tier, contact)}
         lookup={lookup} onAdd={add} previewAdd={(p, u, n, manual) => cartWithAddedUnit(cart, p, u, n, manual)} onLine={scanLine} onRemove={scanRemove}
         canRegister={canArea(kos, 'stock') && !d.offline} cats={d.cats || []} onLinkBarcode={linkBarcode} onCreateProduct={createProduct}
+        onFillPrice={canArea(kos, 'stock') && !d.offline ? fillPrice : null}
         onClose={() => setScanOpen(false)} onOpenCart={(hasItems) => { setScanOpen(false); if (!desk && hasItems) setCartOpen(true); }} />}
       {quickNew && typeof document !== 'undefined' && createPortal(<div className={styles.quickNew} data-scan-screen="">
         <KasirBarcodeRegister quick start="new" prefill={quickNew} kosName={kos?.name || 'bisnis ini'} products={d.products} unitsFor={(product) => unitsOf(product, d.units)}
