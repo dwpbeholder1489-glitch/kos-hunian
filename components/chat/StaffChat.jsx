@@ -35,7 +35,7 @@ export default function StaffChat({ convId, kosId, onBack, onChanged, fullscreen
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState('teks'); // teks | catatan
   const [menu, setMenu] = useState(false);
-  const [picker, setPicker] = useState(null); // {q, rows}
+  const [picker, setPicker] = useState(null);
   const [panel,setPanel] = useState('');
   const [prefill,setPrefill] = useState(null);
   const [entry,setEntry] = useState('');
@@ -168,10 +168,19 @@ export default function StaffChat({ convId, kosId, onBack, onChanged, fullscreen
     files.current.set(id, { url: out.url, at: Date.now() });
     return out.url;
   }, []);
-  const searchProducts = async (q) => {
-    setPicker((x) => ({ ...(x || {}), q }));
-    const { data, error } = await supabase.rpc('cx_products', { p_kos: kosId, p_search: q });
-    setPicker((x) => x?.q === q ? { ...x, rows: data || [], error: error ? errMsg(error) : null } : x);
+  const searchProducts = async (q, product = null) => {
+    const pendingSearch = { q, product, rows: null, error: null };
+    setPicker(pendingSearch);
+    const finish = (rows, error) => setPicker((current) =>
+      current === pendingSearch ? { ...current, rows, error } : current);
+    try {
+      const { data, error } = await supabase.rpc('cx_products', { p_kos: kosId, p_search: q });
+      if (error) return finish([], errMsg(error));
+      const rows = Array.isArray(data) ? data : [];
+      finish(product ? rows.filter((row) => product.product_id ? row.id === product.product_id : row.name === product.name) : rows, null);
+    } catch (error) {
+      finish([], errMsg(error));
+    }
   };
 
   if (err && !d) return <div className={styles.thread}><div className="notice bad" style={{ margin: 12 }}>{err}<button type="button" className="sm" onClick={() => load()}>Coba lagi</button>{onBack && <button type="button" className="sm ghost" onClick={onBack}>Kembali</button>}</div></div>;
@@ -182,7 +191,7 @@ export default function StaffChat({ convId, kosId, onBack, onChanged, fullscreen
   const room = d.room;
   const menuAction = (name) => {
     setMenu(false); setEntry('');
-    if (name === 'products') { setPicker({ q:'',rows:null }); searchProducts(''); }
+    if (name === 'products') searchProducts('');
     else if (name === 'note') setMode('catatan');
     else if (name === 'profile' || name === 'tracking') setSide(true);
     else setPanel(name);
@@ -245,7 +254,7 @@ export default function StaffChat({ convId, kosId, onBack, onChanged, fullscreen
       {ref && <RefCard reference={ref} onOpen={() => setSide(true)} label="Lacak" />}
       {!d.enabled && <div className="notice warn" style={{ margin: '8px 12px 0' }}>Chat pelanggan dimatikan. Catatan internal tetap tersedia.</div>}
       <MessageList listRef={listRef} messages={messages} side="business" business={c.customer} openFile={openFile}
-        onCard={(kind,p) => kind === 'produk' ? searchProducts(p.name || '') : openOrder(p.order_id,p.type)}
+        onCard={(kind,p) => kind === 'produk' ? searchProducts(p.name || '', p) : openOrder(p.order_id,p.type)}
         emptyText="Belum ada pesan." older={older} loadOlder={loadOlder} />
       {unseen && <button className={styles.unseen} onClick={() => { const el = listRef.current; if (el) el.scrollTop = el.scrollHeight; stick.current = true; setUnseen(false); }}>↓ Pesan terbaru</button>}
       {[ [upload,'image/jpeg,image/png,image/webp'], [camera,'image/*','environment'], [documentFile,'application/pdf'] ].map(([control,accept,capture]) =>
@@ -255,7 +264,19 @@ export default function StaffChat({ convId, kosId, onBack, onChanged, fullscreen
           <button key={label} onClick={action} disabled={busy || disabled}><span><Ico name={icon} /></span>{label}</button>)}</div>
         {!edu && !room?.can_order && c.channel !== 'jasa' && <small>Untuk membuat pesanan, percakapan perlu tertaut ke data pelanggan dan modul penawaran harus aktif.</small>}
       </Sheet>}
-      {picker && <div className={styles.picker}>
+      {picker?.product && <Sheet title={picker.product.name || 'Detail produk'} icon="box" onClose={() => setPicker(null)}>
+        {picker.product.price != null && <span className="small muted">Harga pada kartu: {rp(picker.product.price)} / {picker.product.unit}</span>}
+        {picker.product.stock != null && <span className="small muted">Stok pada kartu: {picker.product.stock} {picker.product.base_unit}</span>}
+        {picker.error ? <div className="stack" role="alert">
+          <span>{picker.error}</span>
+          <button type="button" onClick={() => searchProducts(picker.q, picker.product)}>Coba lagi</button>
+        </div> : picker.rows === null ? <p role="status">Memuat produk…</p>
+          : !picker.rows.length ? <p className="small muted">Produk pada kartu tidak ditemukan dalam hasil katalog saat ini.</p>
+          : picker.rows.map((r) => (r.units || []).map((u) => <div key={r.id + u.name} className="row between">
+            <span>{u.name}</span><b>{rp(c.channel === 'grosir' && Number(u.wholesale) > 0 ? u.wholesale : u.price)}</b>
+          </div>))}
+      </Sheet>}
+      {picker && !picker.product && <div className={styles.picker}>
         <div className="row" style={{ gap: 6 }}><input autoFocus placeholder="Cari barang…" value={picker.q} onChange={(e) => searchProducts(e.target.value)} />
           <button type="button" className="sm ghost" onClick={() => setPicker(null)}>Tutup</button></div>
         {picker.error ? <span role="alert">{picker.error}</span> : picker.rows === null ? <span className="small muted">Mencari…</span> : picker.rows.length === 0 ? <span className="small muted">Tidak ada barang.</span>
