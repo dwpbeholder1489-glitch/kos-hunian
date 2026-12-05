@@ -72,9 +72,13 @@
 .statusRow button{min-height:44px;font-size:13px;padding:6px 8px}
 .bcRow{display:flex;gap:8px;align-items:center;padding:10px 0;border-top:1px solid var(--line);flex-wrap:wrap}
 .bcRow:first-child{border-top:0}
-.bcRow .rowMain{flex:1 1 160px}
-.bcRow input{flex:1 1 150px;min-width:0;font-size:16px}
-.bcRow button{flex:0 0 auto}
+.bcRow .rowMain{flex:1 1 100%;min-width:0}
+.bcAct{display:flex;gap:8px;align-items:center;flex:1 1 100%;min-width:0}
+.bcAct input{flex:1 1 auto;min-width:0;font-size:16px}
+.bcAct button{flex:0 0 auto}
+.bcScan{display:inline-flex;align-items:center;gap:6px;min-height:42px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--brand-2);font-weight:600}
+.bcScan svg{flex:none}
+@media (min-width:768px){.bcRow .rowMain{flex:1 1 220px}.bcAct{flex:1 1 380px}}
 
 /* Riwayat */
 .timeline{display:flex;flex-direction:column}
