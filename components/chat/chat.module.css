@@ -99,3 +99,22 @@
 }
 
 .threadFs[data-keyboard] .roomSummary { display: none; }
+
+.commerce { display:grid; gap:12px; }
+.commerceHero { display:flex; gap:12px; align-items:center; }
+.commerceHero > div { display:grid; gap:4px; min-width:0; }
+.commercePhoto { flex:none; display:grid; place-items:center; width:62px; height:62px; border-radius:12px; background:var(--sunk); overflow:hidden; }
+.commercePhoto img { width:100%; height:100%; object-fit:contain; }
+.commerceStock { color:var(--good); font-weight:650; }
+.commercePrices { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,104px),1fr)); gap:7px; }
+.commercePrices button { display:grid; text-align:left; gap:3px; padding:8px; border:1px solid var(--line); border-radius:10px; background:var(--surface); }
+.commercePrices button[aria-pressed="true"] { border-color:var(--good); background:var(--sunk); color:var(--good); }
+.commerceActions { display:grid; border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+.commerceActions :is(button,a) { display:flex; align-items:center; text-align:left; padding:10px; min-height:44px; gap:9px; border:0; border-radius:0; background:var(--surface); color:inherit; text-decoration:none; }
+.commerceActions > :not(:first-child) { border-top:1px solid var(--line); }
+.commerceActions svg { color:var(--good); flex:none; }
+.commerceActions span { display:grid; }
+.commerceActions small { color:var(--muted); }
+.commerceFooter { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:7px; }
+.commerceFooter button { display:flex; align-items:center; justify-content:center; gap:6px; white-space:normal; min-height:44px; }
+.commerceFooter svg { flex:none; }

@@ -102,13 +102,18 @@ export function ProductChatCard({ product, open, pinned = false }) {
 
 function Card({ m, onAction }) {
   const p = m.payload || {};
-  if (m.kind === 'produk') return <div className={styles.card}>
-    <span className={styles.cardHead}><Ico name="box" size={18} />{p.name}</span>
-    {p.unavailable ? <small>Produk sudah tidak tersedia</small> : <>
-      <b>{rp(p.price)} / {p.unit}</b>{p.stock != null && <small>Stok tercatat {p.stock} {p.base_unit}</small>}
-    </>}
-    {onAction && !p.unavailable && <button type="button" className={styles.cardBtn} onClick={() => onAction('produk', p)}>Lihat produk</button>}
-  </div>;
+  if (m.kind === 'produk') {
+    const detail = <>
+      <span className={styles.cardHead}><Ico name="box" size={18} />{p.name}</span>
+      {p.unavailable ? <small>Produk sudah tidak tersedia</small> : <>
+        <b>{rp(p.price)} / {p.unit}</b>{p.stock != null && <small>Stok tercatat {p.stock} {p.base_unit}</small>}
+      </>}
+    </>;
+    return onAction && !p.unavailable
+      ? <button type="button" className={styles.card + ' ' + styles.interactiveCard} aria-label={'Lihat produk ' + (p.name || '')}
+          onClick={() => onAction('produk', p)}>{detail}<span className={styles.cardBtn}>Lihat produk</span></button>
+      : <div className={styles.card}>{detail}</div>;
+  }
   if (m.kind === 'penawaran') return <div className={styles.card}>
     <span className={styles.cardHead}><Ico name="tag" size={18} />Penawaran dari Toko</span>
     <small>#{p.number} · {p.items} produk · {rp(p.total)}</small>

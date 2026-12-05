@@ -3,17 +3,18 @@ import { useEffect,useState,useRef } from 'react';
 import { Sheet,Field,toast } from '@/components/ui';
 import { supabase } from '@/lib/supabase';
 import { errMsg,rp } from '@/lib/format';
-import { qtyNum,uid } from '@/lib/retail';
+import { cartQuantity } from '@/lib/kasir-cart.mjs';
+import { addChatDraftLine } from '@/lib/chat-draft.mjs';
 import styles from './chat.module.css';
 
-export default function RoomOrder({ conv,kosId,onClose,onSaved }) {
+export default function RoomOrder({ conv,kosId,mode,draft,onLines,onClose,onSaved }) {
   const jasa = conv.channel === 'jasa';
   const [catalog,setCatalog] = useState([]);
   const [query,setQuery] = useState('');
-  const [lines,setLines] = useState([]);
+  const { lines } = draft;
+  const quote = mode === 'quote';
   const [busy,setBusy] = useState(false);
   const lock = useRef(false);
-  const [ids] = useState(() => [uid(),uid()]);
   useEffect(() => {
     let live = true;
     const req = jasa ? supabase.from('svc_services').select('id,name,unit,price').eq('kos_id',kosId).eq('active',true)
@@ -29,32 +30,32 @@ export default function RoomOrder({ conv,kosId,onClose,onSaved }) {
   const options = catalog.flatMap((p) => (jasa ? [{ name:p.unit,price:p.price }] : p.units || []).map((u) => ({
     id:p.id,name:p.name,unit:u.name,price:conv.channel === 'grosir' && u.wholesale > 0 ? u.wholesale : u.price,
   })));
-  const add = (line) => setLines((old) => old.some((r) => r.id === line.id && r.unit === line.unit)
-    ? old.map((r) => r.id === line.id && r.unit === line.unit ? { ...r,qty:String((qtyNum(r.qty) || 0) + 1) } : r)
-    : [...old,{ ...line,qty:'1' }]);
+  const add = (line) => onLines((old) => addChatDraftLine(old, line));
   async function save() {
-    if (lock.current || !lines.length || lines.some((l) => !(qtyNum(l.qty) > 0))) return;
+    if (lock.current || !lines.length || lines.some((l) => !(cartQuantity(String(l.qty ?? '')) > 0))) return;
     lock.current = true; setBusy(true);
     try {
-      const {error} = await supabase.rpc('cx_order_from_room',{
-        p_conv:conv.id,p_order:ids[0],p_message:ids[1],
-        p_lines:lines.map((l) => ({ ...(jasa ? {service_id:l.id} : {product_id:l.id,unit:l.unit}), qty:qtyNum(l.qty) })),
+      const {error} = await supabase.rpc(quote ? 'cx_quote_from_room' : 'cx_order_from_room',{
+        p_conv:conv.id,p_order:draft.id,p_message:draft.message,
+        p_lines:lines.map((l) => ({ ...(jasa ? {service_id:l.id} : {product_id:l.id,unit:l.unit}), qty:cartQuantity(String(l.qty ?? '')) })),
       });
       if (error) return toast(errMsg(error));
       onSaved();
-    } finally { lock.current = false; setBusy(false); }
+    } catch (error) { toast(errMsg(error)); }
+    finally { lock.current = false; setBusy(false); }
   }
-  return <Sheet title="Buat pesanan" subtitle={conv.customer} icon="cart" onClose={onClose} wide>
+  return <Sheet title={quote ? "Ajukan penawaran" : "Buat pesanan"} subtitle={conv.customer} icon="cart" onClose={() => { if (!lock.current) onClose(); }} wide>
     <Field label={jasa ? 'Cari layanan' : 'Cari produk'}><input type="search" value={query} onChange={(e) => setQuery(e.target.value)} /></Field>
     <div className={styles.orderOptions}>{options.map((l) => <button key={l.id+l.unit} onClick={() => add(l)} disabled={busy}>
       <span>{l.name}</span><small>{rp(l.price)} / {l.unit}</small>
     </button>)}</div>
     {lines.map((l,i) => <div key={l.id+l.unit} className={styles.orderLine}>
       <b>{l.name} · {l.unit}</b>
-      <Field label="Jumlah"><input inputMode="decimal" value={l.qty} disabled={busy} onChange={(e) => setLines(lines.map((x,j) => j === i ? {...x,qty:e.target.value} : x))} /></Field>
-      <button disabled={busy} onClick={() => setLines(lines.filter((_,j) => j !== i))}>Hapus</button>
+      <Field label="Jumlah"><input inputMode="decimal" value={l.qty} disabled={busy} onChange={(e) => { const qty = e.target.value; onLines((rows) => rows.map((x,j) => j === i ? {...x,qty} : x)); }} /></Field>
+      <button disabled={busy} onClick={() => onLines((rows) => rows.filter((_,j) => j !== i))}>Hapus</button>
     </div>)}
-    <p>Harga akhir ditentukan oleh aturan harga pelanggan. Pesanan dikonfirmasi dan kartunya dikirim ke percakapan. Pembayaran dicatat terpisah.</p>
-    <button className="primary" disabled={busy || !lines.length || lines.some((l) => !(qtyNum(l.qty) > 0))} onClick={save}>{busy ? 'Menyimpan…' : 'Konfirmasi & kirim pesanan'}</button>
+    <p className="small muted">Draf tersimpan di perangkat ini. Harga akhir mengikuti aturan harga pelanggan.</p>
+    <p className="small muted">{quote ? 'Penawaran dikirim ke percakapan untuk ditinjau pelanggan.' : 'Pesanan dikonfirmasi dan kartunya dikirim ke percakapan. Pembayaran dicatat terpisah.'}</p>
+    <button className="primary" disabled={busy || !lines.length || lines.some((l) => !(cartQuantity(String(l.qty ?? '')) > 0))} onClick={save}>{busy ? 'Menyimpan…' : quote ? 'Kirim penawaran' : 'Konfirmasi & kirim pesanan'}</button>
   </Sheet>;
 }

@@ -42,6 +42,9 @@ function GrosirWorkspace({ kosId, kos, ver }) {
   const query = useSearchParams();
   const requestedOrder = query.get('pesanan');
   const requestedFocus = query.get('fokus');
+  const requestedProduct = query.get('tambah');
+  const requestedUnit = query.get('satuan');
+  const sourceChat = query.get('chat');
   const [tab, setTab] = useState('jalan');
   useEffect(() => { try { const t = new URLSearchParams(window.location.search).get('tab'); if (['harga', 'portal', 'penawaran'].includes(t)) setTab(t); } catch {} }, []);
   const [d, setD] = useState(null);
@@ -51,6 +54,7 @@ function GrosirWorkspace({ kosId, kos, ver }) {
   const [shortcut, setShortcut] = useState(null);
   const [detailMode, setDetailMode] = useState(null);
   const [linkedOrder, setLinkedOrder] = useState(undefined);
+  const [openedAddition, setOpenedAddition] = useState(null);
   useEffect(() => {
     const id = requestedOrder;
     const linked = id && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id) ? id : null;
@@ -80,9 +84,20 @@ function GrosirWorkspace({ kosId, kos, ver }) {
     setD({ orders, lines: linkedLines.data ? [...l.data.filter((row) => row.order_id !== linkedOrder), ...linkedLines.data] : l.data,
       deliveries: linkedDeliveries.data ? [...dv.data.filter((row) => row.order_id !== linkedOrder), ...linkedDeliveries.data] : dv.data,
       products: p.data, units: u.data, customers: c.data, lists: pl.data || [], recv: ro.error ? null : ro.data || [],
-      unavailableLink: Boolean(linkedOrder && (!linked.data || linked.error || linkedLines.error || linkedDeliveries.error)) });
+      loadedLinkedOrder: linkedOrder, unavailableLink: Boolean(linkedOrder && (!linked.data || linked.error || linkedLines.error || linkedDeliveries.error)) });
   };
   useEffect(() => { if (linkedOrder !== undefined) load(); }, [kosId, ver, linkedOrder]);
+  useEffect(() => {
+    const key = [linkedOrder, requestedProduct, requestedUnit].join('|');
+    if (!requestedProduct || !linkedOrder || d?.loadedLinkedOrder !== linkedOrder || openedAddition === key) return;
+    setOpenedAddition(key);
+    const order = d.orders.find((item) => item.id === linkedOrder && ['dikonfirmasi', 'sebagian'].includes(item.status));
+    const product = d.products.find((item) => item.id === requestedProduct);
+    const unit = product && unitsOf(product, d.units).find((item) => item.name === requestedUnit);
+    if (d.unavailableLink || !order || !unit || !canArea(kos, 'sell')) return;
+    setOpen(null);
+    setForm({ order, prefill: { product_id: product.id, unit: unit.name } });
+  }, [d, kos, linkedOrder, openedAddition, requestedProduct, requestedUnit]);
   if (err) return <div className="notice bad">{/so_orders|price_lists/.test(err) ? 'Database sedang diperbarui. Coba lagi beberapa menit lagi.' : err}</div>;
   if (!d) return <Loading />;
 
@@ -209,7 +224,7 @@ function GrosirWorkspace({ kosId, kos, ver }) {
       </Sheet>}
        {shortcut === 'invoice' && <WholesaleInvoices kosId={kosId} onClose={() => setShortcut(null)}
         canCreate={canArea(kos,'sell')} onCreate={() => setShortcut('delivery')} onChanged={bump} />}
-      {form && <OrderForm kosId={kosId} kos={kos} d={d} online={form.online} order={form.order} onClose={() => setForm(null)} onSaved={(id) => { setForm(null); load(); selectOrder(id); }} />}
+      {form && <OrderForm kosId={kosId} kos={kos} d={d} online={form.online} order={form.order} prefill={form.prefill} returnChat={form.prefill && sourceChat} onClose={() => { if (form.prefill) selectOrder(form.order.id); setForm(null); }} onSaved={(id) => { setForm(null); load(); selectOrder(id); }} />}
       {open && d.orders.find((o) => o.id === open) && <OrderDetail key={open} initialMode={detailMode} reloadKey={ver} kos={kos} d={d} order={d.orders.find((o) => o.id === open)} onClose={() => setOpen(null)} onEdit={(o) => { setOpen(null); setForm({ order: o }); }} onChanged={bump} />}
     </div>
   );
@@ -248,15 +263,18 @@ function CreditBox({ cr, extra = 0 }) {
   );
 }
 
-function OrderForm({ kosId, kos, d, online, order, onClose, onSaved }) {
+function OrderForm({ kosId, kos, d, online, order, prefill, returnChat, onClose, onSaved }) {
   const old = order ? d.lines.filter((l) => l.order_id === order.id) : [];
   const [contact, setContact] = useState(order?.contact_id || '');
   const [cr, setCr] = useState(null);
   const [plist, setPlist] = useState(null);
-  const [lines, setLines] = useState(old.map((l) => ({ key: l.id, id: l.id, product_id: l.product_id, unit: l.unit, qty: angka(l.qty), price: angka(l.price), sent: Number(l.qty_sent) })));
+  const [lines, setLines] = useState(() => [
+    ...old.map((l) => ({ key: l.id, id: l.id, product_id: l.product_id, unit: l.unit, qty: angka(l.qty), price: angka(l.price), sent: Number(l.qty_sent), ...(prefill ? { originalQty: Number(l.qty), originalPrice: Number(l.price) } : {}) })),
+    ...(prefill ? [{ ...prefill, key: uid(), qty: '1', price: '', sent: 0, autoPrice: true }] : []),
+  ]);
   const [q, setQ] = useState('');
   const [f, setF] = useState({ customer_ref: order?.customer_ref || '', ship_address: order?.ship_address || '', terms_days: order?.terms_days != null ? String(order.terms_days) : '',
-    valid_until: order?.valid_until || plusD(today(), 7), need_date: order?.need_date || '', note: order?.note || '' });
+    valid_until: order?.valid_until || (prefill ? '' : plusD(today(), 7)), need_date: order?.need_date || '', note: order?.note || '' });
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [id] = useState(() => order?.id || uid());
@@ -285,7 +303,14 @@ function OrderForm({ kosId, kos, d, online, order, onClose, onSaved }) {
     setQ('');
   };
   const setL = (key, patch) => setLines(lines.map((l) => (l.key === key ? { ...l, ...patch } : l)));
-  const total = lines.reduce((s, l) => s + (qtyNum(l.qty) || 0) * parseRp(l.price), 0);
+  const lineQty = (l) => l.originalQty ?? qtyNum(l.qty);
+  const linePrice = (l) => {
+    if (!l.autoPrice) return l.originalPrice ?? parseRp(l.price);
+    const p = prodById.get(l.product_id);
+    const u = p && unitsOf(p, d.units).find((item) => item.name === l.unit);
+    return u ? priceOf(p, u)[0] : 0;
+  };
+  const total = lines.reduce((s, l) => s + (lineQty(l) || 0) * linePrice(l), 0);
   const already = order && ['dikonfirmasi', 'sebagian'].includes(order.status);
   const exposure = cr ? Number(cr.balance) + Number(cr.open_orders) + (already ? 0 : total) : 0;
   const over = cr?.limit != null && !already && exposure > Number(cr.limit);
@@ -294,13 +319,13 @@ function OrderForm({ kosId, kos, d, online, order, onClose, onSaved }) {
   const save = async (confirm) => {
     if (!contact) return toast('Pilih pelanggan.');
     if (!lines.length) return toast('Tambahkan barang.');
-    const bad = lines.find((l) => !(qtyNum(l.qty) > 0) || l.price === '');
+    const bad = lines.find((l) => !(lineQty(l) > 0) || (l.autoPrice ? !(linePrice(l) > 0) : l.price === ''));
     if (bad) return toast(`Isi jumlah dan harga ${prodById.get(bad.product_id)?.name}.`);
     if (confirm && over && owner && reason.trim().length < 3) return toast('Tulis alasan melewati batas kredit.');
     setBusy(true);
     const { data, error } = await supabase.rpc('so_save', { p_id: id, p_kos: kosId, p: { contact_id: contact, confirm, ...(online ? { online: true } : {}),
       override_reason: confirm && over ? reason : null, ...f, terms_days: f.terms_days === '' ? null : f.terms_days,
-      lines: lines.map((l) => ({ id: l.id || null, product_id: l.product_id, unit: l.unit, qty: qtyNum(l.qty), price: parseRp(l.price) })) } });
+      lines: lines.map((l) => ({ id: l.id || null, product_id: l.product_id, unit: l.unit, qty: lineQty(l), ...(l.autoPrice ? {} : { price: linePrice(l) }) })) } });
     setBusy(false);
     if (error) return toast(errMsg(error).replace(/^BATAS_KREDIT:\s*/, ''));
     toast(confirm ? `Pesanan ${data.number} dikonfirmasi` : `${order ? 'Disimpan' : 'Penawaran ' + data.number + ' disimpan'}`);
@@ -310,7 +335,8 @@ function OrderForm({ kosId, kos, d, online, order, onClose, onSaved }) {
 
   return (
     <Sheet title={order ? `Ubah ${order.number}` : online ? 'Buat Pesanan Online' : 'Penawaran / pesanan baru'} onClose={onClose}>
-      <Field label="Pelanggan"><select value={contact} onChange={(e) => setContact(e.target.value)} disabled={order && order.status !== 'penawaran' && d.deliveries.some((x) => x.order_id === order.id)}>
+      {returnChat && <Link href={'/chat?c=' + encodeURIComponent(returnChat)} className="small">Kembali ke percakapan</Link>}
+      <Field label="Pelanggan"><select value={contact} onChange={(e) => setContact(e.target.value)} disabled={Boolean(prefill) || (order && order.status !== 'penawaran' && d.deliveries.some((x) => x.order_id === order.id))}>
         <option value="">— pilih pelanggan —</option>{d.customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
       {!d.customers.length && <span className="small muted">Belum ada pelanggan. Tambahkan dulu di <Link href="/kontak?baru=1">Pelanggan & supplier</Link>.</span>}
       <CreditBox cr={cr} extra={already ? 0 : total} />
@@ -325,11 +351,11 @@ function OrderForm({ kosId, kos, d, online, order, onClose, onSaved }) {
           <div className="unitbox" key={l.key}>
             <div className="row between" style={{ flexWrap: 'nowrap' }}><b className="small">{p.name}</b>{l.sent > 0 ? <span className="small muted">terkirim {angka(l.sent)}</span> : <button className="sm ghost" onClick={() => setLines(lines.filter((x) => x.key !== l.key))}>Hapus</button>}</div>
             <div className="row">
-              <Field label="Jumlah"><input inputMode="decimal" value={l.qty} onChange={(e) => setL(l.key, { qty: e.target.value })} /></Field>
-              <Field label="Satuan"><select value={l.unit} disabled={l.sent > 0} onChange={(e) => { const nu = us.find((x) => x.name === e.target.value); setL(l.key, { unit: e.target.value, price: angka(priceOf(p, nu)[0]) }); }}>{us.map((x) => <option key={x.name} value={x.name}>{x.name}{Number(x.qty) !== 1 ? ` (${angka(x.qty)} ${p.base_unit})` : ''}</option>)}</select></Field>
-              <Field label={`Harga per ${l.unit}`}><input inputMode="numeric" value={l.price} onChange={(e) => setL(l.key, { price: e.target.value })} /></Field>
+              <Field label="Jumlah"><input inputMode="decimal" value={l.qty} onChange={(e) => setL(l.key, { qty: e.target.value, originalQty: null })} /></Field>
+              <Field label="Satuan"><select value={l.unit} disabled={l.sent > 0} onChange={(e) => { const nu = us.find((x) => x.name === e.target.value); setL(l.key, { unit: e.target.value, price: angka(priceOf(p, nu)[0]), autoPrice: l.autoPrice, originalPrice: null }); }}>{us.map((x) => <option key={x.name} value={x.name}>{x.name}{Number(x.qty) !== 1 ? ` (${angka(x.qty)} ${p.base_unit})` : ''}</option>)}</select></Field>
+              <Field label={`Harga per ${l.unit}`}><input inputMode="numeric" value={l.autoPrice ? angka(ref) : l.price} onChange={(e) => setL(l.key, { price: e.target.value, autoPrice: false, originalPrice: null })} /></Field>
             </div>
-            <span className="small muted">{rp((qtyNum(l.qty) || 0) * parseRp(l.price))} · harga {src === 'daftar' ? 'daftar pelanggan' : src} {rp(ref)}{parseRp(l.price) !== ref ? ' (diubah)' : ''} · stok {angka(p.stock)} {p.base_unit}</span>
+            <span className="small muted">{rp((lineQty(l) || 0) * linePrice(l))} · harga {src === 'daftar' ? 'daftar pelanggan' : src} {rp(ref)}{linePrice(l) !== ref ? ' (diubah)' : ''} · stok {angka(p.stock)} {p.base_unit}</span>
           </div>
         );
       })}

@@ -9,7 +9,7 @@ import { useKos } from '@/components/KosProvider';
 import NavIcon from '@/components/NavIcon';
 import { Loading, Sheet, Field, run, toast } from '@/components/ui';
 import { ModulePage, ModuleTabs } from '@/components/ModulePage';
-import { PriorityChip, StatusChip, okNeed, fuErr, fuStyles as s } from '@/components/Followup';
+import { PriorityChip, StatusChip, okNeed, fuErr, useFollowupRefresh, fuStyles as s } from '@/components/Followup';
 import { followupDef, followupView, EVENT, STATUS, whenTxt } from '@/lib/followup';
 import { canArea } from '@/lib/business';
 import { errMsg, today } from '@/lib/format';
@@ -24,8 +24,11 @@ export default function DetailTindakLanjut() {
   const [err, setErr] = useState(null);
   const [tab, setTab] = useState('detail');
   const [all, setAll] = useState(false);
+  const [objectId, setObjectId] = useState(null);
+  useEffect(() => { setObjectId(new URLSearchParams(window.location.search).get("objek")); }, [kode]);
   const [sheet, setSheet] = useState(null);
   const [tick, setTick] = useState(0);
+  useFollowupRefresh(Boolean(kosId && def), setTick);
   useEffect(() => {
     if (!kosId || !def) return undefined;
     let alive = true;
@@ -48,7 +51,8 @@ export default function DetailTindakLanjut() {
       { proses: 'Ditandai sedang diproses', ditunda: 'Tindak lanjut ditunda', selesai: 'Ditandai sudah ditangani', baru: 'Diaktifkan kembali' }[st], errMsg);
     if (ok) { setSheet(null); reload(); }
   };
-  const rows = v ? (all ? v.rows : v.rows.slice(0, 5)) : [];
+  const matching = v?.rows.filter((row) => !objectId || row.objectIds.includes(objectId)) || [];
+  const rows = all ? matching : matching.slice(0, 5);
 
   return (
     <ModulePage>
@@ -75,9 +79,10 @@ export default function DetailTindakLanjut() {
             ? <BarcodeList items={f.items} kosId={kosId} count={f.count} onDone={reload} />
             : <section className={s.card}>
                 <h3>Data terdampak ({f.count})</h3>
-                <div className={s.rows}>{rows.map((r) => <Row key={r.key} r={r} />)}</div>
-                {!all && v.rows.length > 5 && <button type="button" className={s.more} onClick={() => setAll(true)}>Lihat Semua ({v.rows.length})</button>}
-                {all && f.count > v.rows.length && <p className="small muted" style={{ margin: '8px 0 0' }}>Menampilkan {v.rows.length} pertama dari {f.count}. Selesaikan sebagian dulu, sisanya akan muncul.</p>}
+                <div className={s.rows}>{rows.map((r) => <Row key={r.key} r={r} />)}{objectId && !rows.length && <p className="small muted">Objek ini tidak ada dalam temuan aktif.</p>}</div>
+                {objectId && <Link className={s.more} href={"/tindak-lanjut/" + kode} onClick={() => setObjectId(null)}>Tampilkan semua objek</Link>}
+                {!all && matching.length > 5 && <button type="button" className={s.more} onClick={() => setAll(true)}>Lihat Semua ({matching.length})</button>}
+                {all && !objectId && f.count > v.rows.length && <p className="small muted" style={{ margin: '8px 0 0' }}>Menampilkan {v.rows.length} pertama dari {f.count}. Selesaikan sebagian dulu, sisanya akan muncul.</p>}
               </section>}
         </div>
         <div className="stack">

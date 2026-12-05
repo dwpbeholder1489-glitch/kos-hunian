@@ -8,7 +8,8 @@ import {
 } from '../lib/followup.js';
 
 const sql = readFileSync(new URL('../supabase/migrations/20261205120000_pusat_tindak_lanjut.sql', import.meta.url), 'utf8');
-const areaSql = Object.fromEntries([...sql.matchAll(/when '([a-z_]+)' then '([a-z,]+)'/g)].map((m) => [m[1], m[2]]));
+const commerce = readFileSync(new URL('../supabase/migrations/20261205130000_chat_commerce_actions.sql', import.meta.url), 'utf8').replaceAll("''", "'");
+const areaSql = Object.fromEntries([...(sql + commerce).matchAll(/when '([a-z_]+)' then '([a-z,]+)'/g)].map((m) => [m[1], m[2]]));
 
 test('setiap kode temuan di database punya aturan tampilan dengan area yang sama', () => {
   const codes = Object.keys(areaSql);

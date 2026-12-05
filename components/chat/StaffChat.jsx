@@ -8,6 +8,11 @@ import Link from 'next/link';
 import { subscribeChatUpdates } from '@/lib/chat-realtime.mjs';
 import { supabase } from '@/lib/supabase';
 import RoomOrder from './RoomOrder';
+import CommerceProductSheet from './CommerceProductSheet';
+import { canArea, pathAllowed } from '@/lib/business';
+import { useKos } from '@/components/KosProvider';
+import { uid } from '@/lib/retail';
+import { addChatDraftLine, readChatDrafts } from '@/lib/chat-draft.mjs';
 import NavIcon from '@/components/NavIcon';
 import { Field, Sheet, toast } from '@/components/ui';
 import { SheetEmpty } from '@/components/SmartDetailSheet';
@@ -25,6 +30,49 @@ const CHANNEL = { toko: 'Portal toko', grosir: 'Portal grosir', jasa: 'Cek pesan
 const refLink = (c) => (c.ref_type === 'so_order' ? `/grosir?pesanan=${c.ref_id}` : c.ref_type === 'svc_order' ? `/pesanan?id=${c.ref_id}` : null);
 
 export default function StaffChat({ convId, kosId, onBack, onChanged, fullscreen = false }) {
+  const { user, kos } = useKos();
+  const draftKey = user?.id ? ['prasara.chat-draft', user.id, kosId, convId].join(':') : '';
+  const [stored, setStored] = useState(null);
+  const drafts = stored?.key === draftKey ? stored.drafts : {};
+  const [draftMode, setDraftMode] = useState('order');
+  const [productCard, setProductCard] = useState(null);
+  useEffect(() => {
+    let items = {};
+    try { if (draftKey) items = readChatDrafts(window.localStorage, draftKey); } catch {}
+    setStored({ key: draftKey, drafts: items });
+  }, [draftKey]);
+  useEffect(() => {
+    if (!draftKey || stored?.key !== draftKey) return;
+    try { window.localStorage.setItem(draftKey, JSON.stringify(stored.drafts)); } catch {}
+  }, [draftKey, stored]);
+
+  function changeDraft(mode, update) {
+    setStored((current) => {
+      const items = current?.key === draftKey ? current.drafts : {};
+      const next = update(items[mode]);
+      const changed = { ...items };
+      if (next) changed[mode] = next;
+      else delete changed[mode];
+      return { key: draftKey, drafts: changed };
+    });
+  }
+
+  function openDraft(mode, line) {
+    const type = mode === 'quote' ? 'quote' : 'order';
+    const previous = drafts[type]?.lines;
+    if (line && previous?.length >= 50 && !previous.some((item) => item.id === line.id && item.unit === line.unit)) {
+      toast('Draf ini sudah berisi 50 baris.');
+      return;
+    }
+    changeDraft(type, (old) => {
+      const draft = old || { id: uid(), message: uid(), lines: [] };
+      return line ? { ...draft, lines: addChatDraftLine(draft.lines, line) } : draft;
+    });
+    setProductCard(null);
+    if (mode === 'add') toast('Produk ditambahkan ke draf pesanan.');
+    else { setDraftMode(type); setPanel('order'); }
+  }
+
   const box = useChatViewport(fullscreen);
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
@@ -168,16 +216,15 @@ export default function StaffChat({ convId, kosId, onBack, onChanged, fullscreen
     files.current.set(id, { url: out.url, at: Date.now() });
     return out.url;
   }, []);
-  const searchProducts = async (q, product = null) => {
-    const pendingSearch = { q, product, rows: null, error: null };
+  const searchProducts = async (q) => {
+    const pendingSearch = { q, rows: null, error: null };
     setPicker(pendingSearch);
     const finish = (rows, error) => setPicker((current) =>
       current === pendingSearch ? { ...current, rows, error } : current);
     try {
       const { data, error } = await supabase.rpc('cx_products', { p_kos: kosId, p_search: q });
       if (error) return finish([], errMsg(error));
-      const rows = Array.isArray(data) ? data : [];
-      finish(product ? rows.filter((row) => product.product_id ? row.id === product.product_id : row.name === product.name) : rows, null);
+      finish(Array.isArray(data) ? data : [], null);
     } catch (error) {
       finish([], errMsg(error));
     }
@@ -192,6 +239,7 @@ export default function StaffChat({ convId, kosId, onBack, onChanged, fullscreen
   const menuAction = (name) => {
     setMenu(false); setEntry('');
     if (name === 'products') searchProducts('');
+    else if (name === 'order') openDraft('order');
     else if (name === 'note') setMode('catatan');
     else if (name === 'profile' || name === 'tracking') setSide(true);
     else setPanel(name);
@@ -212,6 +260,7 @@ export default function StaffChat({ convId, kosId, onBack, onChanged, fullscreen
     ['copy','Kirim Link',() => menuAction('link'),!d.enabled],
   ].filter(([icon])=>!edu||['photo','doc','note','store'].includes(icon));
   const context = <aside className={`${styles.context} ${side ? styles.contextOpen : ''}`} aria-label={edu?'Konteks peserta':'Detail pelanggan & transaksi'}>
+    {!edu && canArea(kos, 'sell') && pathAllowed(kos, '/tindak-lanjut') && <Link className="sm" href={'/tindak-lanjut/chat_belum_dibalas?objek=' + encodeURIComponent(convId)}>Tindak lanjut chat</Link>}
     <div className={styles.ctxHead}><b>Detail</b><button type="button" className="sm ghost" onClick={() => setSide(false)} aria-label="Tutup detail">✕</button></div>
     <section className="stack" style={{ gap: 6 }}>
       <b>{c.customer}</b>
@@ -254,7 +303,7 @@ export default function StaffChat({ convId, kosId, onBack, onChanged, fullscreen
       {ref && <RefCard reference={ref} onOpen={() => setSide(true)} label="Lacak" />}
       {!d.enabled && <div className="notice warn" style={{ margin: '8px 12px 0' }}>Chat pelanggan dimatikan. Catatan internal tetap tersedia.</div>}
       <MessageList listRef={listRef} messages={messages} side="business" business={c.customer} openFile={openFile}
-        onCard={(kind,p) => kind === 'produk' ? searchProducts(p.name || '', p) : openOrder(p.order_id,p.type)}
+        onCard={(kind,p) => kind === 'produk' ? setProductCard(p) : openOrder(p.order_id,p.type)}
         emptyText="Belum ada pesan." older={older} loadOlder={loadOlder} />
       {unseen && <button className={styles.unseen} onClick={() => { const el = listRef.current; if (el) el.scrollTop = el.scrollHeight; stick.current = true; setUnseen(false); }}>↓ Pesan terbaru</button>}
       {[ [upload,'image/jpeg,image/png,image/webp'], [camera,'image/*','environment'], [documentFile,'application/pdf'] ].map(([control,accept,capture]) =>
@@ -264,19 +313,12 @@ export default function StaffChat({ convId, kosId, onBack, onChanged, fullscreen
           <button key={label} onClick={action} disabled={busy || disabled}><span><Ico name={icon} /></span>{label}</button>)}</div>
         {!edu && !room?.can_order && c.channel !== 'jasa' && <small>Untuk membuat pesanan, percakapan perlu tertaut ke data pelanggan dan modul penawaran harus aktif.</small>}
       </Sheet>}
-      {picker?.product && <Sheet title={picker.product.name || 'Detail produk'} icon="box" onClose={() => setPicker(null)}>
-        {picker.product.price != null && <span className="small muted">Harga pada kartu: {rp(picker.product.price)} / {picker.product.unit}</span>}
-        {picker.product.stock != null && <span className="small muted">Stok pada kartu: {picker.product.stock} {picker.product.base_unit}</span>}
-        {picker.error ? <div className="stack" role="alert">
-          <span>{picker.error}</span>
-          <button type="button" onClick={() => searchProducts(picker.q, picker.product)}>Coba lagi</button>
-        </div> : picker.rows === null ? <p role="status">Memuat produk…</p>
-          : !picker.rows.length ? <p className="small muted">Produk pada kartu tidak ditemukan dalam hasil katalog saat ini.</p>
-          : picker.rows.map((r) => (r.units || []).map((u) => <div key={r.id + u.name} className="row between">
-            <span>{u.name}</span><b>{rp(c.channel === 'grosir' && Number(u.wholesale) > 0 ? u.wholesale : u.price)}</b>
-          </div>))}
-      </Sheet>}
-      {picker && !picker.product && <div className={styles.picker}>
+      {productCard && <CommerceProductSheet key={productCard.product_id + ':' + (productCard.unit || '')} card={productCard} convId={convId}
+        busy={busy} orders={pathAllowed(kos, '/grosir') ? (room?.orders || []).filter((order) =>
+          order.type === 'so_order' && ['dikonfirmasi', 'sebagian'].includes(order.status)) : []}
+        onClose={() => setProductCard(null)} onDraft={openDraft}
+        onShare={(line) => { setProductCard(null); card('produk', { product_id: line.id, unit: line.unit }); }} />}
+      {picker && <div className={styles.picker}>
         <div className="row" style={{ gap: 6 }}><input autoFocus placeholder="Cari barang…" value={picker.q} onChange={(e) => searchProducts(e.target.value)} />
           <button type="button" className="sm ghost" onClick={() => setPicker(null)}>Tutup</button></div>
         {picker.error ? <span role="alert">{picker.error}</span> : picker.rows === null ? <span className="small muted">Mencari…</span> : picker.rows.length === 0 ? <span className="small muted">Tidak ada barang.</span>
@@ -287,13 +329,17 @@ export default function StaffChat({ convId, kosId, onBack, onChanged, fullscreen
       <div className={styles.modeRow}>
         <button disabled={!d.enabled} onClick={() => menuAction('replies')}><Ico name="chat" size={16} />Balasan Cepat</button>
         {!edu&&<button disabled={!d.enabled || c.channel === 'jasa'} onClick={() => menuAction('products')}><Ico name="box" size={16} />Kirim Produk</button>}
-        {!edu&&<button disabled={!d.enabled || !room?.can_order} onClick={() => menuAction('order')}><Ico name="cart" size={16} />Buat Pesanan</button>}
+        {!edu&&<button disabled={!d.enabled || !room?.can_order} onClick={() => menuAction('order')}><Ico name="cart" size={16} />{drafts.order?.lines.length ? 'Lanjutkan Draf Pesanan' : 'Buat Pesanan'}</button>}
+        {!edu && drafts.quote?.lines.length > 0 && <button disabled={!d.enabled || !room?.can_order} onClick={() => openDraft('quote')}><Ico name="doc" size={16} />Lanjutkan Draf Penawaran</button>}
       </div>}
       <Composer key={mode} onSend={send} onFile={mode === 'teks' ? sendFile : null} busy={busy} prefill={mode === 'teks' ? prefill : null}
         disabled={mode === 'teks' && !d.enabled} mode={mode === 'catatan' ? 'note' : undefined}
         placeholder={mode === 'catatan' ? 'Tulis catatan untuk tim…' : 'Ketik pesan…'}
         extraMenu={() => setMenu(true)} />
-      {panel === 'order' && <RoomOrder conv={c} kosId={kosId} onClose={() => setPanel('')} onSaved={() => { setPanel(''); load(); onChanged?.(); }} />}
+      {panel === 'order' && drafts[draftMode] && <RoomOrder key={draftMode} conv={c} kosId={kosId}
+        mode={draftMode} draft={drafts[draftMode]} onClose={() => setPanel('')}
+        onLines={(change) => changeDraft(draftMode, (old) => ({ ...old, lines: change(old.lines) }))}
+        onSaved={() => { changeDraft(draftMode, () => null); setPanel(''); load(); onChanged?.(); }} />}
       {panel === 'replies' && <Sheet title="Balasan Cepat" icon="message" onClose={() => setPanel('')}>
         {(d.replies || []).length ? d.replies.map((r,i) => <button key={i} onClick={() => { setPrefill({text:r}); setPanel(''); }}>{r}</button>) :
           <SheetEmpty icon="message" title="Belum ada balasan cepat"

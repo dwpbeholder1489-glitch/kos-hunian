@@ -20,12 +20,26 @@ export const okNeed = (kos) => (need) => !need || (canArea(kos, need.area) && (!
 const missingRpc = (e) => /followup_(list|get|set|history)/.test(e || '') && /function|schema cache/i.test(e || '');
 export const fuErr = (e) => (missingRpc(e) ? 'Pusat Tindak Lanjut sedang dipasang di server. Coba lagi beberapa menit lagi.' : e);
 
+export function useFollowupRefresh(enabled, setTick) {
+  useEffect(() => {
+    if (!enabled) return;
+    const refresh = () => { if (!document.hidden) setTick((tick) => tick + 1); };
+    const timer = setInterval(refresh, 30000);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [enabled, setTick]);
+}
+
 export function useFollowups() {
   const { kosId, ver } = useKos();
   const path = usePathname();
   const [d, setD] = useState(null);
   const [err, setErr] = useState(null);
   const [tick, setTick] = useState(0);
+  useFollowupRefresh(Boolean(kosId) && path === '/tindak-lanjut', setTick);
   useEffect(() => {
     if (!kosId) return undefined;
     let alive = true;
