@@ -133,6 +133,7 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
       listItems: data.list_items || [], pricePolicy: data.price_policy || {} };
     setErr(null); setD(next);
     saveCatalog(accountId, kosId, next);
+    return next;
   };
   useEffect(() => { load(); }, [kosId, ver]);
   // internet kembali / antrean terkirim → muat ulang katalog (stok terbaru dari server)
@@ -251,6 +252,37 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
     const u = d.units.find((x) => (x.barcode || '').toLowerCase() === c || (x.codes || []).some((k) => String(k).toLowerCase() === c));
     const p = u ? d.products.find((x) => x.id === u.product_id) : d.products.find((x) => (x.sku || '').toLowerCase() === c);
     return p ? { product: p, unit: u || null } : null;
+  };
+  // Layar pindai › barcode belum terdaftar: hubungkan ke barang lama / buat barang baru, lalu katalog dimuat ulang.
+  // Keranjang tidak disentuh di sini; layar pindai yang memutuskan masuk keranjang atau tidak.
+  const freshHit = async (productId, unitName) => {
+    const next = await load();
+    const p = next?.products?.find((x) => x.id === productId);
+    const u = next?.units?.find((x) => x.product_id === productId && x.name === unitName);
+    if (!p || !u) throw new Error('Tersimpan, tetapi katalog Kasir belum termuat. Tutup layar pindai lalu cari barangnya.');
+    return { product: p, unit: u };
+  };
+  const linkBarcode = async (product, unitName, code) => {
+    const { error } = await supabase.rpc('barcode_link', { p_product: product.id, p_unit: unitName, p_code: code });
+    if (error) throw new Error(errMsg(error));
+    toast(`Barcode ${code} tersimpan untuk ${product.name} (${unitName})`);
+    return freshHit(product.id, unitName);
+  };
+  const createProduct = async (f) => {
+    const units = f.isi
+      ? [{ name: f.base, price_retail: 0, price_wholesale: 0, barcode: null },
+         { name: f.unit, content_qty: f.isi, content_unit: f.base, price_retail: f.price, price_wholesale: 0, barcode: f.code }]
+      : [{ name: f.unit, price_retail: f.price, price_wholesale: 0, barcode: f.code }];
+    const per = f.isi || 1;
+    const { data: id, error } = await supabase.rpc('product_save', { p_kos: kosId, p_id: null, p_name: f.name, p_base: f.base, p_cost: f.cost / per, p_min: 0,
+      p_units: units, p_initial_stock: f.stock * per, p_sku: null, p_density: null });
+    if (error) throw new Error(errMsg(error));
+    if (f.cat) {
+      const c = await supabase.rpc('product_set_category', { p_products: [id], p_category: f.cat });
+      if (c.error) toast('Produk tersimpan, tetapi kategori belum: ' + errMsg(c.error));
+    }
+    toast(`${f.name} ditambahkan ke Barang & stok`);
+    return freshHit(id, f.unit);
   };
   const scanLine = (key, patch) => setCart((current) => reprice(current.map((line) => line.key === key ? {...line,...patch} : line),d,tier,contact || null));
   const scanRemove = (key) => setCart((current) => current.filter((line) => line.key !== key));
@@ -431,6 +463,7 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
       {scanOpen && <KasirScanScreen kos={kos} products={d.products} thumbs={thumbs} cart={cart}
         unitsFor={(product) => unitsOf(product, d.units)} priceOf={(unit) => basePrice(d, unit, tier, contact)}
         lookup={lookup} onAdd={add} onLine={scanLine} onRemove={scanRemove}
+        canRegister={canArea(kos, 'stock') && !d.offline} cats={d.cats || []} onLinkBarcode={linkBarcode} onCreateProduct={createProduct}
         onClose={() => setScanOpen(false)} onOpenCart={() => setScanOpen(false)} />}
       {sheet === 'cust' && <Sheet title="Pelanggan" onClose={() => setSheet(null)}>
         <CustPick contacts={d.contacts} value={contact} onPick={(id) => { setContact(id); setSheet(null); }} />
