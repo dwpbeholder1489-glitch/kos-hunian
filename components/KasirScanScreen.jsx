@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import ListThumb from '@/components/media/ListThumb';
+import KasirBarcodeRegister from './KasirBarcodeRegister';
 import { useBarcodeCamera } from './useBarcodeCamera';
 import { playScanError, playScanSuccess, prepareScanSound } from '@/lib/scan-sound';
 import { logoUrl } from '@/lib/logo';
@@ -30,12 +31,17 @@ const I = {
   more: <><circle cx="12" cy="5" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="12" cy="19" r="1.6" /></>,
   arrow: <path d="M5 12h14M13 6l6 6-6 6" />,
   alert: <><circle cx="12" cy="12" r="9" /><path d="M12 7.5v5.5M12 16.5v.01" /></>,
+  search: <><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></>,
+  plus: <path d="M12 5v14M5 12h14" />,
+  bars: <path d="M5 6v12M8 6v12M11 6v12M14 6v12M17 6v12" />,
 };
 const Icon = ({ n, size = 22 }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{I[n]}</svg>;
 
 const round3 = (n) => Math.round(Number(n) * 1000) / 1000;
 
-export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unitsFor, priceOf, lookup, onAdd, onLine, onRemove, onClose, onOpenCart }) {
+export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unitsFor, priceOf, lookup, onAdd, onLine, onRemove, onClose, onOpenCart,
+  canRegister = false, cats = [], onLinkBarcode, onCreateProduct }) {
+  const [reg, setReg] = useState(null); // { code, start } — daftarkan barcode belum terdaftar
   const [video, setVideo] = useState(null);
   const [facing, setFacing] = useState('environment');
   const [attempt, setAttempt] = useState(0);
@@ -53,7 +59,7 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
   const [mounted, setMounted] = useState(false);
   const last = useRef({ code: null, at: 0 });
   const paused = useRef(false);
-  paused.current = opts || editPrice;
+  paused.current = opts || editPrice || Boolean(reg);
 
   useEffect(() => {
     const html = document.documentElement;
@@ -142,6 +148,19 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
     setEditPrice(false);
   }
 
+  // Barcode baru tersimpan (dihubungkan / barang baru) → tutup lembar, kamera aktif lagi; masuk keranjang bila dipilih.
+  function registered({ product: p, unit: u, add }) {
+    const code = reg?.code;
+    setReg(null);
+    last.current = { code, at: Date.now() }; // barcode yang masih di depan kamera tidak terbaca dua kali
+    if (!p || !u) { setFound(null); return; }
+    setQty(1); setUnitName(u.name); setPrice(null); setEditPrice(false);
+    if (!(priceOf(u) > 0)) { playScanError(); setFound({ unknown: code, reason: 'harga', product: p, unit: u, registered: true }); return; }
+    playScanSuccess();
+    if (add) { remember(onAdd(p, u, 1, null)); setFound({ product: p, unit: u, code, added: true }); }
+    else setFound({ product: p, unit: u, code, added: true, saved: true });
+  }
+
   const lines = recent.map((key) => cart.find((c) => c.key === key)).filter(Boolean);
   // Barang di kartu yang belum masuk ikut dihitung (akan ditumpuk saat pindai berikutnya / Selesai).
   const pending = product && unit && !found?.added && qty > 0 ? { key: product.id + '|' + unit.name, value: qty * shownPrice } : null;
@@ -185,19 +204,41 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
           <span>Penuhi kotak hijau dengan barcode dari jarak ±15–20 cm. {auto ? 'Barang langsung masuk keranjang.' : 'Barang tertumpuk otomatis saat Anda memindai barang berikutnya atau menekan Selesai. Ubah jumlah/satuan dulu bila perlu.'}</span>
         </div>}
 
-        {found?.unknown && <div className={css.card + ' ' + css.bad} role="alert">
+        {found?.unknown && found.reason === 'harga' && <div className={css.card + ' ' + css.bad} role="alert">
           <Icon n="alert" />
           <div>
-            <b>{found.reason === 'harga' ? `Harga ${found.unit?.name || ''} ${found.product?.name || ''} belum diisi` : `Kode ${found.unknown} belum terdaftar`}</b>
-            <span>{found.reason === 'harga' ? 'Isi harga jualnya di Barang & stok.' : 'Periksa kodenya, atau daftarkan barcode di Barang & stok › Ubah barang.'}</span>
+            <b>{`Harga ${found.unit?.name || ''} ${found.product?.name || ''} belum diisi`}</b>
+            <span>{found.registered ? 'Barcode sudah tersimpan. ' : ''}Isi harga jualnya di Barang & stok agar bisa dijual.</span>
           </div>
         </div>}
+
+        {found?.unknown && found.reason !== 'harga' && <section className={css.card + ' ' + css.missing} role="alert" aria-label="Barcode tidak ditemukan">
+          <div className={css.missTop}>
+            <span className={css.missIcon} aria-hidden="true"><Icon n="bars" size={30} /><i>?</i></span>
+            <div>
+              <b>Barcode tidak ditemukan</b>
+              <span className={css.code}>Kode: {found.unknown}</span>
+              <small>Barcode ini belum terdaftar di {kos?.name || 'bisnis ini'}.</small>
+            </div>
+          </div>
+          {canRegister ? <>
+            <div className={css.missActs}>
+              <button type="button" className={css.missFind} onClick={() => setReg({ code: found.unknown, start: 'link' })}>
+                <b><Icon n="search" size={20} /> Cari Produk yang Mirip</b><small>Cocokkan dengan produk yang sudah ada</small>
+              </button>
+              <button type="button" className={css.missAdd} onClick={() => setReg({ code: found.unknown, start: 'pick' })}>
+                <b><Icon n="plus" size={20} /> Tambahkan Barcode ini ke Produk</b><small>Daftarkan ke produk baru atau yang sudah ada</small>
+              </button>
+            </div>
+            <button type="button" className={css.missSkip} onClick={() => setFound(null)}>Abaikan &amp; pindai lagi</button>
+          </> : <small className={css.missNote}>Hanya pemilik atau karyawan dengan akses Barang &amp; stok yang bisa mendaftarkan barcode. Periksa kodenya atau pindai barang lain.</small>}
+        </section>}
 
         {product && unit && <section className={css.card} aria-label="Produk ditemukan">
           <div className={css.top}>
             <div className={css.thumb}>{thumbs[product.id] ? <ListThumb path={thumbs[product.id]} size={68} radius={12} /> : <Icon n="box" size={30} />}</div>
             <div className={css.info}>
-              <span className={css.ok}><span className={css.okDot}><Icon n="check" size={14} /></span>{found.added ? 'Masuk keranjang' : 'Produk ditemukan'}{!found.added && <small className={css.next}>masuk otomatis saat pindai berikutnya</small>}</span>
+              <span className={css.ok}><span className={css.okDot}><Icon n="check" size={14} /></span>{found.saved ? 'Barcode tersimpan' : found.added ? 'Masuk keranjang' : 'Produk ditemukan'}{!found.added && <small className={css.next}>masuk otomatis saat pindai berikutnya</small>}</span>
               <h2>{product.name}</h2>
               <span className={css.code}>Kode: {found.code}</span>
               <div className={css.chips}><span className={css.chipGreen}>{unit.name}</span>{content && <span className={css.chip}>{content}</span>}</div>
@@ -268,6 +309,10 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
         </div>
         <button type="button" className={css.done} onClick={() => leave(onClose)}><Icon n="check" size={26} /> Selesai</button>
       </footer>
+
+      {reg && <KasirBarcodeRegister code={reg.code} start={reg.start} kosName={kos?.name || 'bisnis ini'} products={products} unitsFor={unitsFor}
+        thumbs={thumbs} cats={cats} priceOf={priceOf} onLink={onLinkBarcode} onCreate={onCreateProduct}
+        onDone={registered} onCancel={() => { last.current = { code: reg.code, at: Date.now() }; setReg(null); setFound(null); }} />}
 
       {opts && <div className={css.optsWrap} onClick={(e) => { if (e.target === e.currentTarget) setOpts(false); }}>
         <div className={css.opts} role="dialog" aria-label="Opsi pemindai">
