@@ -116,27 +116,87 @@
   .metric > span { width: clamp(24px, 3.8cqw, 39px); }
 }
 
+.recentHero a {
+  display: inline-block;
+  margin-bottom: 10px;
+  color: inherit;
+  font-size: 0.875rem;
+}
+
+.recentSummary,
+.recentFilters,
+.recentValues {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.recentSummary button {
+  display: grid;
+  gap: 4px;
+  align-content: center;
+  min-height: 72px;
+  padding: 8px 4px;
+  font-size: clamp(0.75rem, 2.6vw, 0.95rem);
+}
+
+.recentSummary button strong {
+  color: var(--brand-2);
+  font-size: 1.35rem;
+}
+
+.recentSummary button[aria-pressed=true] {
+  border-color: var(--brand-2);
+  background: var(--inventory-mint);
+}
+
+.recentFilters {
+  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
+}
+
+.recentFilters > *,
+.recentFilters :is(input, select) {
+  min-width: 0;
+  width: 100%;
+}
+
+.recentResults {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .recentProducts {
   display: grid;
-  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 345px), 1fr));
+  gap: 12px;
   list-style: none;
   margin: 0;
   padding: 0;
 }
 
-button.recentProduct {
+.recentProduct {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  height: 100%;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.recentProductHead {
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  text-align: left;
-  width: 100%;
-  padding: 12px;
 }
 
 .recentThumb {
-  width: 48px;
-  height: 48px;
-  flex: 0 0 48px;
+  width: 52px;
+  height: 52px;
+  flex: none;
   display: grid;
   place-items: center;
   border-radius: 8px;
@@ -148,20 +208,58 @@ button.recentProduct {
   flex: 1;
   min-width: 0;
   display: grid;
-  gap: 5px;
+  gap: 3px;
   overflow-wrap: anywhere;
 }
 
-.recentValues,
+.recentInfo h2 {
+  font-size: 1rem;
+  margin: 0;
+}
+
+button.recentName {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+button.recentName:hover { text-decoration: underline; }
+
+.recentValues {
+  margin: 0;
+  font-size: 0.8rem;
+}
+
+.recentValues > div {
+  padding: 7px;
+  border-radius: 8px;
+  background: var(--sunk);
+  overflow-wrap: anywhere;
+}
+
+.recentValues dt { color: var(--muted); }
+.recentValues dd { margin: 2px 0 0; font-weight: 700; }
+
 .recentFlags {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 10px;
-  font-size: 0.85rem;
+  gap: 4px;
 }
 
-.recentChevron {
-  align-self: center;
-  color: var(--muted);
-  font-size: 1.25rem;
+.recentDetails { border-top: 1px solid var(--line); }
+.recentDetails summary { padding-top: 8px; font-size: 0.875rem; cursor: pointer; }
+.recentDetails p { margin: 8px 0 0; overflow-wrap: anywhere; }
+.recentTable { overflow-x: auto; }
+.recentTable table { width: 100%; font-size: 0.8rem; }
+.recentTable th small { display: block; font-weight: 400; color: var(--muted); }
+
+@media (max-width: 650px) {
+  .recentFilters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .recentFilters > :first-child { grid-column: 1 / -1; }
 }
