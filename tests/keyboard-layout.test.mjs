@@ -9,11 +9,11 @@ const mobile = {
 test('uses the visual viewport and its offset when the keyboard pans iOS', () => {
   const visual = { width: 390, height: 502, offsetTop: 63, offsetLeft: 0, scale: 1 };
   assert.deepEqual(keyboardGeometry({ ...mobile, visual }), {
-    width: 390, height: 502, top: 63, left: 0, bottom: 279, occlusion: 342, keyboard: true,
+    width: 390, height: 502, top: 63, left: 0, keyboard: true,
   });
   const panned = keyboardGeometry({ ...mobile, visual: { ...visual, offsetTop: 110 } });
-  assert.equal(panned.bottom, 232);
-  assert.equal(panned.occlusion, 342);
+  assert.equal(panned.top, 110);
+  assert.equal(panned.height, 502);
   assert.equal(keyboardGeometry({ ...mobile, visual, focused: false, wasOpen: true }).keyboard, true);
   assert.equal(keyboardGeometry({ ...mobile, focused: false, wasOpen: true }).keyboard, false);
 });

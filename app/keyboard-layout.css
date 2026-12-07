@@ -4,8 +4,6 @@
   --keyboard-viewport-height: 100vh;
   --keyboard-viewport-height: 100dvh;
   --keyboard-viewport-width: 100%;
-  --keyboard-viewport-bottom: 0px;
-  --keyboard-viewport-occlusion: 0px;
   --keyboard-safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
@@ -29,29 +27,7 @@ body:has([data-keyboard-screen]) {
   overscroll-behavior: none;
 }
 
-html[data-keyboard-open] {
-  --keyboard-safe-bottom: 0px;
-  scroll-padding-block-end: var(--keyboard-viewport-occlusion);
-}
-
-html[data-keyboard-open] body:not(:has(dialog[open], [data-keyboard-screen]))::after {
-  content: "";
-  display: block;
-  height: var(--keyboard-viewport-occlusion);
-}
-
-html[data-keyboard-open] [data-guide-field]:not([data-smart-sheet] [data-guide-field]) {
-  visibility: hidden;
-}
-
-/* Only a form with an active field and a sticky action can replace the navigation. */
-html[data-keyboard-open]:has(:focus:is(input, textarea, [contenteditable]))
-body:not(:has(dialog[open], [data-keyboard-screen])):has(
-  [data-keyboard-form]:focus-within > [data-keyboard-actions],
-  form:focus-within > :is(footer, button[type=submit], button:not([type])):last-child
-) .bnav {
-  visibility: hidden;
-}
+html[data-keyboard-open] { --keyboard-safe-bottom: 0px; }
 
 /* Legacy forms with a final submit button share the same sticky action treatment. */
 html[data-keyboard-open] :is([data-keyboard-scroll], [data-keyboard-scroll] form) > :is(
@@ -68,23 +44,9 @@ html[data-keyboard-open] [data-keyboard-scroll] .row:last-child:has(> button:is(
   background: var(--surface);
 }
 
-html[data-keyboard-open] [data-keyboard-form]:focus-within > [data-keyboard-actions],
-html[data-keyboard-open] form:focus-within:not([data-keyboard-scroll] form, [data-keyboard-screen] form) > :is(
-  footer:has(button), button[type=submit], button:not([type])
-):last-child {
-  position: sticky;
-  bottom: var(--keyboard-viewport-bottom);
-  z-index: 5;
-  box-shadow: 0 0 0 5px var(--surface);
-}
-
-html[data-keyboard-open] :is([data-keyboard-actions], form > footer:has(button)) {
-  background: var(--surface);
-}
-
 @media (any-pointer: coarse) {
   /* Keep iOS from zooming controls whose module styles use smaller type. */
-  html :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=hidden]), textarea, select, [contenteditable]:not([contenteditable=false])) {
+  :is(dialog[data-smart-sheet], [data-keyboard-screen]) :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=hidden]), textarea, select, [contenteditable]:not([contenteditable=false])) {
     font-size: max(16px, 1em) !important;
   }
 }
