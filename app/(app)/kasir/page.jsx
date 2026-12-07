@@ -14,7 +14,6 @@ import { lookupKasirBarcode } from '@/lib/kasir-barcode.mjs';
 import { createWedge, isTypingTarget } from '@/lib/scanner-wedge.mjs';
 import { moduleOn, canArea } from '@/lib/business';
 import { supabase } from '@/lib/supabase';
-import { useKeyboardViewport } from '@/lib/useKeyboardViewport';
 import { useKos } from '@/components/KosProvider';
 import { PageTourPrompt } from '@/components/InteractiveGuide';
 import PageHelp from '@/components/PageHelp';
@@ -100,7 +99,7 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
   const [layout, setLayout] = useState('grid');
   const [limit, setLimit] = useState(48);
   const [selectedUnits, setSelectedUnits] = useState({});
-  const keyboard = useKeyboardViewport()?.keyboard;
+  const [keyboard, setKeyboard] = useState(false);
   const [favoriteBusy, setFavoriteBusy] = useState(null);
   const settingsRef = useRef(null);
   const [catF, setCatF] = useState('');   // saring per kategori
@@ -120,6 +119,14 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
   const desk = useMedia('(min-width: 1024px)');
   const [seq, setSeq] = useState(0); // naik setiap transaksi tersimpan → panel bayar dibuat ulang (nomor transaksi baru)
   const thumbs = useThumbs(kosId, 'product', ver);
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const sync = () => setKeyboard(viewport.scale === 1 && window.innerHeight - viewport.height > 120);
+    viewport.addEventListener('resize', sync);
+    sync();
+    return () => viewport.removeEventListener('resize', sync);
+  }, []);
   useEffect(() => setLimit(48), [q, catF, sort]);
   useEffect(() => {
     const closeOutside = (event) => {
