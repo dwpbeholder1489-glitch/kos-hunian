@@ -255,6 +255,7 @@ const PARTS = [
   ['E', 'Retail & Grosir (toko)', [
     ['Barang, satuan, dan stok', 'Menu Barang & stok', [
       <>Buka bisnis toko Anda (ketuk nama bisnis di kiri atas), lalu menu <b>Barang & stok</b>. Tekan <b>+ Tambah barang</b>.</>,
+      <>Untuk memeriksa barang yang baru dimasukkan, buka <b>Lainnya → Produk Baru</b>. Pilih <b>Hari Ini</b>, <b>3 Hari</b>, atau <b>1 Minggu</b>. Ketuk barang untuk melengkapi foto, barcode, harga modal, atau harga jual.</>,
       <>Isi nama, lalu pilih <b>Satuan utama</b> (pcs, kg, gram, liter, ml, bungkus, botol… atau ketik sendiri) — satuan terkecil yang Anda hitung. Stok, harga modal, dan laporan selalu dihitung dalam satuan ini. Isi <b>harga modal</b> per satuan utama, stok sekarang, serta harga eceran/grosirnya.</>,
       <>Di <b>Satuan jual lain</b>, ketuk satuan siap pakai (mis. <b>+ Kemasan 250 gram</b>, <b>+ ½ kg</b>, <b>+ Lusin</b>, <b>+ Dus</b>) atau <b>+ Satuan lain</b>. Cukup isi <b>Nama</b>, <b>Isi</b>, dan <b>Satuan isi</b> — mis. Kemasan 250 gram · isi 250 · gram, atau Dus · isi 24 · botol, atau Karton · isi 2 · Dus. Tidak perlu menghitung sendiri.</>,
       <>Baca baris <b>Hasil</b> di bawahnya, mis. "1 Kemasan 250 gram = 0,25 kg · modal Rp 3.000 · untung Rp 700". Sistem menghitung 1 kg = 1.000 gram, 1 ons = 100 gram, 1 kuintal = 100 kg, 1 ton = 1.000 kg, 1 liter = 1.000 ml. Nama yang salah isi (mis. "gram" diisi 250 kg) langsung ditandai merah dan tidak bisa disimpan.</>,
