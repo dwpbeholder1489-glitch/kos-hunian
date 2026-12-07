@@ -22,6 +22,12 @@ test('supports browsers with resized layout viewports and ignores chrome and pin
   assert.equal(keyboardGeometry({ ...mobile, visual: { height: 500, scale: 1.5 } }).keyboard, false);
 });
 
+test('a stale resting height cannot keep keyboard mode active after leaving a field', () => {
+  const resized = { ...mobile, layoutHeight: 660 };
+  assert.equal(keyboardGeometry(resized).keyboard, true);
+  assert.equal(keyboardGeometry({ ...resized, focused: false, wasOpen: true }).keyboard, false);
+});
+
 test('scrolls only as far as needed to reveal a field, including tall inputs', () => {
   assert.equal(scrollDelta(140, 185, 90, 280), 0);
   assert.equal(scrollDelta(270, 315, 90, 280), 35);

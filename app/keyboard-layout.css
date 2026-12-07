@@ -39,8 +39,16 @@ html[data-keyboard-open] body:not(:has(dialog[open], [data-keyboard-screen]))::a
   height: var(--keyboard-viewport-bottom);
 }
 
-html[data-keyboard-open] .bnav,
 html[data-keyboard-open] [data-guide-field]:not([data-smart-sheet] [data-guide-field]) {
+  visibility: hidden;
+}
+
+/* Only a form with an active field and a sticky action can replace the navigation. */
+html[data-keyboard-open]:has(:focus:is(input, textarea, [contenteditable]))
+body:not(:has(dialog[open], [data-keyboard-screen])):has(
+  [data-keyboard-form]:focus-within > [data-keyboard-actions],
+  form:focus-within > :is(footer, button[type=submit], button:not([type])):last-child
+) .bnav {
   visibility: hidden;
 }
 
