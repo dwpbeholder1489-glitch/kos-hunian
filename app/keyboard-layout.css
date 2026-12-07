@@ -22,7 +22,8 @@ html [data-keyboard-screen] {
   overscroll-behavior-y: contain;
 }
 
-html:has([data-keyboard-screen]) {
+html:has([data-keyboard-screen]),
+body:has([data-keyboard-screen]) {
   overflow: hidden;
   overscroll-behavior: none;
 }
@@ -58,9 +59,9 @@ html[data-keyboard-open] [data-keyboard-scroll] .row:last-child:has(> button:is(
   background: var(--surface);
 }
 
-html[data-keyboard-open] [data-keyboard-actions]:not([data-keyboard-scroll] *, [data-keyboard-screen] *),
-html[data-keyboard-open] form:not([data-keyboard-scroll] form, [data-keyboard-screen] form) > :is(
-  footer:has(button), button[type=submit]
+html[data-keyboard-open] [data-keyboard-form]:focus-within > [data-keyboard-actions],
+html[data-keyboard-open] form:focus-within:not([data-keyboard-scroll] form, [data-keyboard-screen] form) > :is(
+  footer:has(button), button[type=submit], button:not([type])
 ):last-child {
   position: sticky;
   bottom: var(--keyboard-viewport-bottom);
