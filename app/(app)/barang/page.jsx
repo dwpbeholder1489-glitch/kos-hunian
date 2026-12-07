@@ -10,10 +10,11 @@ import NavIcon from '@/components/NavIcon';
 import styles from './barang.module.css';
 import formStyles from './product-form.module.css';
 import ProductDraftPhotos from './ProductDraftPhotos';
+import RecentProductsSheet from './RecentProductsSheet';
 import { ScanButton } from '@/components/BarcodeScan';
 import ProductPhotoButton from '@/components/ProductPhotoScan';
 import { moduleOn, multiLoc, canArea, roleOf } from '@/lib/business';
-import { Suspense, useEffect, useState, useCallback, useRef } from 'react';
+import { Suspense, useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useKos } from '@/components/KosProvider';
 import PageHelp from '@/components/PageHelp';
@@ -47,7 +48,7 @@ async function readCatalog(makeQuery, signal) {
 function useProducts(kosId, ver, multi) {
   const [d, setD] = useState(null);
   const [err, setErr] = useState(null);
-  const load = useCallback(async (signal = new AbortController().signal) => {
+  const load = useCallback(async (signal = new AbortController().signal, { background = false } = {}) => {
     const [p, u, l, c, g, b, av, br, bc, kt] = await Promise.all([
       readCatalog(() => supabase.from('products').select('*').eq('kos_id', kosId).order('name').order('id'), signal),
       readCatalog(() => supabase.from('product_units').select('*').eq('kos_id', kosId).order('product_id').order('name'), signal),
@@ -61,7 +62,10 @@ function useProducts(kosId, ver, multi) {
       supabase.rpc('kit_overview', { p_kos: kosId }),
     ]);
     if (signal.aborted) return;
-    if (p.error || u.error) return setErr(errMsg(p.error || u.error));
+    if (p.error || u.error) {
+      if (!background) setErr(errMsg(p.error || u.error));
+      return;
+    }
     setErr(null);
     setD({ products: p.data, units: u.data, levels: l.data || [], cats: c.data || [], groups: g.data || [], breaks: b.data || [], avail: av.data || { products: [], levels: [] },
       brands: br.data || [], codes: bc.data || [], kits: kt.error ? [] : kt.data || [] });
@@ -122,7 +126,9 @@ function InventoryWorkspace({ kosId, ver, kos }) {
   const [kit, setKit] = useState(null);    // 'new' | barang (isi paket)
   const [ser, setSer] = useState(null);    // nomor seri
   const [sup, setSup] = useState(null);    // harga supplier
-  const thumbs = useThumbs(kosId, 'product', `${ver}:${edit ? 1 : 0}`);
+  const editing = Boolean(edit);
+  const photoVersion = useMemo(() => ({ products: d?.products, ver, editing }), [d?.products, ver, editing]);
+  const thumbs = useThumbs(kosId, 'product', photoVersion);
   const stockSource = params.get('stok');
   const productSource = params.get('produk');
   const supplierSource = params.get('pasokan');
@@ -336,7 +342,11 @@ function InventoryWorkspace({ kosId, ver, kos }) {
         {multi && <Link href="/mutasi">Mutasi Stok</Link>}
         <button onClick={() => { setExtra(null); setCatSheet(true); }}>Atur Kategori</button>
         {!bahan && <button onClick={() => { setExtra(null); setBrandSheet(true); }}>Atur Merek</button>}
+        {!bahan && <button onClick={() => setExtra('recent')}>Produk Baru</button>}
       </Sheet>}
+      {extra === 'recent' && <RecentProductsSheet thumbs={thumbs} products={d.products} unitsByProduct={unitsByProduct}
+        codesByProduct={codesByProduct} kitOf={kitOf} reload={reload} onClose={() => setExtra(null)}
+        onOpen={(product) => { setExtra(null); setEdit(product); }} />}
       {brandSheet && <BrandSheet kosId={kosId} brands={d.brands} products={d.products} onClose={() => setBrandSheet(false)} onChanged={reload} />}
       {bcs && <BarcodeSheet p={bcs} units={unitsOf(bcs, d.units)} onClose={() => { setBcs(null); reload(); }} />}
       {kit && <KitSheet kosId={kosId} p={kit === 'new' ? null : kit} products={d.products} units={d.units} finance={canArea(kos, 'finance')} onClose={() => setKit(null)} onSaved={() => { setKit(null); reload(); }} />}
