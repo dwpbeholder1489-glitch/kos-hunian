@@ -1,0 +1,81 @@
+:root {
+  --keyboard-viewport-top: 0px;
+  --keyboard-viewport-left: 0px;
+  --keyboard-viewport-height: 100vh;
+  --keyboard-viewport-height: 100dvh;
+  --keyboard-viewport-width: 100%;
+  --keyboard-viewport-bottom: 0px;
+  --keyboard-safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+html [data-keyboard-screen] {
+  position: fixed;
+  inset: var(--keyboard-viewport-top) auto auto var(--keyboard-viewport-left);
+  width: var(--keyboard-viewport-width);
+  height: var(--keyboard-viewport-height);
+  max-height: var(--keyboard-viewport-height);
+}
+
+[data-keyboard-scroll] {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+
+html:has([data-keyboard-screen]),
+body:has([data-keyboard-screen]) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+html[data-keyboard-open] {
+  --keyboard-safe-bottom: 0px;
+  scroll-padding-block-end: var(--keyboard-viewport-bottom);
+}
+
+html[data-keyboard-open] body:not(:has(dialog[open], [data-keyboard-screen]))::after {
+  content: "";
+  display: block;
+  height: var(--keyboard-viewport-bottom);
+}
+
+html[data-keyboard-open] .bnav,
+html[data-keyboard-open] [data-guide-field]:not([data-smart-sheet] [data-guide-field]) {
+  visibility: hidden;
+}
+
+/* Legacy forms with a final submit button share the same sticky action treatment. */
+html[data-keyboard-open] :is([data-keyboard-scroll], [data-keyboard-scroll] form) > :is(
+  button.primary, button.cta, button[type=submit], [data-keyboard-actions],
+  .row:has(> button:is(.primary, .cta, [type=submit])):not(:has(input, textarea, select))
+):last-child {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  box-shadow: 0 0 0 5px var(--surface);
+}
+
+html[data-keyboard-open] [data-keyboard-scroll] .row:last-child:has(> button:is(.primary, .cta, [type=submit])):not(:has(input, textarea, select)) {
+  background: var(--surface);
+}
+
+html[data-keyboard-open] [data-keyboard-form]:focus-within > [data-keyboard-actions],
+html[data-keyboard-open] form:focus-within:not([data-keyboard-scroll] form, [data-keyboard-screen] form) > :is(
+  footer:has(button), button[type=submit], button:not([type])
+):last-child {
+  position: sticky;
+  bottom: var(--keyboard-viewport-bottom);
+  z-index: 5;
+  box-shadow: 0 0 0 5px var(--surface);
+}
+
+html[data-keyboard-open] :is([data-keyboard-actions], form > footer:has(button)) {
+  background: var(--surface);
+}
+
+@media (any-pointer: coarse) {
+  /* Keep iOS from zooming controls whose module styles use smaller type. */
+  html :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=hidden]), textarea, select, [contenteditable]:not([contenteditable=false])) {
+    font-size: max(16px, 1em) !important;
+  }
+}

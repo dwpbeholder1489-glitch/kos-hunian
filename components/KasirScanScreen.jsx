@@ -72,9 +72,6 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
   paused.current = opts || editPrice || Boolean(reg) || found?.reason === 'katalog';
 
   useEffect(() => {
-    const html = document.documentElement;
-    const prev = html.style.overflow;
-    html.style.overflow = 'hidden';
     setMounted(true);
     closed.current = false;
     // Bip tidak boleh "kadang hilang": jalur suara dijaga hidup selama layar pindai terbuka,
@@ -82,7 +79,7 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
     const release = holdScanAudio();
     const wake = () => prepareScanSound();
     window.addEventListener('pointerdown', wake, true);
-    return () => { closed.current = true; html.style.overflow = prev; release(); window.removeEventListener('pointerdown', wake, true); };
+    return () => { closed.current = true; release(); window.removeEventListener('pointerdown', wake, true); };
   }, []);
 
   useEffect(() => {
@@ -235,7 +232,7 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
   const logo = logoUrl(kos?.profile?.logo_path);
 
   const screen = (
-    <div className={css.screen} data-scan-screen role="dialog" aria-modal="true" aria-label="Kasir · Pindai Barcode">
+    <div className={css.screen} data-scan-screen data-keyboard-screen role="dialog" aria-modal="true" aria-label="Kasir · Pindai Barcode">
       <header className={css.head}>
         <button type="button" className={css.back} onClick={() => leave(onClose)} aria-label="Kembali ke Kasir"><Icon n="back" size={26} /></button>
         {logo ? <img className={css.logo} src={logo} alt="" /> : <span className={css.logo + ' ' + css.logoText}>{(kos?.name || 'P').slice(0, 1)}</span>}

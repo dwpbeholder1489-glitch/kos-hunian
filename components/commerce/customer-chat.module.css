@@ -14,7 +14,7 @@
 .wrap button:disabled { opacity: .55; cursor: default; }
 .wrap button:focus-visible, .wrap a:focus-visible, .wrap textarea:focus-visible, .wrap input:focus-visible { outline: 2px solid var(--cx-green); outline-offset: 2px; }
 
-/* Layar chat penuh (ala WhatsApp). .overlay mengikuti Visual Viewport (top/height dari useChatViewport; cadangan 100dvh) →
+/* Layar chat penuh (ala WhatsApp). .overlay mengikuti Visual Viewport (ukuran dari layout keyboard global; cadangan 100dvh) →
    kolom ketik selalu tepat di atas keyboard; hanya daftar pesan yang bergulir. */
 .overlay { position: fixed; left: 0; right: 0; top: 0; height: 100dvh; z-index: 1000; display: flex; background: #f7faf8; overscroll-behavior: contain; }
 .screen { flex: 1; min-height: 0; height: 100%; border: 0; border-radius: 0; background: #f7faf8; }

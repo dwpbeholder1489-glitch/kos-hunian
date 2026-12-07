@@ -186,7 +186,7 @@ export default function PurchaseForm({ kosId, kos, version, d, init, order, init
       } catch (error) { toast(errMsg(error)); }
     })} />;
 
-  return <section className={`${formStyles.productForm} ${styles.purchase}`} data-no-field-help>
+  return <section className={`${formStyles.productForm} ${styles.purchase}`} data-no-field-help data-keyboard-form>
     <header className={formStyles.heading}>
       <button type="button" aria-label="Kembali ke Belanja" onClick={() => keep(onClose)} disabled={busy}><NavIcon name="prev" /></button>
       <div><h1>Pembelian {autosave.number && <span className="chip gold">Draf</span>}</h1><p role="status">{[draftNumber(autosave.number), autosave.state].filter(Boolean).join(" · ") || "Catat pembelian atau restok dari supplier."}</p></div>
@@ -284,7 +284,7 @@ export default function PurchaseForm({ kosId, kos, version, d, init, order, init
         </section>
       </>}
     </fieldset>
-    <footer className={styles.footer}>
+    <footer className={styles.footer} data-keyboard-actions>
       {stage > 0 && <div className={styles.total}><span>Total setelah diskon</span><b>{rp(total)}</b></div>}
       <div className={styles.footerActions}>
         <button type="button" disabled={busy} onClick={() => keep(onDraftSaved)}>Simpan Draf</button>
