@@ -5,6 +5,7 @@
   --keyboard-viewport-height: 100dvh;
   --keyboard-viewport-width: 100%;
   --keyboard-viewport-bottom: 0px;
+  --keyboard-viewport-occlusion: 0px;
   --keyboard-safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
@@ -30,13 +31,13 @@ body:has([data-keyboard-screen]) {
 
 html[data-keyboard-open] {
   --keyboard-safe-bottom: 0px;
-  scroll-padding-block-end: var(--keyboard-viewport-bottom);
+  scroll-padding-block-end: var(--keyboard-viewport-occlusion);
 }
 
 html[data-keyboard-open] body:not(:has(dialog[open], [data-keyboard-screen]))::after {
   content: "";
   display: block;
-  height: var(--keyboard-viewport-bottom);
+  height: var(--keyboard-viewport-occlusion);
 }
 
 html[data-keyboard-open] [data-guide-field]:not([data-smart-sheet] [data-guide-field]) {
