@@ -14,6 +14,7 @@ import { lookupKasirBarcode } from '@/lib/kasir-barcode.mjs';
 import { createWedge, isTypingTarget } from '@/lib/scanner-wedge.mjs';
 import { moduleOn, canArea } from '@/lib/business';
 import { supabase } from '@/lib/supabase';
+import { useKeyboardViewport } from '@/lib/useKeyboardViewport';
 import { useKos } from '@/components/KosProvider';
 import { PageTourPrompt } from '@/components/InteractiveGuide';
 import PageHelp from '@/components/PageHelp';
@@ -99,7 +100,7 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
   const [layout, setLayout] = useState('grid');
   const [limit, setLimit] = useState(48);
   const [selectedUnits, setSelectedUnits] = useState({});
-  const [keyboard, setKeyboard] = useState(false);
+  const keyboard = useKeyboardViewport()?.keyboard;
   const [favoriteBusy, setFavoriteBusy] = useState(null);
   const settingsRef = useRef(null);
   const [catF, setCatF] = useState('');   // saring per kategori
@@ -119,14 +120,6 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
   const desk = useMedia('(min-width: 1024px)');
   const [seq, setSeq] = useState(0); // naik setiap transaksi tersimpan → panel bayar dibuat ulang (nomor transaksi baru)
   const thumbs = useThumbs(kosId, 'product', ver);
-  useEffect(() => {
-    const viewport = window.visualViewport;
-    if (!viewport) return;
-    const sync = () => setKeyboard(viewport.scale === 1 && window.innerHeight - viewport.height > 120);
-    viewport.addEventListener('resize', sync);
-    sync();
-    return () => viewport.removeEventListener('resize', sync);
-  }, []);
   useEffect(() => setLimit(48), [q, catF, sort]);
   useEffect(() => {
     const closeOutside = (event) => {
@@ -526,7 +519,7 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
         canRegister={canArea(kos, 'stock') && !d.offline} cats={d.cats || []} onLinkBarcode={linkBarcode} onCreateProduct={createProduct}
         onFillPrice={canArea(kos, 'stock') && !d.offline ? fillPrice : null}
         onClose={() => setScanOpen(false)} onOpenCart={(hasItems) => { setScanOpen(false); if (!desk && hasItems) setCartOpen(true); }} />}
-      {quickNew && typeof document !== 'undefined' && createPortal(<div className={styles.quickNew} data-scan-screen="">
+      {quickNew && typeof document !== 'undefined' && createPortal(<div className={styles.quickNew} data-scan-screen data-keyboard-screen>
         <KasirBarcodeRegister quick start="new" prefill={quickNew} kosName={kos?.name || 'bisnis ini'} products={d.products} unitsFor={(product) => unitsOf(product, d.units)}
           thumbs={thumbs} cats={d.cats || []} priceOf={(unit) => basePrice(d, unit, tier, contact)} onLink={linkBarcode} onCreate={createProduct}
           onDone={quickDone} onCancel={() => setQuickNew(null)} />
@@ -1045,7 +1038,8 @@ function Checkout({ kos, kosId, d, tier, cart, setCart, lead, contact, setContac
   );
 
   const paySheet = payOpen && (
-    <Sheet title={`Pembayaran · ${rp(total)}`} onClose={() => setPayOpen(false)}>
+    <Sheet title={`Pembayaran · ${rp(total)}`} onClose={() => setPayOpen(false)}
+      footer={<button className="cta" onClick={() => pay()} disabled={busy || shortage > 0 || (confirmShortCash && !approvedShortCash)}>{busy ? 'Menyimpan…' : `${offline ? 'Simpan di HP' : confirmShortCash ? (method === 'campuran' ? 'Simpan tunai + kasbon' : 'Simpan kasbon') : 'Proses Pembayaran'} · ${rp(total)}`}</button>}>
       <div className="pos-total"><span>Total Bayar</span><b>{rp(total)}</b></div>
       {ppn > 0 && <span className="small muted">Termasuk PPN {rate}% ± {rp(ppn)} (dihitung pasti saat disimpan; barang bebas PPN tidak dikenai)</span>}
       {offline ? <span className="small muted">Saat offline: promo otomatis & nota kredit tidak bisa dihitung/dipakai, batas kredit dicek setelah terkirim. Harga mengikuti salinan di HP.</span> : nota ? <div className="notice small" style={{ display: 'grid', gap: 4 }}>
@@ -1117,7 +1111,6 @@ function Checkout({ kos, kosId, d, tier, cart, setCart, lead, contact, setContac
         </> : <span className="muted">Kurangi diskon, atau minta pemilik/pengelola menyimpan transaksi ini dari akun mereka.</span>}
       </div>}
       {overDisc && offline && <Field label="Alasan diskon (wajib saat offline)"><input value={offReason} onChange={(e) => setOffReason(e.target.value)} placeholder="mis. pelanggan langganan, barang hampir kedaluwarsa" /></Field>}
-      <button className="cta" onClick={() => pay()} disabled={busy || shortage > 0 || (confirmShortCash && !approvedShortCash)}>{busy ? 'Menyimpan…' : `${offline ? 'Simpan di HP' : confirmShortCash ? (method === 'campuran' ? 'Simpan tunai + kasbon' : 'Simpan kasbon') : 'Simpan'} · ${rp(total)}`}</button>
     </Sheet>
   );
   return <>

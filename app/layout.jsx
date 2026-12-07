@@ -1,4 +1,6 @@
 import './globals.css';
+import './keyboard-layout.css';
+import KeyboardAdaptiveLayout from '@/components/KeyboardAdaptiveLayout';
 import KosProvider from '@/components/KosProvider';
 import { Toaster } from '@/components/ui';
 
@@ -16,7 +18,7 @@ export const metadata = {
   appleWebApp: { capable: true, title: 'PRASARA', statusBarStyle: 'default' },
 };
 
-export const viewport = { width: 'device-width', initialScale: 1, themeColor: '#F7FAF8' };
+export const viewport = { width: 'device-width', initialScale: 1, interactiveWidget: 'resizes-visual', themeColor: '#F7FAF8' };
 
 export default function RootLayout({ children }) {
   return (
@@ -27,6 +29,7 @@ export default function RootLayout({ children }) {
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body>
+        <KeyboardAdaptiveLayout />
         <KosProvider>{children}</KosProvider>
         <Toaster />
       </body>

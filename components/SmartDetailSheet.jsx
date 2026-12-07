@@ -38,25 +38,11 @@ export default function SmartDetailSheet({
     const element = dialog.current;
     if (!element) return;
     const origin = document.activeElement;
-    const viewport = window.visualViewport;
-    function resize() {
-      element.style.setProperty('--sheet-height', `${viewport?.height ?? window.innerHeight}px`);
-      element.style.setProperty('--sheet-top', `${viewport?.offsetTop ?? 0}px`);
-      element.style.setProperty('--sheet-width', `${viewport?.width ?? window.innerWidth}px`);
-      element.style.setProperty('--sheet-left', `${viewport?.offsetLeft ?? 0}px`);
-    }
-    resize();
     sheets.push(element);
     element.showModal();
     if (document.activeElement === closeButton.current) heading.current?.focus({ preventScroll: true });
     updateActiveSheet();
-    viewport?.addEventListener('resize', resize);
-    viewport?.addEventListener('scroll', resize);
-    window.addEventListener('resize', resize);
     return () => {
-      viewport?.removeEventListener('resize', resize);
-      viewport?.removeEventListener('scroll', resize);
-      window.removeEventListener('resize', resize);
       const wasActive = activeSheet === element;
       sheets.splice(sheets.indexOf(element), 1);
       element.close();
@@ -99,9 +85,11 @@ export default function SmartDetailSheet({
           <div><h2 id={titleId} ref={heading} tabIndex={-1}>{title}</h2>{subtitle && <p id={descriptionId}>{subtitle}</p>}</div>
           {screen ? headerActions : <button type="button" className={styles.close} ref={closeButton} onClick={onClose}><span aria-hidden="true">×</span> Tutup</button>}
         </header>
-        <div className={`sheet ${styles.content}`}>{children}</div>
-        <div className={styles.assist} data-smart-sheet-assist />
-        {footer && <footer className={styles.footer}>{footer}</footer>}
+        <div className={`sheet ${styles.content}`} data-keyboard-scroll>
+          <div className={styles.assist} data-smart-sheet-assist />
+          {children}
+        </div>
+        {footer && <footer className={styles.footer} data-keyboard-footer>{footer}</footer>}
       </div>
     </dialog>, document.body,
   );

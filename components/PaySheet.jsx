@@ -49,7 +49,8 @@ export default function PaySheet({ d, inv, onClose }) {
     }
   }
   return (
-    <Sheet title={`Bayar · ${d.occName(inv.occupant_id)}`} onClose={onClose}>
+    <Sheet title={`Bayar · ${d.occName(inv.occupant_id)}`} onClose={onClose}
+      footer={<button className="cta" onClick={save} disabled={busy}>{busy ? 'Menyimpan…' : parseRp(amt) >= inv.outstanding ? `Simpan · tagihan lunas` : 'Simpan pembayaran'}</button>}>
       <p className="small muted" style={{ margin: 0 }}>{invTitle(inv)} · sisa {rp(inv.outstanding)}</p>
       <span className="small">Jumlah sudah terisi <b>sisa tagihan</b> — tekan <b>Simpan pembayaran</b> untuk melunasi. Bayar sebagian? Ubah jumlahnya.</span>
       <div className="row">
@@ -63,7 +64,6 @@ export default function PaySheet({ d, inv, onClose }) {
       <Field label="Catatan (opsional)"><input value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
       {method === 'deposit' ? <p className="small muted" style={{ margin: 0 }}>Tidak ada uang masuk baru: tagihan dilunasi dari deposit yang sudah dipegang. Batalkan lewat Penghuni › Deposit bila salah.</p>
         : <label className="row small" style={{ fontWeight: 700 }}><input type="checkbox" style={{ width: 22, minHeight: 22 }} checked={verified} onChange={(e) => setVerified(e.target.checked)} /> Uang sudah saya terima (langsung terverifikasi)</label>}
-      <button className="cta" onClick={save} disabled={busy}>{busy ? 'Menyimpan…' : parseRp(amt) >= inv.outstanding ? `Simpan · tagihan lunas` : 'Simpan pembayaran'}</button>
     </Sheet>
   );
 }

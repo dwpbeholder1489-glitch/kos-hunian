@@ -2,7 +2,7 @@
 // Chat pelanggan ↔ bisnis, tampilan layar penuh ala WhatsApp. Dipakai portal toko (/b, cookie tamu), portal grosir (/c, token
 // pribadi) dan cek pesanan jasa (/b/[slug]/cek, nomor + No. HP). Semua lewat endpoint server yang memeriksa kredensial di database.
 // refId: id transaksi | 'umum' (chat tanpa transaksi) | 'nomor' (jasa). Pesan diperbarui tiap 5 detik saat layar terlihat.
-// Tata letak: lapisan tetap (portal ke <body>) yang mengikuti Visual Viewport (lib/useChatViewport) → kepala di atas, daftar pesan
+// Tata letak: lapisan tetap (portal ke <body>) yang mengikuti Visual Viewport (lib/useKeyboardViewport) → kepala di atas, daftar pesan
 // bergulir sendiri, kolom ketik selalu tepat di atas keyboard (iOS Safari, Android Chrome, PWA). Saat mengetik di layar sentuh:
 // branding & bantuan kolom disembunyikan (data-no-field-help dibaca InteractiveGuide).
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -11,7 +11,7 @@ import SmartDetailSheet from '@/components/SmartDetailSheet';
 import { supabase } from '@/lib/supabase';
 import { ProductChatCard, BusinessHead, Composer, Ico, MessageList, Powered, RefCard, Suggestions, usePendingId } from './ChatParts';
 import { logoUrl } from '@/lib/logo';
-import { isTouch, useChatViewport } from '@/lib/useChatViewport';
+import { useKeyboardViewport } from '@/lib/useKeyboardViewport';
 import styles from './customer-chat.module.css';
 
 export default function CustomerChat({ endpoint, auth = {}, refId, onOpenReference, onCard, onPay, title, back, whatsapp, product, orderProduct, quoteProduct, openCatalog }) {
@@ -36,7 +36,7 @@ export default function CustomerChat({ endpoint, auth = {}, refId, onOpenReferen
   const pending = usePendingId();
   const hasProduct = Boolean(product);
   const authKey = JSON.stringify(product ? { ...auth, product_id: product.product_id, product_unit: product.unit } : auth);
-  const box = useChatViewport(true);
+  const box = useKeyboardViewport(true);
   useEffect(() => setMounted(true), []);
 
   const call = useCallback(async (operation, extra = {}, file = null) => {
@@ -179,7 +179,7 @@ export default function CustomerChat({ endpoint, auth = {}, refId, onOpenReferen
   // kartu "Coba tanyakan" di percakapan kosong: mengisi kolom ketik (bisa diubah sebelum dikirim)
   const suggestions = chips.map(([label, act, icon]) => [label, () => { const r = act(); if (typeof r === 'string') setPrefill({ text: r, at: Date.now() }); }, icon]);
   const off = data && data.enabled === false;
-  const typing = focused && (box?.keyboard || isTouch());
+  const typing = focused && box?.keyboard;
   const short = (box?.height || 800) < 560;
   const empty = data && messages.length === 0;
 
@@ -190,7 +190,7 @@ export default function CustomerChat({ endpoint, auth = {}, refId, onOpenReferen
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
   }, [back, actionSheet]);
-  const screen = <div className={styles.overlay} style={box ? { top: box.top, height: box.height } : undefined}
+  const screen = <div className={styles.overlay} data-keyboard-screen
     onClick={(e) => { if (back && e.target === e.currentTarget) back(); }}>
     <section className={`${styles.wrap} ${styles.screen}`} aria-label="Chat dengan bisnis" data-no-field-help data-typing={typing || undefined}>
       <BusinessHead business={data?.business} logo={data?.business?.logo ? logoUrl(data.business.logo) : null} title={title} back={back}

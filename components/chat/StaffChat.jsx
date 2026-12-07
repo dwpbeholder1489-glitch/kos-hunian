@@ -21,7 +21,7 @@ import { CONV_STATUS, fmtDay } from '@/lib/tracking';
 import { BusinessHead, Composer, Ico, MessageList, RefCard, TrackingView, usePendingId } from '@/components/commerce/ChatParts';
 import TrackingControls from './TrackingControls';
 import { createPortal } from 'react-dom';
-import { useChatViewport } from '@/lib/useChatViewport';
+import { useKeyboardViewport } from '@/lib/useKeyboardViewport';
 import cs from '@/components/commerce/customer-chat.module.css';
 import styles from './chat.module.css';
 
@@ -73,7 +73,7 @@ export default function StaffChat({ convId, kosId, onBack, onChanged, fullscreen
     else { setDraftMode(type); setPanel('order'); }
   }
 
-  const box = useChatViewport(fullscreen);
+  const box = useKeyboardViewport(fullscreen);
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   const stick = useRef(true);
@@ -384,6 +384,6 @@ export default function StaffChat({ convId, kosId, onBack, onChanged, fullscreen
 
     </div>;
   // HP & tablet: layar penuh mengikuti Visual Viewport (kolom ketik tepat di atas keyboard); laptop: di dalam halaman
-  if (fullscreen) return mounted ? createPortal(<div className={cs.overlay} style={box ? { top: box.top, height: box.height } : undefined}>{thread}{context}</div>, document.body) : null;
+  if (fullscreen) return mounted ? createPortal(<div className={cs.overlay} data-keyboard-screen>{thread}{context}</div>, document.body) : null;
   return <div className={styles.threadWrap}>{thread}{context}</div>;
 }

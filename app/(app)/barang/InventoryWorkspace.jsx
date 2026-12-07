@@ -394,7 +394,6 @@ function ProductForm({ kosId, p, units, kitCost, canSetMargin, defaultMargin, ca
   const [taxExempt, setTaxExempt] = useState(false);
   const [locationBusy, setLocationBusy] = useState(false);
   const sections = useRef([]);
-  const formRef = useRef(null);
   const saveLock = useRef(false);
   const [catId, setCatId] = useState(p?.category_id || '');
   const [brandId, setBrandId] = useState(p?.brand_id || '');
@@ -440,20 +439,7 @@ function ProductForm({ kosId, p, units, kitCost, canSetMargin, defaultMargin, ca
   });
   const needDensity = calc.some((c) => c.needDensity) || densN != null || rows.some((r, i) => i > 0 && crossDim(r.content_unit || b, b));
 
-  useEffect(() => {
-    if (p) return;
-    window.scrollTo(0, 0);
-    const viewport = window.visualViewport;
-    const form = formRef.current;
-    if (!viewport || !form) return;
-    function adjustForKeyboard() {
-      // iOS shrinks the visual viewport while keeping the layout viewport height.
-      const inset = Math.max(0, Math.round(window.innerHeight - viewport.height));
-      form.style.setProperty('--keyboard-space', viewport.scale === 1 && inset > 100 ? `${inset}px` : '0px');
-    }
-    viewport.addEventListener('resize', adjustForKeyboard);
-    return () => viewport.removeEventListener('resize', adjustForKeyboard);
-  }, [p]);
+  useEffect(() => { if (!p) window.scrollTo(0, 0); }, [p]);
 
   useEffect(() => {
     if (p) return;
@@ -633,7 +619,7 @@ function ProductForm({ kosId, p, units, kitCost, canSetMargin, defaultMargin, ca
     const categories = [...cats, ...addedCategories.filter((entry) => !cats.some(({ id }) => id === entry.id))];
     const unitOptions = [...new Set([...BASE_PRESETS, ...(b ? [b] : [])])];
     const submitting = busy || categoryBusy || locationBusy;
-    return <section className={formStyles.productForm} ref={formRef} aria-label={title} data-no-field-help>
+    return <section className={formStyles.productForm} aria-label={title} data-no-field-help data-keyboard-form>
       <header className={formStyles.heading}>
         <button type="button" aria-label="Kembali ke daftar barang" onClick={onClose} disabled={busy}>←</button>
         <div><h1>{title}</h1><p>{bahan ? 'Catat bahan operasional dan persediaannya.' : 'Tambahkan produk baru ke katalog dan persediaan.'}</p></div>
@@ -745,7 +731,7 @@ function ProductForm({ kosId, p, units, kitCost, canSetMargin, defaultMargin, ca
           </div>}
         </div>
       </details>
-      <div className={formStyles.formActions}>
+      <div className={formStyles.formActions} data-keyboard-actions>
         <button type="button" disabled={busy} onClick={onClose}>Batal</button>
         <button type="button" className={formStyles.primary} disabled={submitting} onClick={() => save()}>
           <NavIcon name="done" />{busy ? 'Menyimpan…' : bahan ? 'Simpan Bahan' : 'Simpan Produk'}

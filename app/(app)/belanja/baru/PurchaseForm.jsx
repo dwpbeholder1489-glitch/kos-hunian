@@ -284,7 +284,7 @@ export default function PurchaseForm({ kosId, kos, version, d, init, order, init
         </section>
       </>}
     </fieldset>
-    <footer className={styles.footer}>
+    <footer className={styles.footer} data-keyboard-actions>
       {stage > 0 && <div className={styles.total}><span>Total setelah diskon</span><b>{rp(total)}</b></div>}
       <div className={styles.footerActions}>
         <button type="button" disabled={busy} onClick={() => keep(onDraftSaved)}>Simpan Draf</button>
