@@ -10,6 +10,7 @@ import { supabase } from '@/lib/supabase';
 import { rp, angka, parseRp, tgl, today, errMsg } from '@/lib/format';
 import { qtyNum, unitsOf, uid } from '@/lib/retail';
 import { toBase } from '@/lib/units';
+import { allocatePurchaseCosts, previewPurchaseCosts } from '@/lib/purchaseLandedCost.mjs';
 import PurchaseExport from '../PurchaseExport';
 import ProductPicker from './ProductPicker';
 import { usePurchaseDraft } from './usePurchaseDraft';
@@ -24,6 +25,9 @@ const MODES = [
   ['pesan','Pesan dulu (belum datang)','Stok bertambah saat barang diterima','calendar'],
 ];
 const netPrice = (l) => parseRp(l.price) - parseRp(l.discount);
+const rupiahDetail = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 });
+const detailRp = (n) => 'Rp ' + rupiahDetail.format(n);
+const allocationInputValid = (value) => /^(?:\d+|\d{1,3}(?:\.\d{3})+)?$/.test(String(value).trim());
 const subtotal = (l) => Math.round((qtyNum(l.qty) || 0) * Math.max(0, netPrice(l)) * 100) / 100;
 
 export default function PurchaseForm({ kosId, kos, version, d, init, order, initialSearch, onClose, onSaved, onNewProduct, onDraftSaved }) {
@@ -40,6 +44,8 @@ export default function PurchaseForm({ kosId, kos, version, d, init, order, init
   const [method, setMethod] = useState(draft?.method ?? 'tunai');
   const [due, setDue] = useState(draft?.due || '');
   const [note, setNote] = useState(draft?.note || '');
+  const [invoiceDiscount, setInvoiceDiscount] = useState(draft?.invoiceDiscount || '');
+  const [incomingFreight, setIncomingFreight] = useState(draft?.incomingFreight || '');
   const [invoice, setInvoice] = useState(draft?.invoice || null);
   const [mode, setMode] = useState(draft?.mode || (init || order ? 'pesan' : 'terima'));
   const [expected, setExpected] = useState(draft?.expected || '');
@@ -87,9 +93,26 @@ export default function PurchaseForm({ kosId, kos, version, d, init, order, init
     closePicker();
   };
   const set = (key, patch) => setLines(lines.map((l) => (l.key === key ? { ...l, ...patch } : l)));
-  const total = lines.reduce((sum, l) => sum + subtotal(l), 0);
-  const snapshot = { request:init?.request, requestNo:init?.requestNo, resume:{ title,date,supplier,newSup,lines,method,due,note,mode,expected,stage,invoice },
-    exportLines:lines.map(l=>({ name:prodById.get(l.product_id)?.name || l.name || 'Barang tidak tersedia', unit:l.unit, qty:l.qty, price:subtotal(l) })),
+  const canAllocate = mode === 'terima' && !invoice && !init?.request;
+  const allocation = canAllocate
+    ? !allocationInputValid(invoiceDiscount) || !allocationInputValid(incomingFreight)
+      ? { error: 'Isi diskon dan ongkir dalam rupiah bulat, misalnya 15000.' }
+      : allocatePurchaseCosts(lines.map(l => ({ quantity: qtyNum(l.qty), price: netPrice(l) })),
+          parseRp(invoiceDiscount), parseRp(incomingFreight))
+    : null;
+  const lineTotal = (l, i) => allocation?.lines?.[i]?.total ?? subtotal(l);
+  const total = allocation?.total ?? lines.reduce((sum, l) => sum + subtotal(l), 0);
+  const projections = stage === 2 && mode === 'terima' && !allocation?.error
+    ? previewPurchaseCosts(lines.flatMap((l, i) => {
+        const product = prodById.get(l.product_id);
+        const unit = product && unitsOf(product, d.units).find(x => x.name === l.unit);
+        if (!product || !unit) return [];
+        return [{ id: product.id, stock: product.stock, cost: product.cost, unit: product.base_unit,
+          factor: Number(unit.qty), quantity: qtyNum(l.qty), price: allocation?.lines?.[i]?.price ?? netPrice(l) }];
+      }))
+    : [];
+  const snapshot = { request:init?.request, requestNo:init?.requestNo, resume:{ title,date,supplier,newSup,lines,method,due,note,mode,expected,stage,invoice,invoiceDiscount,incomingFreight },
+    exportLines:lines.map((l,i)=>({ name:prodById.get(l.product_id)?.name || l.name || 'Barang tidak tersedia', unit:l.unit, qty:l.qty, price:lineTotal(l,i) })),
     estimate:total };
   const autosave = usePurchaseDraft({ kosId, id:txId, init, snapshot, paused:busy });
   async function keep(close) {
@@ -155,7 +178,7 @@ export default function PurchaseForm({ kosId, kos, version, d, init, order, init
 
   const save = async () => {
     if (saving.current) return;
-    const error = detailsError() || itemsError()
+    const error = detailsError() || itemsError() || allocation?.error
       || (invoice && Math.round(lines.reduce((sum, line) => sum + subtotal(line), 0) * 100) !== invoice.amount * 100 ? 'Total draf harus sama dengan total faktur.' : '')
       || (!method ? 'Pilih metode pembayaran sesuai faktur.' : '')
       || (method === 'utang' && !supplier && !newSup.trim() ? 'Pilih supplier untuk belanja utang.' : '');
@@ -164,12 +187,15 @@ export default function PurchaseForm({ kosId, kos, version, d, init, order, init
     setBusy(true);
     try {
       const revision = await autosave.flush();
-      const rpc = invoice ? 'purchase_draft_finish_invoice' : 'purchase_draft_finish';
+      const rpc = allocation?.lines ? 'purchase_draft_finish_allocated'
+        : invoice ? 'purchase_draft_finish_invoice' : 'purchase_draft_finish';
       const {data,error} = await supabase.rpc(rpc,{ p_kos:kosId,p_id:txId,p_revision:revision,
-        ...(invoice && { p_reference: invoice.reference }),p:{
+        ...(invoice && { p_reference: invoice.reference }),
+        ...(allocation?.lines && { p_expected_total: allocation.total }), p:{
         date, contact:supplier || null, newSupplier:newSup.trim(), method, due:method === 'utang' ? due || null : null,
-        expected:mode === 'pesan' ? expected || null : null, note, mode,
-        lines:lines.map(l=>({product_id:l.product_id,unit:l.unit,qty:qtyNum(l.qty),price:netPrice(l),expiry:l.expiry || null,lot:l.lot || null})),
+        expected:mode === 'pesan' ? expected || null : null,
+        note:allocation?.lines ? [note.trim(), `Alokasi nota: diskon ${detailRp(parseRp(invoiceDiscount))}; ongkir supplier ${detailRp(parseRp(incomingFreight))}.`].filter(Boolean).join('\n') : note, mode,
+        lines:lines.map((l,i)=>({product_id:l.product_id,unit:l.unit,qty:qtyNum(l.qty),price:allocation?.lines?.[i]?.price ?? netPrice(l),expiry:l.expiry || null,lot:l.lot || null})),
       } });
       if (error) throw error;
       onSaved(data, init?.request ? today() : date, mode === 'pesan');
@@ -265,7 +291,7 @@ export default function PurchaseForm({ kosId, kos, version, d, init, order, init
             </div>}
             {p.track_expiry && mode !== 'pesan' && !l.expiry && <span className="small" style={{ color: 'var(--warn)' }}>Tanggal kedaluwarsa belum diisi — boleh, tapi barang ini tidak masuk peringatan kedaluwarsa sampai tanggalnya diisi (Barang › Kedaluwarsa). Beda tanggal? Tambahkan barang yang sama sekali lagi.</span>}
             <div className={styles.total}><span>Subtotal</span><b>{rp(subtotal(l))}</b></div>
-            {qn > 0 && mode === 'terima' && moneyValid(l.price) && netPrice(l) >= 0 && <span className="small muted">Stok +{angka(base)} {p.base_unit} · modal {rp(p.cost)} → <b>{rp(newCost)}</b>/{p.base_unit}</span>}
+            {qn > 0 && mode === 'terima' && moneyValid(l.price) && netPrice(l) >= 0 && <span className="small muted">Stok +{angka(base)} {p.base_unit} · estimasi modal sebelum diskon nota &amp; ongkir {rp(p.cost)} → <b>{rp(newCost)}</b>/{p.base_unit}</span>}
           </article>
         );
       })}
@@ -277,15 +303,38 @@ export default function PurchaseForm({ kosId, kos, version, d, init, order, init
           {mode === 'pesan' && <p>Kas, bank, atau utang dicatat sesuai nilai barang yang diterima.</p>}
           {method === 'utang' && <Field label="Jatuh tempo (opsional)"><input type="date" value={due} onChange={(e) => setDue(e.target.value)} /></Field>}
         </section>
+        {canAllocate && <section className={formStyles.card} aria-label="Modal bersih dari nota">
+          <b>Diskon & ongkir nota</b>
+          <div className={formStyles.fields}>
+            <Field label="Diskon total nota (Rp)"><input inputMode="numeric" placeholder="0" value={invoiceDiscount} onChange={e => setInvoiceDiscount(e.target.value)} /></Field>
+            <Field label="Ongkir di nota supplier (Rp)"><input inputMode="numeric" placeholder="0" value={incomingFreight} onChange={e => setIncomingFreight(e.target.value)} /></Field>
+          </div>
+          <small>PRASARA membagi diskon dan ongkir menurut nilai tiap barang setelah diskon satuan. Untuk ongkir pada tagihan yang sama dengan belanja ini.</small>
+          {allocation?.error && <p role="alert">{allocation.error}</p>}
+        </section>}
         <section className={formStyles.card}>
           <div className={styles.lineHead}><b>Ringkasan {mode === 'pesan' ? 'pesanan' : 'pembelian'}</b><span>{lines.length} baris</span></div>
-          <ul className={styles.review}>{lines.map((l) => <li key={l.key}><span>{prodById.get(l.product_id)?.name} · {l.qty} {l.unit}</span><strong>{rp(subtotal(l))}</strong></li>)}</ul>
+          <ul className={styles.review}>{lines.map((l,i) => {
+            const adjusted = allocation?.lines?.[i];
+            const product = prodById.get(l.product_id);
+            const factor = product && unitsOf(product, d.units).find(u => u.name === l.unit)?.qty;
+            return <li key={l.key}><span>{prodById.get(l.product_id)?.name} · {l.qty} {l.unit}
+              {adjusted && <><br /><small>Diskon {detailRp(adjusted.discount)} · Ongkir {detailRp(adjusted.freight)}{Number(factor) > 0 && <> · Modal barang masuk {detailRp(Number(adjusted.price) / Number(factor))}/{product.base_unit}</>}</small></>}
+            </span><strong>{detailRp(lineTotal(l,i))}</strong></li>;
+          })}</ul>
+          {projections.length > 0 && <>
+            <b>Estimasi modal rata-rata setelah barang masuk</b>
+            <ul className={styles.review}>{projections.map(p => <li key={p.id}>
+              <span>{prodById.get(p.id)?.name}</span><strong>{detailRp(p.firstCost)} → {detailRp(p.cost)}/{p.unit}</strong>
+            </li>)}</ul>
+            <small>Mengikuti stok saat ini. Modal akhir dihitung saat belanja disimpan.</small>
+          </>}
           {mode === 'pesan' && expected && <small>Perkiraan datang {tgl(expected)}</small>}
         </section>
       </>}
     </fieldset>
     <footer className={styles.footer}>
-      {stage > 0 && <div className={styles.total}><span>Total setelah diskon</span><b>{rp(total)}</b></div>}
+      {stage > 0 && <div className={styles.total}><span>{allocation?.lines ? 'Total setelah diskon & ongkir' : 'Total setelah diskon'}</span><b>{detailRp(total)}</b></div>}
       <div className={styles.footerActions}>
         <button type="button" disabled={busy} onClick={() => keep(onDraftSaved)}>Simpan Draf</button>
         <button type="button" disabled={busy || !lines.length} onClick={() => setExportOpen(true)}>Ekspor</button>
