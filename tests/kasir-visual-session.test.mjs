@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createVisualReviewGate, liveVisualFrameMarker, createVisualSessionGate, liveVisualCrop } from '../lib/kasir-visual-session.mjs';
+import {directVisualReview} from '../lib/kasir-visual-session.mjs';
 
 const rect = (left,top,width,height) => ({left,top,width,height,right:left+width,bottom:top+height});
 const choice = id => ({productId:id,product:{id}});
@@ -74,4 +75,16 @@ test('Safari media time still advances when its decoded frame count is frozen',(
  assert.equal(liveVisualFrameMarker(video),a);
  video.currentTime=1.45;
  assert.notEqual(liveVisualFrameMarker(video),a);
+});
+
+
+test('a single identifying OCR read offers review before thumbnail loads and never auto-adds',()=>{
+ const reviewed=directVisualReview({kind:'suggestions',choices:[{productId:'a',reviewEvidence:'identifying_text'},{productId:'b',reviewEvidence:'normal'}]});
+ assert.deepEqual(reviewed,{kind:'suggestions',choices:[{productId:'a',reviewEvidence:'identifying_text'}]});
+ assert.equal(directVisualReview({kind:'certain',choices:reviewed.choices}),null);
+ const gate=createVisualSessionGate((a,b)=>Math.abs(a.x-b.x));
+ const gated=gate.evaluate(reviewed,{x:.1},'first');
+ assert.equal(gated.kind,'suggestions');
+ gate.lock('a',{x:.1});
+ assert.equal(gate.evaluate(reviewed,{x:.11},'next'),null);
 });

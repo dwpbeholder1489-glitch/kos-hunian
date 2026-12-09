@@ -113,3 +113,16 @@ test('warm text OCR pass keeps yellow letter strokes and removes red ribbon or w
  assert.deepEqual([...px],[0,0,0,255,255,255,255,255,255,255,255,255,255,255,255,255]);
  assert.equal(prepareWarmText(new Uint8ClampedArray([255,255,255,255])),false);
 });
+
+test('split or one-letter-off Mocafrio text yields only a reviewed product',()=>{
+  const goodDay=[
+    {id:'mocafrio',name:'GOOD DAY FREEZE MOCAFRIO'},
+    {id:'coolin',name:'Good Day Coolin Coffee 20 g'},
+  ];
+  for(const word of ['MOCA T RIO','MOCAT RIO','MOC AFRIO','M OCAFRIO']){
+    const result=view(word,null,{products:goodDay,signatures:{}});
+    assert.equal(result.kind,'suggestions',word);
+    assert.deepEqual(result.choices.map(c=>[c.productId,c.reviewEvidence]),[['mocafrio','identifying_text']]);
+  }
+  assert.equal(view('cokelat tanpa merek',null,{products:goodDay,signatures:{}}).kind,'none');
+});
