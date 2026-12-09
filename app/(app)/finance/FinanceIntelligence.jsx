@@ -351,15 +351,15 @@ function Alerts({model,tab,settings,onSettings,onDetail,kos,alertsConfig}){
  </>;
 }
 const periods=[['day','Harian'],['week','Mingguan'],['month','Bulanan'],['quarter','Kuartalan'],['year','Tahunan']];
-function Reports({model,data,onExport,from,to,onReportPeriod,reportPeriod,onDetail,kos}){
+function Reports({model,data,onExport,exportReady,from,to,onReportPeriod,reportPeriod,onDetail,kos}){
  const c=model.coverage??{};
  return <>
   <Panel title="Siapkan Laporan Cerdas" caption={data.periodTitle??(from&&to?from+' – '+to:undefined)}>
    {onReportPeriod&&<label className={s.select}>Periode laporan <select value={reportPeriod??'month'} onChange={e=>onReportPeriod(e.target.value)}>{periods.map(([k,t])=><option value={k} key={k}>{t}</option>)}</select></label>}
    <Hint>Unduhan mengikuti periode dan lokasi aktif. Proyeksi, asumsi, serta keterbatasan sumber berbeda dari hasil aktual.</Hint>
    <div className={s.export}>
-    <Jump onClick={onExport?()=>onExport('pdf'):null} primary>Unduh PDF</Jump>
-    <Jump onClick={onExport?()=>onExport('xlsx'):null}>Unduh Excel</Jump>
+    <Jump onClick={onExport?()=>onExport('pdf'):null} disabled={exportReady===false} primary>Unduh PDF</Jump>
+    <Jump onClick={onExport?()=>onExport('xlsx'):null} disabled={exportReady===false}>Unduh Excel</Jump>
    </div>
   </Panel>
   <Panel title="Pratinjau Insight"><Cards items={model.insights.slice(0,5)} onDetail={onDetail} kos={kos}/></Panel>
@@ -373,7 +373,7 @@ const tabs={executive:[['summary','Ringkasan'],['insights','Insight'],['priority
  prediction:[['overview','Proyeksi'],['scenarios','Skenario'],['assumptions','Asumsi']],recommendations:[['all','Rekomendasi'],['priorities','Prioritas'],['actions','Tindak Lanjut']],
  alerts:[['alerts','Peringatan'],['thresholds','Ambang']]};
 export const INTELLIGENCE_VIEWS=[['home','Ringkasan'],...menu.map(([k,t])=>[k,t])];
-export function FinanceIntelligence({view='home',onView,data,model,forecast,segments,workflow,onDetail,onSegmentDetail,onNavigate,onExport,settings,onSettings,kos,from,to,branch,plan,onReportPeriod,reportPeriod,alertsConfig}){
+export function FinanceIntelligence({view='home',onView,data,model,forecast,segments,workflow,onDetail,onSegmentDetail,onNavigate,onExport,exportReady,settings,onSettings,kos,from,to,branch,plan,onReportPeriod,reportPeriod,alertsConfig}){
  const [selected,set]=useState({});
  const available=tabs[view];
  const tab=selected[view]??available?.[0]?.[0];
@@ -381,7 +381,7 @@ export function FinanceIntelligence({view='home',onView,data,model,forecast,segm
  if(!Comp)return null;
  return <div className={s.screen}>
   {available&&<Tabset items={available} active={tab} onSelect={x=>{set(v=>({...v,[view]:x}));if(view==='deep'&&['product','customer'].includes(x))segments?.onDimension?.(x);}}/>}
-  <Comp {...{tab,view,onView,data:data??{},model:normalize(model??{}),forecast:forecast??plan?.forecast??{},segments,workflow:workflow??{},onDetail,onSegmentDetail,onNavigate,onExport,settings,onSettings,kos,from,to,branch,alertsConfig,
+  <Comp {...{tab,view,onView,data:data??{},model:normalize(model??{}),forecast:forecast??plan?.forecast??{},segments,workflow:workflow??{},onDetail,onSegmentDetail,onNavigate,onExport,exportReady,settings,onSettings,kos,from,to,branch,alertsConfig,
     scenario:plan?.scenario,onScenario:plan?.onScenario,horizon:plan?.horizon,onHorizon:plan?.onHorizon,onReportPeriod,reportPeriod}}/>
  </div>;
 }
