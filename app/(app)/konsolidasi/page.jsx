@@ -2,6 +2,7 @@
 // Konsolidasi formal (Tahap I Master Blueprint BI): grup bisnis milik akun + persen kepemilikan, eliminasi antarbisnis (otomatis dari kontak
 // yang ditautkan + manual), kepentingan nonpengendali. Server: consol_* (izin keuangan tiap bisnis, minimal satu bisnis Pro); rumus lib/consolidation.js.
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import { useKos } from '@/components/KosProvider';
@@ -26,7 +27,12 @@ export default function Konsolidasi() {
   const [edit, setEdit] = useState(null);
   const [err, setErr] = useState(null);
   const t = today();
-  const [range, setRange] = useState({ from: monthStart(t), to: t });
+  const search=useSearchParams();
+  const [range, setRange] = useState(()=>{
+    const from=search.get('dari'),to=search.get('sampai');
+    const valid=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v;
+    return valid(from)&&valid(to)&&from<=to&&to<=t&&Date.parse(to)-Date.parse(from)<=400*86400000?{from,to}:{from:monthStart(t),to:t};
+  });
   const [real, setReal] = useState(100);
   const [rep, setRep] = useState(null);
   const [elim, setElim] = useState(null);
