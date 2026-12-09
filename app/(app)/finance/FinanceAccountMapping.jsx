@@ -1,12 +1,13 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
-import { canArea, pathAllowed } from '@/lib/business';
+import {useNavigationState} from '@/components/NavigationBack';
+import {COA_CLASSES,groupCoreAccounts} from '@/lib/finance-accounting-core.mjs';
+import { canArea } from '@/lib/business';
 import { supabase } from '@/lib/supabase';
 import styles from './FinanceAccountMapping.module.css';
 
-const TYPES = {aset:'Aset',kewajiban:'Kewajiban',ekuitas:'Ekuitas',pendapatan:'Pendapatan',beban:'Beban'};
+const TYPES=COA_CLASSES;
 // Match fixed posting rules in acct_desired. Cash/bank rows are alternatives,
 // not additional journal lines. Use tenant account names/codes from acct_accounts.
 const PAY = [['Tunai','kas'],['Transfer','bank']];
@@ -21,10 +22,10 @@ const rules = [
   ['Pembayaran sewa terverifikasi',[...PAY,['Pendapatan sewa','pendapatan_sewa']]],
 ];
 
-export function FinanceAccountMapping({kos,kosId,data}) {
+export function FinanceAccountMapping({kos,kosId,data,onOpenLedgerAccount}) {
   const [snapshot,setSnapshot]=useState(null);
-  const [query,setQuery]=useState('');
-  const [type,setType]=useState('');
+  const [query,setQuery]=useNavigationState('accounting.coa.query','');
+  const [type,setType]=useNavigationState('accounting.coa.type','');
   const [retry,setRetry]=useState(0);
   const authorized=!!kosId&&canArea(kos,'finance');
   useEffect(()=>{
@@ -47,30 +48,31 @@ export function FinanceAccountMapping({kos,kosId,data}) {
   },[authorized,kosId,retry]);
   const current=snapshot?.kosId===kosId&&snapshot.retry===retry?snapshot:null;
   const accounts=current?.rows;
-  const term=query.trim().toLocaleLowerCase('id');
-  const shown=useMemo(()=> (accounts||[]).filter(a=>(!type||a.type===type)&&(!term||[a.name,a.code,TYPES[a.type]].some(v=>v?.toLocaleLowerCase('id').includes(term)))),[accounts,term,type]);
+  const groups=useMemo(()=>groupCoreAccounts(accounts||[],query,type),[accounts,query,type]);
   const mappings=useMemo(()=>{
     const active=new Map((accounts||[]).filter(a=>a.active&&a.sys_key).map(a=>[a.sys_key,a]));
     return rules.map(([title,targets])=>[title,targets.flatMap(([label,key])=>active.has(key)?[[label,active.get(key)]]:[])]).filter(([,targets])=>targets.length);
   },[accounts]);
   if(!authorized) return null;
-  const native=pathAllowed(kos,'/pembukuan');
   const advanced=data?.advanced===true;
-  const restricted=!!data?.branch_id;
   return <div className={styles.root}>
     <section className={styles.card} aria-labelledby="coa-heading">
       <div className={styles.head}><div><span className={styles.eyebrow}>REFERENSI PEMBUKUAN</span><h3 id="coa-heading">Bagan Akun (COA)</h3>
-        <p>Daftar akun bisnis aktif. Kode berlaku untuk semua lokasi; tidak memuat saldo atau transaksi.</p></div><span className={styles.badge}>Baca saja</span></div>
+        <p>Kelompok dan akun berasal dari bagan yang sudah ada. Saldo per akun dibuka di Buku Besar sesuai cakupan saat ini.</p></div><span className={styles.badge}>Baca saja</span></div>
       <div className={styles.filters}>
         <input type="search" aria-label="Cari kode atau nama akun" placeholder="Cari kode atau nama akun…" value={query} onChange={e=>setQuery(e.target.value)}/>
         <select aria-label="Jenis akun" value={type} onChange={e=>setType(e.target.value)}><option value="">Semua jenis</option>{Object.entries(TYPES).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>
       </div>
       {!current?<p role="status">Memuat bagan akun…</p>:current.error?<p role="alert">Bagan akun tidak dapat dimuat. <button type="button" onClick={()=>setRetry(v=>v+1)}>Coba lagi</button></p>:
        !accounts.length?<p>Belum ada akun yang tersedia untuk bisnis ini.</p>:
-       !shown.length?<p>Tidak ada akun yang cocok dengan pencarian.</p>:
-       <div className={styles.scroll}><table><thead><tr><th scope="col">Kode</th><th scope="col">Akun</th><th scope="col">Jenis</th><th scope="col">Status</th></tr></thead><tbody>{shown.map(a=><tr key={a.id}><td>{a.code}</td><td>{a.name}</td><td>{TYPES[a.type]||a.type}</td><td>{a.active?'Aktif':'Nonaktif'}</td></tr>)}</tbody></table></div>}
+       !groups.length?<p>Tidak ada akun yang cocok dengan pencarian.</p>:
+       <div className={styles.mapping}>{groups.map(g=><details key={g.key} open={Boolean(query||type)||undefined}>
+        <summary>{g.label} <span className={styles.badge}>{g.accounts.length} akun</span></summary>
+        <div className={styles.scroll}><table><thead><tr><th scope="col">Kode</th><th scope="col">Akun</th><th scope="col">Status</th></tr></thead><tbody>{g.accounts.map(a=><tr key={a.id}>
+         <td>{a.code}</td><td>{advanced&&onOpenLedgerAccount?<button className={styles.accountLink} type="button" onClick={()=>onOpenLedgerAccount(a.code)}>{a.name} <span aria-hidden="true">›</span></button>:a.name}</td><td>{a.active?'Aktif':'Nonaktif'}</td>
+        </tr>)}</tbody></table></div>
+       </details>)}</div>}
       {accounts?.length===500&&<p>Menampilkan maksimal 500 akun.</p>}
-      {native&&advanced&&!restricted&&<Link href="/pembukuan?tab=buku">Buka Buku Besar</Link>}
     </section>
     <section className={styles.card} aria-labelledby="mapping-heading">
       <div className={styles.head}><div><h3 id="mapping-heading">Mapping Akun Otomatis</h3><p>Contoh aturan aktif yang dipakai mesin posting dan sudah memiliki akun terkait. Akun pembayaran mengikuti metode transaksi; tidak semua akun dipakai sekaligus.</p></div><span className={styles.badge}>Aturan sistem</span></div>
