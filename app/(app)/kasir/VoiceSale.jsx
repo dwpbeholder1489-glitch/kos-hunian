@@ -2,7 +2,9 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { rp, angka } from '@/lib/format';
-import { interpretSmartVoice, voiceAliasKey } from '@/lib/kasir-smart-match.mjs';
+import { interpretSmartVoice, rankCatalogTranscripts, voiceAliasKey } from '@/lib/kasir-smart-match.mjs';
+import { groupVoiceAliases } from '@/lib/kasir-voice-aliases.mjs';
+import { supabase } from '@/lib/supabase';
 import SmartVoicePanel from './SmartVoicePanel';
 import useSmartVoiceCapture from './useSmartVoiceCapture';
 import styles from './kasir.module.css';
@@ -12,7 +14,7 @@ const MAX_ALIASES = 70;
 const formatProfileKey = scope => 'prasara.smartVoice.v1.' + scope;
 const actionLabels = {add:'Masuk keranjang',subtract:'Jumlah dikurangi',remove:'Dihapus',unit:'Satuan diubah','set-qty':'Jumlah diperbarui',price:'Harga diperbarui'};
 
-export default function VoiceSale({products,units,cart,thumbs,scope,summary,priceOf,onAction,onUndo:undo,onCloseToCart,onManualSearch,disabled}) {
+export default function VoiceSale({products,units,cart,thumbs,scope,businessId,summary,priceOf,onAction,onUndo:undo,onCloseToCart,onManualSearch,disabled}) {
   const [open,setOpen] = useState(false);
   const [notice,setNotice] = useState('');
   const [lastText,setLastText] = useState('');
@@ -23,7 +25,11 @@ export default function VoiceSale({products,units,cart,thumbs,scope,summary,pric
   const trigger = useRef(null);
   const pending = useRef(null);
   const live = useRef(null);
+  const lastAutoAdd = useRef(null);
   const profile = useRef({history:[],aliases:{}});
+  const shared = useRef([]);
+  const aliasRequest = useRef(0);
+  const aliasScope = useRef(businessId);
 
   const persist = next => {
     profile.current = next;
@@ -40,28 +46,49 @@ export default function VoiceSale({products,units,cart,thumbs,scope,summary,pric
     setHistory(h);
   }, [scope]);
 
-  const interpret = text => interpretSmartVoice(text,{products,units,cart,aliases:profile.current.aliases});
+  const includeShared = (rows, request) => {
+    if (request===aliasRequest.current && Array.isArray(rows)) shared.current=rows;
+  };
+  useEffect(() => {
+    if (!businessId || !open) return;
+    const request=++aliasRequest.current;
+    const controller=new AbortController();
+    supabase.rpc('kasir_voice_alias_list',{p_kos:businessId}).abortSignal(controller.signal).then(({data,error})=>{
+      if (!error) includeShared(data,request);
+    }).catch(()=>{});
+    return () => controller.abort();
+  }, [businessId,open]);
+  useEffect(() => {
+    shared.current=[];
+    aliasScope.current=businessId;
+    return () => {aliasScope.current=null;aliasRequest.current++;};
+  }, [businessId]);
+
+  const context = () => ({products,units,cart,aliases:groupVoiceAliases(shared.current,profile.current.aliases)});
+  const interpret = text => interpretSmartVoice(text,context());
+  const rank = (text, alternatives=[]) => rankCatalogTranscripts(text,alternatives,context());
   const capture = useSmartVoiceCapture({
     enabled:!disabled && open,
     onNotice:setNotice,
-    canSubmit:text => {
+    canSubmit:(text,alternatives) => {
       if (pending.current?.choices?.length) {
         const terms=voiceAliasKey(text).replace(/^yang /,'').split(' ').filter(Boolean);
         if (terms.length && pending.current.choices.filter(c=>terms.every(t=>voiceAliasKey(c.product.name+' '+c.unit?.name).split(' ').includes(t))).length===1) return true;
       }
-      const result=interpret(text);
+      const result=rank(text,alternatives);
       if (pending.current?.incomplete && pending.current.query) {
         const joined=interpret(pending.current.query+' '+text);
         if (joined.action==='add' && joined.qty>0 && !joined.incomplete && joined.choices?.some(c=>pending.current.choices.some(p=>p.product.id===c.product.id))) return true;
       }
       return result.incomplete !== true && (result.kind !== 'error' || result.incomplete === false);
     },
-    onCommand:text => live.current?.(text),
+    onCommand:(text,alternatives) => live.current?.(text,alternatives),
   });
 
-  const setPending = value => { pending.current=value; setReview(value); };
+  const setPending = value => { pending.current=value?{...value,at:Date.now()}:null; setReview(pending.current); };
   const close = (restore = true) => {
     capture.reset();
+    lastAutoAdd.current=null;
     setOpen(false); setPending(null); setNotice(''); setLastText(''); setFoundKey(null); setCanUndo(false);
     if (restore) requestAnimationFrame(() => trigger.current?.focus({preventScroll:true}));
   };
@@ -77,9 +104,18 @@ export default function VoiceSale({products,units,cart,thumbs,scope,summary,pric
     const entry={id:globalThis.crypto?.randomUUID?.() || Date.now()+'.'+Math.random(),text,label,qty,unit,price,action,at:new Date().toISOString()};
     let nextAliases=profile.current.aliases;
     const key=query ? voiceAliasKey(query) : '';
-    if (explicit && action==='add' && key && key.length<=100 && !['__proto__','constructor','prototype'].includes(key)) {
+    if (explicit && action==='add' && key && key!==voiceAliasKey(label) && key.length<=80 && key.split(' ').length<=8 && !/\b\d{6,}\b/.test(key) && unit && !['__proto__','constructor','prototype'].includes(key)) {
       const prev=Object.hasOwn(nextAliases,key)?nextAliases[key]:null;
       nextAliases=Object.fromEntries([...Object.entries(nextAliases).filter(([k])=>k!==key),[key,{productId:choice.product.id,unit,count:prev?.productId===choice.product.id?Math.min(9,(Number(prev.count)||0)+1):1}]].slice(-MAX_ALIASES));
+      if (businessId) {
+        aliasRequest.current++;
+        supabase.rpc('kasir_voice_alias_confirm',{p_kos:businessId,p_alias:key,p_product:choice.product.id,p_unit:unit}).then(({data,error})=>{
+          if (error || aliasScope.current!==businessId || !data?.alias) return;
+          const prior=shared.current.find(row=>row.alias===data.alias && row.productId===data.productId && row.unit===data.unit);
+          if (prior && Number(prior.count)>Number(data.count)) return;
+          shared.current=[...shared.current.filter(row=>row!==prior),data].slice(-600);
+        }).catch(()=>{});
+      }
     }
     persist({history:[entry,...profile.current.history].slice(0,MAX_HISTORY),aliases:nextAliases});
   };
@@ -91,14 +127,19 @@ export default function VoiceSale({products,units,cart,thumbs,scope,summary,pric
       setNotice('Produknya sudah dipilih. Sebut jumlah dan satuannya, misalnya “tiga pcs”.');
       return;
     }
+    const dedupeKey=!explicit && result.action==='add'
+      ? [choice.product.id,choice.unit?.name,Number(result.qty)].join('|') : '';
+    if (dedupeKey && lastAutoAdd.current?.key===dedupeKey && Date.now()-lastAutoAdd.current.at<1800) return;
     const changed=onAction({action:result.action,...choice,qty:result.qty});
     if (!changed?.ok) { setNotice(changed?.message || 'Keranjang belum berubah.'); return; }
+    if (dedupeKey) lastAutoAdd.current={key:dedupeKey,at:Date.now()};
     setPending(null);
     setFoundKey(changed.line?.key || null);
     setCanUndo(Boolean(changed.undo?.keys?.length));
     const label=actionLabels[result.action] || 'Keranjang diperbarui';
-    setNotice(changed.warning ? label + '. ' + changed.warning : (result.corrected ? 'Dikoreksi ke ' + choice.product.name + ' · ' : '') + label + '.');
-    record(text,choice,changed,result.action,result.query,explicit);
+    const matchLabel=result.chosenTranscript && result.chosenTranscript!==text ? 'Alternatif suara cocok dengan ' + choice.product.name + ' · ' : '';
+    setNotice(changed.warning ? label + '. ' + changed.warning : matchLabel + label + '.');
+    record(text,choice,changed,result.action,result.heardQuery || result.query,explicit && !result.conflictingIdentity);
   };
 
   const pick = choice => {
@@ -106,12 +147,14 @@ export default function VoiceSale({products,units,cart,thumbs,scope,summary,pric
     if (r) apply(r,choice,r.text || lastText,true);
   };
 
-  live.current = text => {
+  live.current = (text, alternatives=[]) => {
     if (!open || disabled || !String(text).trim()) return;
     const t=String(text).trim();
+    let r=rank(t,alternatives);
+    const prev=pending.current && Date.now()-pending.current.at<45000 ? pending.current : null;
+    if (!prev && pending.current) setPending(null);
+    if (r.kind==='ignore') return;
     setLastText(t);
-    let r=interpret(t);
-    const prev=pending.current;
     if (r.kind==='search') {
       const search=interpret(r.query);
       if (search.choices?.length) {
@@ -197,7 +240,7 @@ export default function VoiceSale({products,units,cart,thumbs,scope,summary,pric
       onUnit={(option,target)=>adjust('unit',option,{unit:target})}
       onPrice={(option,price)=>adjust('price',option,{price})}
       onAddMore={option=>adjust('add',option,{qty:1})}
-      onUndo={()=>{const result=undo();setCanUndo(false);setNotice(result?.ok?'Perubahan terakhir diurungkan.':result?.message || 'Keranjang sudah berubah.');}}
+      onUndo={()=>{lastAutoAdd.current=null;const result=undo();setCanUndo(false);setNotice(result?.ok?'Perubahan terakhir diurungkan.':result?.message || 'Keranjang sudah berubah.');}}
     />}
   </>;
 }

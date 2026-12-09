@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { interpretSmartVoice as voice, voiceAliasKey } from '../lib/kasir-smart-match.mjs';
+import { interpretSmartVoice as voice, voiceAliasKey, rankCatalogTranscripts } from '../lib/kasir-smart-match.mjs';
 
 const products = [
   {id:'red',name:'Kecap Manis Sedaap Original 77 gr (Merah)',base_unit:'pcs'},
@@ -88,6 +88,8 @@ test('total and confirmation commands are non-mutations',()=>{
   assert.equal(resolve('ya').index,null);
   assert.equal(resolve('pilih yang kedua').index,1);
   assert.equal(resolve('nomor 2').index,1);
+  assert.equal(resolve('pilih nomor satu').index,0);
+  assert.equal(resolve('pilih sepuluh').index,9);
   assert.equal(resolve('batal').kind,'cancel');
 });
 
@@ -128,7 +130,7 @@ test('Aoka transcript failures never add automatically and only suggest actual A
   ];
   const options=catalog.map(p=>u(p.id,'pcs',1));
   const env={products:catalog,units:options};
-  for (const phrase of ['halo kak','halo kak tiga pcs','a o k a 3 pcs']) {
+  for (const phrase of ['halo kak tiga pcs','a o k a 3 pcs']) {
     const r=voice(phrase,env);
     assert.equal(r.kind,'suggestions',phrase);
     assert.equal(r.soundHint,'aoka');
@@ -145,4 +147,85 @@ test('Aoka transcript failures never add automatically and only suggest actual A
   assert.equal(resolve('chokolatos satu box',{aliases:learned}).kind,'suggestions');
   assert.equal(voice('ya',env).explicit,false);
   assert.equal(voice('konfirmasi',env).explicit,true);
+});
+
+const asr=(primary, alternatives=[], extra={})=>rankCatalogTranscripts(primary,alternatives,{products,units,cart:[red,green],...extra});
+const heard=(transcript,confidence=.98)=>({transcript,confidence});
+
+test('plain greeting is ignored even when browser proposes a complete purchase',()=>{
+  const env={products:[{id:'a',name:'Roti Aoka Cokelat',base_unit:'pcs'}],units:[u('a','pcs',1)]};
+  for (const t of ['halo kak','Halo kak selamat siang','hai','terima kasih']) {
+    const result=asr(t,[heard('Aoka Cokelat 3 pcs')],env);
+    assert.equal(result.kind,'ignore',t);
+    assert.deepEqual(result.choices,[]);
+  }
+  const result=asr('halo kak cokelat 3 pcs',[heard('Aoka Cokelat 3 pcs')],{
+    ...env,aliases:{'halo kak cokelat':{productId:'a',unit:'pcs',count:9}}});
+  assert.equal(result.kind,'suggestions');
+  assert.equal(result.qty,3);
+  assert.equal(result.choices[0].product.id,'a');
+  assert.equal(result.chosenTranscript,'Aoka Cokelat 3 pcs');
+});
+
+test('credible conflicting exact results require a choice; a corroborated alternative can repair typo',()=>{
+  const exact=asr('kecap merah 3 pcs',[heard('kecap hijau 3 pcs',.3)]);
+  assert.equal(exact.kind,'resolved');
+  assert.equal(exact.choices[0].product.id,'red');
+  assert.equal(exact.chosenTranscript,exact.primaryTranscript);
+  const conflict=asr('kecap merah 3 pcs',[heard('kecap hijau 3 pcs')]);
+  assert.equal(conflict.kind,'suggestions');
+  assert.equal(conflict.conflictingIdentity,true);
+  assert.deepEqual(conflict.choices.map(c=>c.product.id),['red','green']);
+  assert.equal(asr('kecap merah 3 pcs',[heard('kecap merah 2 pcs')]).kind,'error');
+  const resolved=asr('chokolatos wafer keju 1 box',[heard('Chocolatos Wafer Keju 1 box')]);
+  assert.equal(resolved.kind,'resolved');
+  assert.equal(resolved.corrected,true);
+  assert.equal(resolved.primaryTranscript,'chokolatos wafer keju 1 box');
+  assert.equal(resolved.chosenTranscript,'Chocolatos Wafer Keju 1 box');
+  assert.equal(resolved.choices[0].product.id,'c');
+  assert.equal(asr('chokolatos wafer keju 1 box',[heard('Chocolatos Wafer Keju 1 box',.8)]).kind,'suggestions');
+});
+
+test('alternatives cannot change quantity, unit, or explicit size/variant',()=>{
+  for (const alt of ['Chocolatos Wafer Keju 2 box','Chocolatos Wafer Keju 1 pcs','Chocolatos Wafer Keju 1 dus']) {
+    const result=asr('chokolatos wafer keju 1 box',[heard(alt)]);
+    assert.notEqual(result.kind,'resolved',alt);
+    assert.equal(result.qty,1);
+    assert.equal(result.chosenTranscript,result.primaryTranscript);
+  }
+  const size=asr('akwa 550 ml 1 botol',[heard('Aqua 600 ml 1 botol')]);
+  assert.notEqual(size.kind,'resolved');
+  assert.equal(size.chosenTranscript,size.primaryTranscript);
+  const variant=asr('kecap ungu 2 pcs',[heard('Kecap merah 2 pcs')]);
+  assert.notEqual(variant.kind,'resolved');
+  assert.equal(variant.chosenTranscript,variant.primaryTranscript);
+});
+
+test('alternate candidate union stays ambiguous and missing count stays missing',()=>{
+  const both=asr('kecap 3 pcs',[heard('kecap merah 3 pcs'),heard('Kecap Merah 3 PCS'),heard('kecap hijau 3 pcs')]);
+  assert.equal(both.kind,'suggestions');
+  assert.deepEqual(new Set(both.choices.map(x=>x.product.id)),new Set(['red','green']));
+  assert.equal(both.choices.length,2);
+  const incomplete=asr('Aqua 600ml',[heard('Aqua 600ml 2 botol')]);
+  assert.equal(incomplete.kind,'suggestions');
+  assert.equal(incomplete.incomplete,true);
+  assert.equal(incomplete.qty,null);
+});
+
+test('learned alias cannot add without browser alternative and other product evidence',()=>{
+  const env = {aliases:{chokolatos:{productId:'c',unit:'box',count:7}}};
+  assert.equal(asr('chokolatos 1 box',[],env).kind,'suggestions');
+  assert.equal(asr('tidak mirip 1 box',[heard('Chocolatos Wafer Keju 1 box'),heard('Chocolatos Wafer Roll Keju satu box')],{
+    aliases:{'tidak mirip':{productId:'c',unit:'box',count:7}}
+  }).kind,'suggestions');
+  assert.equal(asr('chokolatos 1 box',[heard('Chocolatos Wafer Keju 1 box')],env).kind,'resolved');
+});
+
+test('non-transaction speech is ignored and unsupported variant tokens block automatic sound correction',()=>{
+  assert.equal(asr('apa kabar',[heard('Kecap merah 3 pcs')]).kind,'ignore');
+  assert.equal(asr('tes suara',[heard('Kecap merah 3 pcs')]).kind,'ignore');
+  const confidence=asr('Chocolatos Wafer Roll Galaxy 1 box',[heard('Chocolatos Wafer Roll Keju 1 box')],{
+    aliases:{'chocolatos wafer roll galaxy':{productId:'c',unit:'box',count:9}}
+  });
+  assert.equal(confidence.kind,'suggestions');
 });

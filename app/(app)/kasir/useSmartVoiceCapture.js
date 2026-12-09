@@ -18,11 +18,11 @@ export default function useSmartVoiceCapture({ enabled, onCommand, onNotice, can
     setSupported(Boolean(nativeRecognition()));
     const instance = createVoiceCapture({
       makeRecognition: () => new (nativeRecognition())(),
-      onCommand: (text) => { if (latest.current.enabled) latest.current.onCommand?.(text); },
+      onCommand: (text, alternatives) => { if (latest.current.enabled) latest.current.onCommand?.(text, alternatives); },
       onNotice: (text) => latest.current.onNotice?.(text),
       onTranscript: setTranscript,
       onListening: setListening,
-      canSubmit: (text) => Boolean(latest.current.enabled && latest.current.canSubmit?.(text)),
+      canSubmit: (text, alternatives) => Boolean(latest.current.enabled && latest.current.canSubmit?.(text, alternatives)),
     });
     controller.current = instance;
     const hide = () => {
