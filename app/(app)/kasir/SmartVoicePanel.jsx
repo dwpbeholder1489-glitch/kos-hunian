@@ -29,7 +29,7 @@ const nice = value => angka(Number.isFinite(Number(value)) ? Number(value) : 0);
 const stockOf = (p,u) => Math.floor((Number(p.stock||0)-Number(p.reserved||0)-Number(p.held||0))/Math.max(.001,Number(u.qty)||1)*1000)/1000;
 
 export default function SmartVoicePanel({
-  listening=false,supported=true,transcript,notice,history=[],found,review,cartSummary={},thumbs,units=[],priceOf,
+  listening=false,supported=true,autoCorrection=true,transcript,notice,history=[],found,review,cartSummary={},thumbs,units=[],priceOf,
   onToggleListen,onClose,onFinish,onManualSearch,onText,onPick,onQty,onUnit,onPrice,onAddMore,onUndo,canUndo=true,
 }) {
   const [tab,setTab] = useState('voice');
@@ -83,6 +83,7 @@ export default function SmartVoicePanel({
         <section className={css.listen} data-on={listening}>
           <div className={css.listenMain}><Wave/><button type="button" className={css.mic} onClick={onToggleListen} disabled={!supported} aria-label={listening?'Jeda mikrofon':'Aktifkan mikrofon'} aria-pressed={listening}><Icon n="mic" size={32}/></button><Wave reverse/></div>
           <b>{listening?'Mendengarkan…':supported?'Ketuk mikrofon untuk bicara':'Mikrofon browser tidak tersedia'}</b>
+          {!autoCorrection && <small>Koreksi otomatis nonaktif</small>}
           <small>Mikrofon aktif sampai dijeda. Browser dapat memproses suara secara online; PRASARA tidak menyimpan rekaman.</small>
         </section>
         {transcript && <div className={css.transcript} role="status"><strong>“{transcript}”</strong>{foundValid&&!review&&<span><Icon n="check" size={14}/></span>}</div>}
