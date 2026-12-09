@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {buildVisualSignature as sig,visualDistance,matchLiveVisual as match} from '../lib/kasir-visual-match.mjs';
+import {prepareWarmText} from '../lib/product-photo-ocr.js';
 
 function frame(name='red', shift=0, exposure=1, w=96,h=96) {
   const data=new Uint8ClampedArray(w*h*4);
@@ -46,7 +47,7 @@ test('catalog CV plus explicit size and variant corroborates, noise does not cre
 });
 
 test('no automatic selection if OCR, mandatory variant, or catalogue similarity is absent',()=>{
-  assert.equal(view('').kind,'suggestions');
+  assert.equal(view('').kind,'none');
   assert.equal(view('kecap manis sedaap 77gr').kind,'suggestions');
   assert.equal(view('kecap manis sedaap original merah 77gr',null).kind,'suggestions');
   assert.equal(view('kecap manis sedaap original merah 77gr',red,{signatures:{},learned:{red:[red]}}).kind,'suggestions');
@@ -56,7 +57,7 @@ test('no automatic selection if OCR, mandatory variant, or catalogue similarity 
 test('similar packaging with a different size needs specifically visible measure and margin',()=>{
   assert.equal(view('air Aqua',blue).kind,'suggestions');
   assert.equal(view('air Aqua 330 ml dan air Aqua 600ml',blue).kind,'suggestions');
-  assert.equal(view('air Aqua 550 ml',blue).kind,'suggestions');
+  assert.equal(view('air Aqua 550 ml',blue).kind,'none');
   const exact=view('Air mineral Aqua 0,6 L',blue);
   assert.equal(exact.kind,'certain');
   assert.deepEqual(exact.choices.map(c=>c.productId),['big']);
@@ -70,7 +71,7 @@ test('confusable arbitrary variants block auto even if colors or layout favor a 
   const ctx={products:vars,signatures:{one:[red],two:[green]}};
   assert.equal(view('Roti Acme 22,5 g',red,ctx).kind,'suggestions');
   assert.equal(view('Roti Acme Galaxy 22,5 g',red,ctx).kind,'certain');
-  assert.equal(view('Roti Acme Galaxy 25 g',red,ctx).kind,'suggestions');
+  assert.equal(view('Roti Acme Galaxy 25 g',red,ctx).kind,'none');
   assert.notEqual(view('Roti Acme Galaxi 22,5 g',red,ctx).kind,'certain');
 });
 
@@ -87,4 +88,28 @@ test('OCR from the submitted Good Day frame still produces actual catalogue sugg
  }
  assert.equal(view('Good Dau Freeze Mocafrio',red,{...ctx,signatures:{moca:red}}).kind,'suggestions');
  assert.equal(view('warna merah tanpa tulisan produk', null,ctx).kind,'none');
+});
+
+test('photo similarity cannot promote Coolin Coffee when the written product is Mocafrio 30 g',()=>{
+ const coffee=[
+  {id:'moca',name:'GOOD DAY FREEZE MOCAFRIO'},
+  {id:'coolin',name:'Good Day Coolin’ Coffee 20 g'},
+  {id:'hazel',name:'Good Day Freeze Hazelnut Macchiato 30 g'},
+ ];
+ const ctx={products:coffee,signatures:{moca:[blue],coolin:[red],hazel:[green]}};
+ for(const read of ['Good Day Freeze 30g','Good Day Freeze Mocafrio','MOCAFRIO 30 g']){
+   const picked=view(read,red,ctx);
+   assert.ok(picked.choices.some(c=>c.productId==='moca'),read);
+   assert.equal(picked.choices.some(c=>c.productId==='coolin'),false,read);
+   assert.notEqual(picked.kind,'certain',read);
+ }
+ const visualOnly=view('',red,ctx);
+ assert.equal(visualOnly.kind,'none');
+});
+
+test('warm text OCR pass keeps yellow letter strokes and removes red ribbon or white outline',()=>{
+ const px=new Uint8ClampedArray([224,173,48,255, 211,45,44,255, 240,230,216,255, 80,100,175,255]);
+ assert.equal(prepareWarmText(px),true);
+ assert.deepEqual([...px],[0,0,0,255,255,255,255,255,255,255,255,255,255,255,255,255]);
+ assert.equal(prepareWarmText(new Uint8ClampedArray([255,255,255,255])),false);
 });

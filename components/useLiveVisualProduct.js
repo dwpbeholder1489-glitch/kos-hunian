@@ -124,7 +124,7 @@ export default function useLiveVisualProduct({enabled,video,products,thumbs,scop
     const key = storageKey(scope);
     const state = {scope,key, gate:createVisualSessionGate(visualDistance), review:createVisualReviewGate(), learned:loadLearned(key), pending:null, dismissed:null, lastEmitted:''};
     runtime.current = state;
-    let reader, timer, lastMarker = null, loading = 0, readCount=0;
+    let reader, timer, lastMarker = null, loading = 0, readCount=0, weakStreak=0;
     let canvas, context, small, rc;
     setError('');
     setStatus('Menyiapkan pemindai visual…');
@@ -199,11 +199,14 @@ export default function useLiveVisualProduct({enabled,video,products,thumbs,scop
         small.height = Math.max(1,Math.round(canvas.height*scale));
         rc.drawImage(canvas,0,0,small.width,small.height);
         const signature = buildVisualSignature(rc.getImageData(0,0,small.width,small.height));
-        const focused=readCount++%3===2;
-        const area=focused
-          ? {x:Math.floor(canvas.width*.08),y:0,width:Math.floor(canvas.width*.84),height:Math.floor(canvas.height*.78)}
-          : {x:0,y:0,width:canvas.width,height:canvas.height};
-        const text = await reader.read(canvas,area);
+        const readIndex=readCount++;
+        const warmLabel=weakStreak>=2 && readIndex%2===1;
+        const area=warmLabel
+          ? {x:Math.floor(canvas.width*.313),y:Math.floor(canvas.height*.541),width:Math.floor(canvas.width*.329),height:Math.floor(canvas.height*.237)}
+          : readIndex%3===2
+            ? {x:Math.floor(canvas.width*.08),y:0,width:Math.floor(canvas.width*.84),height:Math.floor(canvas.height*.78)}
+            : {x:0,y:0,width:canvas.width,height:canvas.height};
+        const text = await reader.read(canvas,area,{warmText:warmLabel});
         if (!active() || isPaused(latest.current.paused) || document.visibilityState === 'hidden') { later(220); return; }
         const currentThumbs = latest.current.thumbs || {};
         const validProducts = (latest.current.products || []).filter(product => product.active !== false && product.active !== 0 && product.is_active !== false);
@@ -212,7 +215,10 @@ export default function useLiveVisualProduct({enabled,video,products,thumbs,scop
         const catalog = new Map(validProducts.map(product => [product.id,product]));
         let choices = (raw.choices || []).filter(c => catalog.has(idOf(c))).map(c => ({...c,product:catalog.get(idOf(c)),productId:idOf(c)}));
         if (raw.kind === 'certain' && !catalog.has(idOf(raw.choices?.[0]))) choices = [];
-        const result = {...raw,kind:choices.length ? raw.kind : 'none',choices};
+        // A color-isolated label is a useful clue, never an automatic add.
+        const kind=choices.length ? (warmLabel?'suggestions':raw.kind) : 'none';
+        const result={...raw,kind,choices};
+        weakStreak=kind==='certain'?0:Math.min(20,weakStreak+1);
         loadThumbs(choices,currentThumbs);
         const waitingForThumbs = choices.slice(0,6).some(choice => {
           const path = currentThumbs[idOf(choice)];
