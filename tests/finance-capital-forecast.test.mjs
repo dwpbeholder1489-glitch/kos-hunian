@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {capitalAlerts,capitalExport,capitalDetailValue,projectedCash,sumBuckets} from '../lib/finance-capital.mjs';
+const as='2026-05-01', d1='2026-05-02',d2='2026-05-03';
+const known={status:'available',buckets:[]};
+const plan={as_of:as,source_date:as,receivables:known,payables:known,schedule:{status:'available',days:[{date:d1,receivable:0,payable:120},{date:d2,receivable:30,payable:0}]}};
+test('forecast uses selected-date actual start, separates dated obligations and moves real scenario amounts once',()=>{
+ const start=projectedCash(80,as,plan);
+ assert.equal(start.minimum,-40);assert.equal(start.baseline.at(-1).closing,-10);assert.equal(start.noCollectionMinimum,-40);
+ const move=projectedCash(80,as,plan,{kind:'payment',from:d1,to:d2,amount:60});
+ assert.equal(move.changed[1].closing,20);assert.equal(move.changed.at(-1).closing,-10);
+ const collect=projectedCash(80,as,plan,{kind:'collection',from:d2,to:d1,amount:30});
+ assert.equal(collect.changed[1].closing,-10);assert.equal(collect.changed.at(-1).closing,-10);
+ const credit=projectedCash(80,as,plan,{kind:'credit',from:d2,to:'2026-06-15',amount:30});
+ assert.equal(credit.changed.at(-1).closing,-40);
+ const stock=projectedCash(80,as,plan,{kind:'inventory',to:d1,amount:37.55});
+ assert.equal(stock.changed.at(-1).closing,-47.55);
+ assert.ok(projectedCash(80,as,plan,{kind:'payment',from:d1,to:d2,amount:121}).scenarioError);
+ assert.equal(projectedCash(80,as,{...plan,source_date:d1}).ready,false);
+ assert.equal(plan.schedule.days[0].payable,120);
+});
+test('partial schedules must not imply zero unknown debt or export a dependable projected saldo',()=>{
+ const incomplete={...plan,payables:{status:'unavailable'},schedule:{status:'partial',days:[{date:d2,receivable:30,payable:null}]}};
+ const forecast=projectedCash(80,as,incomplete);
+ assert.equal(forecast.ready,true);assert.equal(forecast.complete,false);
+ assert.equal(sumBuckets(incomplete.payables),null);
+ const report=capitalExport({current:{cash:80,cash_ratio:8}},{business:'TEST',from:as,to:as,branch:'X',working:{metrics:{cash_ratio:null}},aging:incomplete,projection:forecast});
+ const s=report.sheets.find(x=>x.name==='Jadwal Kas Tercatat');
+ assert.deepEqual(s.rows[2],[d2,30,null,null]);
+ assert.equal(report.sheets[0].rows.find(x=>x[0]==='Cash Ratio')[1],'—');
+ assert.equal(capitalAlerts({aging:incomplete,projection:forecast}).some(a=>a.key==='gap'),false);
+ assert.equal(capitalDetailValue({balances:{closing:{inventory:150}}},'capital_inventory'),150);
+});
