@@ -39,10 +39,10 @@ test('ambiguous name never chooses a variant just because the unit is available'
   assert.equal(resolve('kecap dua dus').kind,'suggestions');
 });
 
-test('only a supported high-margin single typo auto-corrects',()=>{
+test('even a strong single typo remains a selectable suggestion',()=>{
   const result=resolve('chokolatos wafer keju satu box');
-  assert.equal(result.kind,'resolved');
-  assert.equal(result.corrected,true);
+  assert.equal(result.kind,'suggestions');
+  assert.equal(result.corrected,false);
   assert.equal(result.choices[0].product.id,'c');
   assert.notEqual(resolve('chokolatos satu box').kind,'resolved');
   assert.notEqual(resolve('chocolatos wafer cokelat satu box').kind,'resolved');
@@ -118,4 +118,31 @@ test('partial add and search-only utterances expose different outcomes',()=>{
   assert.equal(resolve('kecap merah 3 pcs').incomplete,false);
   assert.deepEqual(resolve('tampilkan roti'),{kind:'search',query:'roti',choices:[]});
   assert.equal(resolve('tampilkan total').kind,'total');
+});
+
+test('Aoka transcript failures never add automatically and only suggest actual Aoka products',()=>{
+  const catalog=[
+    {id:'aoka-c',name:'Roti Aoka Cokelat',base_unit:'pcs'},
+    {id:'aoka-k',name:'Roti Aoka Keju',base_unit:'pcs'},
+    {id:'other',name:'Roti Merek Lain',base_unit:'pcs'},
+  ];
+  const options=catalog.map(p=>u(p.id,'pcs',1));
+  const env={products:catalog,units:options};
+  for (const phrase of ['halo kak','halo kak tiga pcs','a o k a 3 pcs']) {
+    const r=voice(phrase,env);
+    assert.equal(r.kind,'suggestions',phrase);
+    assert.equal(r.soundHint,'aoka');
+    assert.deepEqual(new Set(r.choices.map(c=>c.product.id)),new Set(['aoka-c','aoka-k']));
+  }
+  assert.equal(voice('halo kak 3 pcs',{products:[catalog[2]],units:[options[2]]}).kind,'error');
+  assert.equal(voice('Aoka Cokelat tiga pcs',env).kind,'resolved');
+  const flavored=voice('halo kak cokelat tiga pcs',env);
+  assert.equal(flavored.kind,'suggestions');
+  assert.equal(flavored.choices.length,1);
+  assert.equal(flavored.choices[0].product.id,'aoka-c');
+  assert.equal(voice('roti 3 pcs',{products:[catalog[2]],units:[options[2]]}).kind,'suggestions');
+  const learned={chokolatos:{productId:'c',unit:'box',count:9}};
+  assert.equal(resolve('chokolatos satu box',{aliases:learned}).kind,'suggestions');
+  assert.equal(voice('ya',env).explicit,false);
+  assert.equal(voice('konfirmasi',env).explicit,true);
 });

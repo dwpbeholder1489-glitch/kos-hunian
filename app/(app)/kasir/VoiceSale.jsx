@@ -130,7 +130,7 @@ export default function VoiceSale({products,units,cart,thumbs,scope,summary,pric
     if (r.kind==='cancel') { setPending(null); setNotice('Pilihan dibatalkan. Keranjang tidak berubah.'); return; }
     if (r.kind==='confirm') {
       if (!prev?.choices?.length) { setNotice('Belum ada pilihan yang perlu dikonfirmasi.'); return; }
-      const idx = r.index ?? (prev.choices.length === 1 ? 0 : -1);
+      const idx = r.index ?? (r.explicit && prev.choices.length === 1 ? 0 : -1);
       const selected=prev.choices[idx];
       if (!selected) { setNotice('Sebut nomor pilihan, misalnya “pilih nomor dua”.'); return; }
       apply(prev,selected,prev.text || t,true);
