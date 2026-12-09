@@ -90,6 +90,11 @@ function FinanceWorkspace({kos,kosId,list,pickKos,ver,initial,initialView,initia
   });
   const datePicker=period==='day'||period==='week';
   const [loadKey,setLoadKey]=useState(0);
+  useEffect(()=>{
+    if(initial&&FINANCE_SECTIONS.some(([k])=>k===initial))setSection(initial);
+    if(initial==='performance')setPerformanceView(PERFORMANCE_VIEWS.some(([k])=>k===initialPerformance)?initialPerformance:'home');
+    if(initial==='accounting'&&ACCOUNTING_VIEWS.some(([k])=>k===initialAccounting))setAccountingView(initialAccounting);
+  },[initial,initialPerformance,initialAccounting]);
   const [state,setState]=useState(null);
   const [detail,setDetail]=useState(null);
   const [busy,setBusy]=useState('');

@@ -62,7 +62,7 @@ function Chart({heading,items,trend,onDetail,caption}){
    })}
   </svg><div className={s.axis} style={{gridTemplateColumns:'repeat('+p.length+',minmax(0,1fr))'}}>{p.map((r,i)=>{
    const summary=items.map(k=>title(k)+': '+fm(r.metrics[k],k)).join(', ');
-   const primary=items.find(k=>n(r.metrics[k])!=null&&metricSources.has(k));
+   const primary=items.find(k=>n(r.metrics[k])!=null&&Object.hasOwn(PERFORMANCE_METRICS,k));
    const action=drill(onDetail,primary,r.month),Tag=action?'button':'span';
    return <Tag key={r.month+i} {...(action?{type:'button',onClick:action}:{})} aria-label={r.month+', '+summary} title={summary}>{months.format(new Date(r.month+'-01T00:00:00Z'))}</Tag>;
   })}</div></div>
