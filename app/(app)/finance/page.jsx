@@ -75,9 +75,9 @@ export default function FinancePage(){
   const search=useSearchParams();
   if(!kos||!kosId)return <Loading/>;
   if(!pathAllowed(kos,'/finance'))return <div className="empty"><h2>Keuangan tidak tersedia</h2><p>Hubungi pemilik bisnis untuk akses Pembukuan.</p></div>;
-  return <FinanceWorkspace key={kosId} {...{kos,kosId,list,pickKos,ver}} initial={search.get('m')} initialMonth={search.get('bulan')} initialView={search.get('view')} initialStatement={search.get('report')} initialAccounting={search.get('accounting')} initialCapital={search.get('capital')} initialPerformance={search.get('performance')} initialBudget={search.get('budget')} initialRisk={search.get('risk')} initialIntelligence={search.get('intelligence')} userId={user?.id}/>;
+  return <FinanceWorkspace key={kosId} {...{kos,kosId,list,pickKos,ver}} initial={search.get('m')} initialMonth={search.get('bulan')} initialView={search.get('view')} initialStatement={search.get('report')} initialAccounting={search.get('accounting')} initialLedgerCode={search.get('account')} initialCapital={search.get('capital')} initialPerformance={search.get('performance')} initialBudget={search.get('budget')} initialRisk={search.get('risk')} initialIntelligence={search.get('intelligence')} userId={user?.id}/>;
 }
-function FinanceWorkspace({kos,kosId,list,pickKos,ver,initial,initialMonth,initialView,initialStatement,initialAccounting,initialCapital,initialPerformance,initialBudget,initialRisk,initialIntelligence,userId}){
+function FinanceWorkspace({kos,kosId,list,pickKos,ver,initial,initialMonth,initialView,initialStatement,initialAccounting,initialLedgerCode,initialCapital,initialPerformance,initialBudget,initialRisk,initialIntelligence,userId}){
   const router=useRouter();
   const section=FINANCE_SECTIONS.some(([k])=>k===initial)?initial:'overview';
   const [month,setMonth]=useNavigationState('finance.month', ()=>reportMonth(initialMonth), { carry:true });
@@ -87,7 +87,7 @@ function FinanceWorkspace({kos,kosId,list,pickKos,ver,initial,initialMonth,initi
   const budgetView=BUDGET_VIEWS.some(([k])=>k===initialBudget)?initialBudget:'home';
   const performanceView=PERFORMANCE_VIEWS.some(([k])=>k===initialPerformance)?initialPerformance:'home';
   const capitalView=CASH_VIEWS.some(([k])=>k===initialCapital)?initialCapital:'home';
-  const accountingView=ACCOUNTING_VIEWS.some(([k])=>k===initialAccounting)||['workflow','inventory','subledger','tax'].includes(initialAccounting)?initialAccounting:'home';
+  const accountingView=ACCOUNTING_VIEWS.some(([k])=>k===initialAccounting)||['core','workflow','inventory','subledger','tax'].includes(initialAccounting)?initialAccounting:'home';
   const statementView=isStatementView(initialStatement)?initialStatement:'home';
   const [share,setShare]=useState(null);
   const statementFocus=useRef(null);
@@ -184,7 +184,7 @@ function FinanceWorkspace({kos,kosId,list,pickKos,ver,initial,initialMonth,initi
   useEffect(()=>()=>{if(share?.url)URL.revokeObjectURL(share.url);},[share?.url]);
   useEffect(()=>{setShare(current=>current?.key===shareKey?current:null);},[shareKey,section]);
   const openStatement=(key)=>{if(!isStatementView(key))return;pushNavigationQuery({m:'statements',report:key});setDetail(null);requestAnimationFrame(()=>statementFocus.current?.focus({preventScroll:true}));};
-  const navigate=(s)=>{if(!FINANCE_SECTIONS.some(([key])=>key===s))return;pushNavigationQuery({m:s,view:null,report:null,accounting:null,capital:null,performance:null,budget:null,risk:null,intelligence:null});setDetail(null);requestAnimationFrame(()=>{focus.current?.scrollIntoView({block:'start'});focus.current?.focus({preventScroll:true});});};
+  const navigate=(s)=>{if(!FINANCE_SECTIONS.some(([key])=>key===s))return;pushNavigationQuery({m:s,view:null,report:null,accounting:null,account:null,capital:null,performance:null,budget:null,risk:null,intelligence:null});setDetail(null);requestAnimationFrame(()=>{focus.current?.scrollIntoView({block:'start'});focus.current?.focus({preventScroll:true});});};
   const viewFocus=useRef(null);
   const onView=(key)=>{if(!isOverviewView(key))return;pushNavigationQuery({m:'overview',view:key});setDetail(null);requestAnimationFrame(()=>{viewFocus.current?.scrollIntoView({block:'nearest'});viewFocus.current?.focus({preventScroll:true});});};
   const onDetail=(metric,trendDate,options)=>{
@@ -345,7 +345,7 @@ function FinanceWorkspace({kos,kosId,list,pickKos,ver,initial,initialMonth,initi
             {statementView!=='home'&&<FinanceStatementsViews key={statementView} view={statementView} data={data} onDetail={onDetail} onView={openStatement} validation={reviewState.validation}/>}
             <FinanceStatementHub kos={kos} kosId={kosId} from={from} to={to} month={effectiveMonth} branch={appliedBranch} view={statementView} onView={openStatement} report={data} reviewState={reviewState}
              prepared={share?.key===shareKey?share:null} onPrepare={()=>handleExport('prepare')} onClear={()=>setShare(null)} preparing={Boolean(busy)||reviewState.loading}/>
-          </>:section==='accounting'?<FinanceAccountingCenter {...{kos,kosId,from,to,data,onDetail}} branch={appliedBranch} view={accountingView} onView={k=>{pushNavigationQuery({m:'accounting',accounting:k});setDetail(null);}} onStatement={openStatement} onIntelligence={()=>openIntelligence('home')} onFinanceView={(m,key,value)=>{pushNavigationQuery({m,[key]:value});setDetail(null);}} revision={requestKey} onPosted={()=>setLoadKey(x=>x+1)}/>:
+          </>:section==='accounting'?<FinanceAccountingCenter {...{kos,kosId,from,to,data,onDetail}} branch={appliedBranch} view={accountingView} initialLedgerCode={initialLedgerCode} onOpenLedgerAccount={code=>{pushNavigationQuery({m:'accounting',accounting:'ledger',account:code});setDetail(null);}} onView={k=>{pushNavigationQuery({m:'accounting',accounting:k,account:null});setDetail(null);}} onStatement={openStatement} onIntelligence={()=>openIntelligence('home')} onFinanceView={(m,key,value)=>{pushNavigationQuery({m,[key]:value});setDetail(null);}} revision={requestKey} onPosted={()=>setLoadKey(x=>x+1)}/>:
            section==='cash'?<FinanceCashCapital {...{data,kos,kosId,from,to,onDetail,cashState}} branch={appliedBranch} view={capitalView} onView={k=>pushNavigationQuery({m:'cash',capital:k})} onToday={()=>{setAnchor(today());setPeriod('day');setDetail(null);}}/>:
            section==='performance'?<FinancePerformance {...{data,kos,from,to}} {...perf} comparison={perf.performance.comparison} branch={appliedBranch} view={performanceView} onView={openPerformance} onDetail={performanceDetail}/>:
            section==='budget'?<FinanceBudgetPlanning {...{data,kos,from,to}} {...plan} branch={appliedBranch} view={budgetView} onView={k=>{if(BUDGET_VIEWS.some(([key])=>key===k)){pushNavigationQuery({m:'budget',budget:k});setDetail(null);}}} onDetail={budgetDetail}/>:

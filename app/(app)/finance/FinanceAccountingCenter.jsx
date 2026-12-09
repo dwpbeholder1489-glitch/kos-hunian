@@ -10,6 +10,9 @@ import {FinanceJournalRequests} from './FinanceJournalRequests';
 import {FinanceAccountMapping} from './FinanceAccountMapping';
 import {useStatementReview} from './FinanceStatementHub';
 import FinanceBookOverview from './FinanceBookOverview';
+import FinanceCoreOverview from './FinanceCoreOverview';
+import FinanceCoreSubledger from './FinanceCoreSubledger';
+import {CORE_VIEWS} from '@/lib/finance-accounting-core.mjs';
 import s from './FinanceAccountingCenter.module.css';
 
 export const ACCOUNTING_VIEWS=[
@@ -18,7 +21,7 @@ export const ACCOUNTING_VIEWS=[
  ['assets','Aset Tetap & Penyusutan','/aset'],['mapping','Mapping Akun (COA)','/alur'],['closing','Tutup Buku','lock'],
 ];
 const bookTabs=[
- ['home','Overview','/analisis'],['journal','Jurnal','/pembukuan'],
+ ['home','Overview','/analisis'],['core','Modul A','/alur'],['journal','Jurnal','/pembukuan'],
  ['ledger','Buku Besar','/buku-besar'],['statements','Laporan','/laporan'],['closing','Tutup Buku','lock'],
 ];
 const directory=[
@@ -97,10 +100,10 @@ function Closing({kos,from,to,branch,reviewState,view,data,onView,onDetail,onSta
  </section>;
 }
 
-export function FinanceAccountingCenter({kos,kosId,branch,from,to,data,revision,view,onView,onDetail,onPosted,onStatement,onFinanceView,onIntelligence}){
+export function FinanceAccountingCenter({kos,kosId,branch,from,to,data,revision,view,onView,onDetail,onPosted,onStatement,onFinanceView,onIntelligence,initialLedgerCode,onOpenLedgerAccount}){
  const serial=useRef(0),[command,setCommand]=useState(null);
  const review=useStatementReview({enabled:view==='home'||view==='closing'||view==='closingjournal',kosId,from,to,branch,ver:revision});
- const diagnostic=useAccountingDiagnostics(kosId,from,to,branch,view==='home',revision);
+ const diagnostic=useAccountingDiagnostics(kosId,from,to,branch,view==='home'||view==='core',revision);
  const next=(k)=>{setCommand(null);onView(k);};
  const goAuthor=(type,id)=>{onView('workflow');setCommand({kind:type,id,token:++serial.current});};
  const nativeMonth=to.slice(0,7);
@@ -119,7 +122,21 @@ export function FinanceAccountingCenter({kos,kosId,branch,from,to,data,revision,
   <nav className={s.bookTabs} aria-label="Navigasi Pembukuan">
    {bookTabs.map(([k,label,icon])=><button type="button" key={k} onClick={()=>menuAction(k)} aria-current={activeTab===k?'page':undefined}><NavIcon name={icon} size={17}/><span>{label}</span></button>)}
   </nav>
+  {view==='core'&&<>
+   <FinanceCoreOverview {...{data,kosId,from,to,branch,revision,onDetail}} onView={next}/>
+   <section className={s.panel}><h3>Modul terkait</h3><p>Alur berikut dikelola di modul PRASARA yang sudah ada.</p>
+    <div className={s.actions}>{[['inventory','Persediaan & HPP'],['assets','Aset Tetap'],['statements','Laporan Keuangan'],['closing','Tutup Buku']].map(([k,name])=><button type="button" key={k} onClick={()=>menuAction(k)}>{name}</button>)}
+     {canConsolidate&&<Link href="/konsolidasi">Konsolidasi entitas (cakupan terpisah)</Link>}
+    </div>
+   </section>
+   <Diagnostics {...{kos,diagnostic,onView:next,onIntelligence,allowNativeMonth}}/>
+  </>}
+  {CORE_VIEWS.some(([k])=>k===activeTab)&&<nav className={s.quickTabs} aria-label="Lima alat Modul A">
+   <button type="button" onClick={()=>next('core')}>Ringkasan Modul A</button>
+   {CORE_VIEWS.filter(([k])=>k!==activeTab).map(([k,name])=><button type="button" key={k} onClick={()=>next(k)}>{name}</button>)}
+  </nav>}
   {view==='home'&&<>
+   <button className={s.summary} type="button" onClick={()=>next('core')}><span className={s.icon}><NavIcon name="/pembukuan" size={23}/></span><span>Modul A <b>Buka Pembukuan Inti</b></span><NavIcon name="next" size={18}/></button>
    <FinanceBookOverview {...{data,onDetail,onStatement}}/>
    <section className={s.panel}><header className={s.panelHead}><div><h3>Modul Pembukuan & Akuntansi</h3><p>Satu buku jurnal terposting. Pintasan menuju modul PRASARA yang sudah ada.</p></div></header>
     <div className={s.tiles}>{directory.filter(([k])=>k!=='consolidation'||canConsolidate).map(([k,name,icon])=>k==='consolidation'
@@ -133,10 +150,7 @@ export function FinanceAccountingCenter({kos,kosId,branch,from,to,data,revision,
     <Diagnostics {...{kos,diagnostic,onView:next,onIntelligence,allowNativeMonth}}/>
    </div>
   </>}
-  {view==='subledger'&&<section className={s.panel}><h3>Buku Pembantu Piutang & Utang</h3>
-   <p>Lihat analisis piutang dan utang yang sudah dipetakan. Rincian umur tagihan hanya disajikan untuk tanggal yang didukung sumber.</p>
-   <div className={s.actions}><button type="button" onClick={()=>menuAction('receivable')}>Buka Piutang</button><button type="button" onClick={()=>menuAction('payable')}>Buka Utang</button></div>
-  </section>}
+  {view==='subledger'&&<FinanceCoreSubledger {...{kosId,branch,to,revision}} open={menuAction}/>}
   {view==='tax'&&<section className={s.panel}><h3>Perpajakan</h3>
    <p>Beban pajak penghasilan yang teridentifikasi di jurnal: <b>{data?.current?.tax==null?'—':rp(data.current.tax)}</b>. Ini bukan perhitungan atau pelaporan pajak lengkap.</p>
    <div className={s.actions}><button type="button" onClick={()=>onDetail('tax')}>Lihat sumber jurnal pajak</button>
@@ -150,9 +164,9 @@ export function FinanceAccountingCenter({kos,kosId,branch,from,to,data,revision,
     {!branch&&pathAllowed(kos,'/barang')&&<Link href="/barang">Barang & Stok saat ini</Link>}
    </div>
   </section>}
-  {advancedView&&<FinanceAccountingViews {...{view,data,kos,kosId,branch,from,to,onDetail,revision}} onView={next} onAuthor={()=>goAuthor('new')} onReverse={id=>goAuthor('reverse',id)}/>}
+  {advancedView&&<FinanceAccountingViews {...{view,data,kos,kosId,branch,from,to,onDetail,revision}} onView={next} {...{initialLedgerCode,onOpenLedgerAccount}} onOpenDrafts={()=>next('workflow')} onAuthor={()=>goAuthor('new')} onReverse={id=>goAuthor('reverse',id)}/>}
   {(view==='workflow'||view==='adjustment')&&<FinanceJournalRequests {...{kosId,branch,command,onPosted}} ver={revision} adjustment={view==='adjustment'}/>}
-  {view==='mapping'&&<FinanceAccountMapping key={kosId} {...{kos,kosId,data,onDetail}}/>}
+  {view==='mapping'&&<FinanceAccountMapping key={kosId} {...{kos,kosId,data,onDetail,onOpenLedgerAccount}}/>}
   {(view==='closing'||view==='closingjournal')&&<Closing {...{kos,from,to,branch,view,data,onDetail,onStatement}} reviewState={review} onView={next}/>}
   {(view==='bank'||view==='assets')&&<section className={s.panel}>
    <h3>{view==='bank'?'Rekonsiliasi Bank':'Aset Tetap & Penyusutan'}</h3>

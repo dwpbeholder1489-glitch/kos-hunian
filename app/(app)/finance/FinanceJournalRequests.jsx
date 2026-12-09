@@ -3,9 +3,11 @@ import {useEffect,useRef,useState} from 'react';
 import {supabase} from '@/lib/supabase';
 import {today,tgl,tglTs,rp} from '@/lib/format';
 import {toast} from '@/components/ui';
+import {useNavigationState} from '@/components/NavigationBack';
 import s from './FinanceAccountingCenter.module.css';
 const PAGE=30;
 const stateNames={draft:'Draf',submitted:'Menunggu Persetujuan',returned:'Dikembalikan',posted:'Terposting'};
+const filters=[['all','Semua'],['draft','Draf'],['submitted','Menunggu persetujuan'],['posted','Terposting'],['reversed','Pembalik terposting'],['returned','Dikembalikan']];
 const kinds={manual:'Manual',adjustment:'Penyesuaian',reversal:'Pembalik'};
 const eventTitles={create:'Draf dibuat',save:'Simpan draf',submit:'Diajukan',approve:'Disetujui dan diposting',return:'Dikembalikan',reversal_draft:'Draf pembalik',reschedule:'Tanggal pembalik diubah'};
 const line=()=>({account_id:'',debit:'',credit:'',memo:''});
@@ -15,6 +17,7 @@ const asCents=(v)=>/^\d{1,12}(?:\.\d{0,2})?$/.test(String(v??''))?Math.round(Num
 
 export function FinanceJournalRequests({kosId,branch,ver,command,adjustment=false,onPosted}){
  const [offset,setOffset]=useState(0),[load,setLoad]=useState(null),[used,setUsed]=useState(0);
+ const [statusFilter,setStatusFilter]=useNavigationState(adjustment?'accounting.adjustment.status':'accounting.requests.status','all');
  const [form,setForm]=useState(null),[action,setAction]=useState(null),[busy,setBusy]=useState(false);
  const seenToken=useRef(null);
  const [reason,setReason]=useState(''),[problem,setProblem]=useState('');
@@ -41,7 +44,7 @@ export function FinanceJournalRequests({kosId,branch,ver,command,adjustment=fals
  },[command?.token,filtered?.data?.can_create,branch]);
  if(branch)return <p className={s.notice}>Pilih semua cabang untuk mengelola draf manual. Jurnal manual native belum memiliki penanda cabang; draf tidak dipindah atau diatribusikan otomatis.</p>;
  const snapshot=filtered?.data,accountList=snapshot?.accounts??[];
- const rows=(snapshot?.rows??[]).filter(r=>!adjustment||r.kind==='adjustment');
+ const rows=(snapshot?.rows??[]).filter(r=>(!adjustment||r.kind==='adjustment')&&(statusFilter==='all'||(statusFilter==='reversed'?r.kind==='reversal'&&r.status==='posted':r.status===statusFilter)));
  const beginEdit=(r)=>{setAction(null);setProblem('');setForm({...r,lines:(r.lines??[]).map(l=>({...l,debit:l.debit||'',credit:l.credit||''}))});};
  const beginNew=()=>{setAction(null);setProblem('');setForm(blank(adjustment?'adjustment':'manual'));};
  const copy=(r)=>{
@@ -113,7 +116,8 @@ export function FinanceJournalRequests({kosId,branch,ver,command,adjustment=fals
    {problem&&<p role="alert">{problem}</p>}
    <div className={s.actions}><button type="submit" disabled={busy}>{action.type==='approve'?'Ya, posting jurnal':action.type==='reverse'?'Simpan draf pembalik':'Konfirmasi'}</button><button type="button" onClick={()=>setAction(null)}>Batal</button></div>
   </form>}
-  {snapshot&&(!rows.length?<p className={s.notice}>Tidak ada draf pada halaman ini.</p>:<ul className={s.journalList}>{rows.map(r=><li key={r.id}><div><b>{r.description}</b><small>{tgl(r.entry_date)} · {kinds[r.kind]??r.kind}{r.posted_number?' · '+r.posted_number:''}</small></div><strong>{stateNames[r.status]??r.status}</strong>
+  {snapshot&&<div className={s.actions} role="group" aria-label="Status pengajuan pada halaman ini">{filters.filter(([k])=>k!=='reversed'||!adjustment).map(([k,label])=><button type="button" key={k} aria-pressed={statusFilter===k} onClick={()=>setStatusFilter(k)}>{label}</button>)}</div>}
+  {snapshot&&(!rows.length?<p className={s.notice}>Tidak ada pengajuan dengan status ini pada halaman yang dimuat.</p>:<ul className={s.journalList}>{rows.map(r=><li key={r.id}><div><b>{r.description}</b><small>{tgl(r.entry_date)} · {kinds[r.kind]??r.kind}{r.posted_number?' · '+r.posted_number:''}</small></div><strong>{r.kind==='reversal'&&r.status==='posted'?'Pembalik terposting':stateNames[r.status]??r.status}</strong>
    <div className={s.actions}>{r.can_reschedule&&<button type="button" onClick={()=>beginAction('reschedule',r)}>Ubah tanggal pembalik</button>}{r.can_edit&&r.kind!=='reversal'&&<button type="button" onClick={()=>beginEdit(r)}>Ubah draf</button>}{r.can_submit&&<button type="button" onClick={()=>beginAction('submit',r)}>Ajukan</button>}{r.can_approve&&<button type="button" onClick={()=>beginAction('approve',r)}>Setujui</button>}{r.can_return&&<button type="button" onClick={()=>beginAction('return',r)}>Kembalikan</button>}
     {snapshot.can_create&&r.kind!=='reversal'&&<button type="button" onClick={()=>copy(r)}>Salin ke draf berikutnya</button>}</div>
    {!!r.history?.length&&<details><summary>Riwayat</summary>{r.history.map((x,i)=><p key={i}>{eventTitles[x.action]??x.action} · {tglTs(x.created_at)}{x.reason?' · '+x.reason:''}</p>)}</details>}
