@@ -51,8 +51,8 @@ test('posted statements reconcile and cannot pass with missing, corrupt, unsafe 
   `);
   const existing=readFileSync(join(migrations,'20261209124003_finance_workspace.sql'),'utf8');
   await db.exec(existing.split('create function prasara_private.finance_period(')[0]);
-  await db.exec(readFileSync(join(migrations,'20261209134425_finance_statement_validation.sql'),'utf8'));
-  await db.exec(readFileSync(join(migrations,'20261209134431_finance_statement_account_sources.sql'),'utf8'));
+  await db.exec(readFileSync(join(migrations,'20261209135229_finance_statement_validation.sql'),'utf8'));
+  await db.exec(readFileSync(join(migrations,'20261209135235_finance_statement_account_sources.sql'),'utf8'));
   const evidence = async (scope,account=null,from='2026-01-01',to='2026-01-31',branch=null,business=K) =>
     (await db.query('select public.finance_statement_account_rows($1,$2,$3,$4,$5,$6,25,0) r',[business,from,to,branch,scope,account])).rows[0].r;
   const report = async (from='2026-01-01',to='2026-01-31',branch=null,business=K) =>
