@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createVisualReviewGate, createVisualSessionGate, liveVisualCrop } from '../lib/kasir-visual-session.mjs';
+import { createVisualReviewGate, liveVisualFrameMarker, createVisualSessionGate, liveVisualCrop } from '../lib/kasir-visual-session.mjs';
 
 const rect = (left,top,width,height) => ({left,top,width,height,right:left+width,bottom:top+height});
 const choice = id => ({productId:id,product:{id}});
@@ -56,4 +56,22 @@ test('first OCR waits for candidate thumbnails and a second scan before allowing
   assert.equal(gate.allow(suggestion,false,3),false);
   assert.equal(gate.allow(suggestion,false,4),true);
   assert.equal(gate.allow(result('certain','a'),false,5),true);
+});
+
+test('alternating unreadable OCR frame does not discard a real near-term candidate',()=>{
+ const gate=createVisualReviewGate();
+ assert.equal(gate.allow(result('suggestions','a'),false,1),false);
+ assert.equal(gate.allow(result('none'),false,2),true);
+ assert.equal(gate.allow(result('suggestions','a'),false,3),true);
+ gate.reset();
+ assert.equal(gate.allow(result('suggestions','a'),false,4),false);
+ for(let i=5;i<8;i++)gate.allow(result('none'),false,i);
+ assert.equal(gate.allow(result('suggestions','a'),false,8),false);
+});
+test('Safari media time still advances when its decoded frame count is frozen',()=>{
+ const video={currentTime:1,getVideoPlaybackQuality:()=>({totalVideoFrames:1})};
+ const a=liveVisualFrameMarker(video);
+ assert.equal(liveVisualFrameMarker(video),a);
+ video.currentTime=1.45;
+ assert.notEqual(liveVisualFrameMarker(video),a);
 });

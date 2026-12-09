@@ -73,3 +73,18 @@ test('confusable arbitrary variants block auto even if colors or layout favor a 
   assert.equal(view('Roti Acme Galaxy 25 g',red,ctx).kind,'suggestions');
   assert.notEqual(view('Roti Acme Galaxi 22,5 g',red,ctx).kind,'certain');
 });
+
+test('OCR from the submitted Good Day frame still produces actual catalogue suggestions',()=>{
+ const coffee=[
+  {id:'moca',name:'GOOD DAY FREEZE MOCAFRIO'},
+  {id:'hazel',name:'Good Day Freeze Hazelnut Macchiato 30 g'},
+ ];
+ const ctx={products:coffee,signatures:{}};
+ for(const captured of ['GoodDay)', '(Good|Dau}+', 'MOCAFRIO']){
+   const out=view(captured,null,ctx);
+   assert.equal(out.kind,'suggestions',captured);
+   assert.ok(out.choices.some(c=>c.productId==='moca'),captured);
+ }
+ assert.equal(view('Good Dau Freeze Mocafrio',red,{...ctx,signatures:{moca:red}}).kind,'suggestions');
+ assert.equal(view('warna merah tanpa tulisan produk', null,ctx).kind,'none');
+});

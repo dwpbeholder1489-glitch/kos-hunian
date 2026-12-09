@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { mediaUrl } from '@/lib/media';
 import { createLiveTextReader } from '@/lib/product-photo-ocr';
 import { buildVisualSignature, visualDistance, matchLiveVisual } from '@/lib/kasir-visual-match.mjs';
-import { createVisualReviewGate, createVisualSessionGate, liveVisualCrop } from '@/lib/kasir-visual-session.mjs';
+import { createVisualReviewGate, createVisualSessionGate, liveVisualCrop, liveVisualFrameMarker } from '@/lib/kasir-visual-session.mjs';
 
 const FRAME_DELAY = 430;
 const CATALOG_LIMIT = 128;
@@ -124,7 +124,7 @@ export default function useLiveVisualProduct({enabled,video,products,thumbs,scop
     const key = storageKey(scope);
     const state = {scope,key, gate:createVisualSessionGate(visualDistance), review:createVisualReviewGate(), learned:loadLearned(key), pending:null, dismissed:null, lastEmitted:''};
     runtime.current = state;
-    let reader, timer, lastMarker = null, loading = 0;
+    let reader, timer, lastMarker = null, loading = 0, readCount=0;
     let canvas, context, small, rc;
     setError('');
     setStatus('Menyiapkan pemindai visual…');
@@ -183,8 +183,7 @@ export default function useLiveVisualProduct({enabled,video,products,thumbs,scop
       if (!active()) return;
       if (document.visibilityState === 'hidden' || isPaused(latest.current.paused) || video.readyState < 2
           || !(video.videoWidth > 0 && video.videoHeight > 0)) { later(220); return; }
-      const frames = video.getVideoPlaybackQuality?.().totalVideoFrames;
-      const marker = frames > 0 ? 'f'+frames : Number.isFinite(video.currentTime) ? 't'+video.currentTime : null;
+      const marker = liveVisualFrameMarker(video);
       if (marker == null || marker === lastMarker) { later(190); return; }
       lastMarker = marker;
       try {
@@ -200,7 +199,11 @@ export default function useLiveVisualProduct({enabled,video,products,thumbs,scop
         small.height = Math.max(1,Math.round(canvas.height*scale));
         rc.drawImage(canvas,0,0,small.width,small.height);
         const signature = buildVisualSignature(rc.getImageData(0,0,small.width,small.height));
-        const text = await reader.read(canvas,{x:0,y:0,width:canvas.width,height:canvas.height});
+        const focused=readCount++%3===2;
+        const area=focused
+          ? {x:Math.floor(canvas.width*.08),y:0,width:Math.floor(canvas.width*.84),height:Math.floor(canvas.height*.78)}
+          : {x:0,y:0,width:canvas.width,height:canvas.height};
+        const text = await reader.read(canvas,area);
         if (!active() || isPaused(latest.current.paused) || document.visibilityState === 'hidden') { later(220); return; }
         const currentThumbs = latest.current.thumbs || {};
         const validProducts = (latest.current.products || []).filter(product => product.active !== false && product.active !== 0 && product.is_active !== false);
@@ -218,7 +221,10 @@ export default function useLiveVisualProduct({enabled,video,products,thumbs,scop
         if (waitingForThumbs) state.gate.clearStreak();
         const accepted = waitingForThumbs ? null : state.gate.evaluate(result,signature,marker);
         if (state.review.allow(result,waitingForThumbs,marker) && accepted) emit(accepted,signature);
-        setStatus(accepted?.kind === 'certain' ? 'Kemasan cocok' : accepted?.kind === 'suggestions' ? 'Periksa pilihan produk' : 'Arahkan kamera ke bagian depan kemasan');
+        setStatus(accepted?.kind === 'certain' ? 'Kemasan cocok'
+          : state.pending ? 'Periksa pilihan produk'
+          : result.choices.length ? 'Mencocokkan tulisan dan foto katalog…'
+          : 'Arahkan kamera ke bagian depan kemasan');
         later(FRAME_DELAY);
       } catch {
         if (active()) {
