@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { useKos } from '@/components/KosProvider';
+import { educationDuration, educationQuota } from '@/lib/education-defaults.mjs';
 import { canArea } from '@/lib/business';
 import { angka, errMsg, rp, tgl } from '@/lib/format';
 import { DataTable, FilterToolbar } from '@/components/Page';
@@ -146,7 +147,8 @@ function PackageFields({ value, onChange }) {
 }
 
 function PackageForm({kosId,item,programs,onClose,onSaved}) {
-  const [value,setValue] = useState({...packageDefaults,...item,program_id:item.program_id || ''});
+  const {kos}=useKos();
+  const [value,setValue] = useState(()=>({...packageDefaults,sessions:educationQuota(kos?.edu_settings,packageDefaults.sessions),...item,program_id:item.program_id || ''}));
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
   const save = async (event) => {
@@ -169,8 +171,11 @@ function PackageForm({kosId,item,programs,onClose,onSaved}) {
 }
 
 function ProgramForm({kosId,program,onClose,onSaved}) {
-  const [value,setValue] = useState({...programDefaults,...program});
-  const [packageData,setPackage] = useState(packageDefaults);
+  const {kos}=useKos();
+  const settings=kos?.edu_settings;
+  const unit=String(settings?.learning_unit || 'Sesi').toLowerCase();
+  const [value,setValue] = useState(()=>({...programDefaults,sessions:educationQuota(settings,programDefaults.sessions),minutes:educationDuration(settings,programDefaults.minutes),...program}));
+  const [packageData,setPackage] = useState(()=>({...packageDefaults,sessions:educationQuota(settings,packageDefaults.sessions)}));
   const [addPackage,setAddPackage] = useState(false);
   const [step,setStep] = useState(0);
   const [busy,setBusy] = useState(false);
@@ -196,7 +201,7 @@ function ProgramForm({kosId,program,onClose,onSaved}) {
       {step === 0 && <>
         <EducationPanel title="Informasi Program" icon="/layanan">{input('name','Nama program *',{required:true,maxLength:120})}{input('level','Level / tingkatan',{maxLength:80})}{text('description','Deskripsi program *',{required:true,rows:3,maxLength:3000})}</EducationPanel>
         <EducationPanel title="Pengaturan Program">
-          <div className={styles.pair}>{input('sessions','Jumlah sesi *',{required:true,type:'number',min:1,max:500})}{input('minutes','Durasi per sesi (menit) *',{required:true,type:'number',min:1,max:720})}</div>
+          <div className={styles.pair}>{input('sessions','Jumlah '+unit+' *',{required:true,type:'number',min:1,max:500})}{input('minutes','Durasi per '+unit+' (menit) *',{required:true,type:'number',min:1,max:720})}</div>
           {input('capacity','Kapasitas per kelas *',{required:true,type:'number',min:1,max:10000})}
           {text('requirements','Target usia & persyaratan',{rows:2,maxLength:2000})}
           <label className="row"><input type="checkbox" checked={value.active} onChange={(e) => setValue({...value,active:e.target.checked})}/> Status program aktif</label>

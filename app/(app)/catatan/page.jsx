@@ -14,7 +14,7 @@ import NavIcon from '@/components/NavIcon';
 import { categories, detailTabs, latestProgress, ParticipantAvatar, ParticipantNav, ParticipantSummary, saveParticipantPhoto, statusOf, useRelated } from './ParticipantViews';
 import { angka, errMsg, tgl } from '@/lib/format';
 import { uid } from '@/lib/retail';
-import { canArea, isEducation, roleOf } from '@/lib/business';
+import { canArea, educationModuleOff, isEducation, roleOf } from '@/lib/business';
 import { withApproval } from '@/lib/approval';
 import { useBuilder, fieldsOf, statusesOf, statusById, show, initialData, outData, FieldInput, nextSteps, waktu, umur } from '@/lib/builder';
 
@@ -59,16 +59,17 @@ export default function Catatan() {
   const [archived, setArchived] = useState(false);
   const [form, setForm] = useState(null); // { rec? }
   const [open, setOpen] = useState(null);
-  const objects = cfg ? cfg.objects.filter((o) => o.active) : [];
   const education = isEducation(kos);
+  const objects = cfg ? cfg.objects.filter((o) => o.active && !educationModuleOff(kos,'/catatan/'+o.key)) : [];
+  const participantLabel=education ? (kos.edu_settings?.participant_label || 'Peserta') : 'Peserta';
   const participantKey = objects.find((item) => participantKeys.includes(item.key))?.key;
-  const progressRecords = useRelated(kosId, cfg, education && participantKeys.includes(jenis), evaluationKeys, ver);
+  const progressRecords = useRelated(kosId, cfg, education && participantKeys.includes(jenis) && !educationModuleOff(kos,'/catatan/evaluasi'), evaluationKeys, ver);
   useEffect(() => {
-    if (!cfg || obj) return;
+    if (!cfg || (obj && objects.some((o)=>o.id===obj))) return;
     const want = jenis || search.get('jenis');
     setObj((objects.find((o) => o.key === want) || objects.find((o) => o.workflow) || objects[0])?.id || null);
 
-  }, [cfg]);
+  }, [cfg,kos?.edu_settings]);
   useEffect(() => {
     setOpen(requestedForm ? null : requestedRecord);
     setForm(requestedForm ? {} : null);
@@ -91,7 +92,7 @@ export default function Catatan() {
   if (cfg.ws?.status !== 'aktif') return (
     <div className="stack"><h2>Catatan</h2>
       <div className="notice">Bisnis ini belum diaktifkan. {canArea(kos, 'settings') ? <>Tampilannya sudah disiapkan sesuai jenis usaha — buka <Link href="/konfirmasi">Pusat Konfirmasi</Link> lalu tekan <b>Aktifkan</b>. Mengubah isi di <Link href="/builder">Business Builder</Link> tidak wajib.</> : 'Minta pemilik mengaktifkan bisnis di Pusat Konfirmasi.'}</div></div>);
-  const o = cfg.objects.find((x) => x.id === obj);
+  const o = objects.find((x) => x.id === obj);
   if (!o) return <Empty title="Belum ada jenis data" text="Tambahkan di Business Builder." />;
   const peserta = education && participantKeys.includes(o.key);
   const fields = fieldsOf(cfg, o.id).filter((f) => !f.hidden_roles?.includes(roleOf(kos)));
@@ -126,9 +127,9 @@ export default function Catatan() {
   return (
     <Container className={peserta ? styles.listShell : 'stack'}>
       {peserta ? <>
-        <ModuleHero title="Peserta" desc="Kelola peserta, kelas, dan perkembangan belajar."
+        <ModuleHero title={participantLabel} desc="Kelola peserta, kelas, dan perkembangan belajar."
           art="karyawan" help="peserta"/>
-        <ModuleActions items={[!archived && { key:'baru', label:'Tambah Peserta', icon:'plus', primary:true, onClick:() => setForm({}) }]}/>
+        <ModuleActions items={[!archived && { key:'baru', label:'Tambah '+participantLabel, icon:'plus', primary:true, onClick:() => setForm({}) }]}/>
       </> : <PageHeader title={<>{o.icon} {o.name}</>} help={<PageHelp page="catatan"/>}
         actions={!archived ? <button className="primary" onClick={() => setForm({})}>+ {o.name}</button> : null}/>}
       {peserta && rows && <ParticipantSummary rows={rows} cfg={cfg}/>}
@@ -306,7 +307,7 @@ function RecordForm({ attendanceClass, attendanceSession, defaults, peserta, kos
 
 function RecordDetail({ peserta, kos, cfg, id, expectedObject, refs, onClose, onEdit, onChanged }) {
   const { ver } = useKos();
-  const related = useRelated(kos.id,cfg,peserta,canArea(kos,'finance') ? relationshipKeys : operationalKeys,ver);
+  const related = useRelated(kos.id,cfg,peserta,(canArea(kos,'finance') ? relationshipKeys : operationalKeys).filter((key)=>!educationModuleOff(kos,'/catatan/'+key)),ver);
   const [admission,setAdmission] = useState(null);
   useEffect(() => {
     if (!peserta) return;
@@ -401,7 +402,7 @@ function RecordDetail({ peserta, kos, cfg, id, expectedObject, refs, onClose, on
             ['sertifikat','Sertifikat',certificates.length ? `${certificates.length} tersedia` : 'Belum tersedia','/layanan'],
           ].map(([key,label,value,icon]) => <button key={key} onClick={() => setTab(key)}><NavIcon name={icon} size={22}/><span><small>{label}</small><b>{value}</b>{key === 'evaluasi' && latest != null && <progress aria-label="Progres belajar" max={100} value={latest}/>}</span></button>)}</div>
           <div className={styles.detailMenu}>{categories.map(detailMenu)}</div>
-          <Link href={'/chat?peserta='+rec.id}>Buka Komunikasi Peserta</Link>
+          {!educationModuleOff(kos,'/chat')&&<Link href={'/chat?peserta='+rec.id}>Buka Komunikasi Peserta</Link>}
         </>}
         {tab === 'lainnya' && <div className={styles.detailMenu}>{[...categories,['sertifikat','Sertifikat','Bukti kelulusan dan pencapaian','/layanan','gold']].map(detailMenu)}</div>}
         {tab === 'history' && history}

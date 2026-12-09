@@ -3,6 +3,7 @@ import {useEffect,useState} from 'react';
 import Link from 'next/link';
 import {useSearchParams} from 'next/navigation';
 import {useKos} from '@/components/KosProvider';
+import {educationFeatureEnabled} from '@/lib/education-settings.mjs';
 import NavIcon from '@/components/NavIcon';
 import Lampiran from '@/components/Lampiran';
 import {ModulePage,ModuleHero,ModuleActions} from '@/components/ModulePage';
@@ -34,7 +35,11 @@ function LessonRow({item,onOpen}) {
 }
 
 export default function Materials() {
-  const {kosId,ver,bump}=useKos();
+  const {kosId,kos,ver,bump}=useKos();
+  const materialsOn=educationFeatureEnabled(kos?.edu_settings,'materials');
+  const assignmentsOn=educationFeatureEnabled(kos?.edu_settings,'assignments');
+  const allowedModes=modes.filter(([key])=>(key!=='tasks'||assignmentsOn)&&(!['program','lesson'].includes(key)||materialsOn));
+  const availableKind=(kind)=>assessment({kind})?assignmentsOn:materialsOn;
   const search=useSearchParams();
   const qp=search.get('program')||'', ql=search.get('buka'), qs=search.get('sesi')||'', qi=search.get('pengajar')||'';
   const qn=search.get('baru'), qt=search.get('tab');
@@ -45,9 +50,9 @@ export default function Materials() {
   const [q,setQ]=useState('');
   const [author,setAuthor]=useState(qi);
   useEffect(()=>{
-    setProgram(qp);setAuthor(qi);setMode(qt==='tugas'?'tasks':qp&&!qs?'program':'all');
-    setSheet(ql?{type:'detail',id:ql}:qn?{type:'edit',item:{program_id:qp,session_id:qs}}:null);
-  },[qp,ql,qn,qt,qs,qi]);
+    setProgram(qp);setAuthor(qi);setMode(qt==='tugas'&&assignmentsOn?'tasks':qp&&!qs&&materialsOn?'program':'all');
+    setSheet(ql?{type:'detail',id:ql}:qn?{type:'edit',item:{program_id:qp,session_id:qs,kind:(!materialsOn||qt==='tugas'&&assignmentsOn)?'Tugas':'Teks'}}:null);
+  },[qp,ql,qn,qt,qs,qi,materialsOn,assignmentsOn]);
   useEffect(()=>{
     let current=true;
     if(kosId) supabase.rpc('edu_material_catalog',{p_kos:kosId}).then((r)=>{if(current)setResult(r);});
@@ -57,7 +62,7 @@ export default function Materials() {
   if(!result?.data)return <Loading/>;
   const data=result.data;
   const needle=q.trim().toLowerCase();
-  const tally=data.lessons;
+  const tally=data.lessons.filter((l)=>availableKind(l.kind));
   const includes=(...list)=>list.some((v)=>String(v||'').toLowerCase().includes(needle));
   const filtered=tally.filter((l)=>(!program||l.program_id===program)&&(!qs||l.session_id===qs)&&(!author||l.instructor===author)
     &&(mode!=='draft'||l.state==='Draf')&&(mode!=='tasks'||assessment(l))&&(mode!=='lesson'||!assessment(l))
@@ -65,21 +70,21 @@ export default function Materials() {
   const programs=data.programs.filter((p)=>(!program||p.id===program)&&(!needle||includes(p.name)||filtered.some((l)=>l.program_id===p.id)
     ||data.chapters.some((c)=>c.program_id===p.id&&includes(c.title))));
   const open=(id)=>setSheet({type:'detail',id});
-  const add=(p=program,c='')=>setSheet({type:'edit',item:{program_id:p,chapter_id:c,session_id:qs,instructor:author}});
+  const add=(p=program,c='')=>setSheet({type:'edit',item:{program_id:p,chapter_id:c,session_id:qs,instructor:author,kind:(!materialsOn||mode==='tasks')?'Tugas':'Teks'}});
   const close=()=>setSheet(null);
   const selectProgram=(id)=>{setProgram(id);setMode('program');};
   return <ModulePage>
     <ModuleHero title="Materi Pelatihan" desc="Kelola kurikulum, panduan praktik, tugas, dan sumber belajar peserta." art="media" help="materi-pendidikan"/>
     <ModuleActions items={[
-      {key:'add',label:'Tambah Materi',icon:'plus',primary:true,onClick:()=>add()},
-      {key:'chapter',label:'Tambah Bab',icon:'/buku-besar',onClick:()=>setSheet({type:'chapter',item:{program_id:program}})},
-      {key:'old',label:'Catatan Materi Lama',icon:'/catatan',href:base+'?lama=1'},
+      {key:'add',label:(!materialsOn||mode==='tasks')?'Tambah Tugas / Ujian':'Tambah Materi',icon:'plus',primary:true,onClick:()=>add()},
+      materialsOn&&{key:'chapter',label:'Tambah Bab',icon:'/buku-besar',onClick:()=>setSheet({type:'chapter',item:{program_id:program}})},
+      materialsOn&&assignmentsOn&&{key:'old',label:'Catatan Materi Lama',icon:'/catatan',href:base+'?lama=1'},
     ]}/>
     <EducationStats items={[
       ['Program',data.programs.length,'/layanan','green'],['Materi',tally.length,'/buku-besar','blue'],['Video',tally.filter((a)=>a.kind==='Video').length,'play','purple'],
       ['Terbit',tally.filter((a)=>a.state==='Terbit').length,'/persetujuan','green'],['Draf',tally.filter((a)=>a.state==='Draf').length,'/catatan','gold'],
     ]}/>
-    <EducationTabs tabs={modes} active={mode} onChange={setMode}/>
+    <EducationTabs tabs={allowedModes} active={mode} onChange={setMode}/>
     <div className={styles.filters}>
       <Field label="Cari materi atau bab"><input type="search" value={q} onChange={(e)=>setQ(e.target.value)}/></Field>
       <Field label="Program"><select value={program} onChange={(e)=>setProgram(e.target.value)}><option value="">Semua program</option>
@@ -88,7 +93,7 @@ export default function Materials() {
         {[...new Set([...data.instructors,...tally.map((l)=>l.instructor),author])].filter(Boolean).sort().map((name)=><option key={name}>{name}</option>)}</select></Field>
     </div>
     {qs&&<Link href={'/catatan/sesi?buka='+qs}>← Kembali ke sesi</Link>}
-    {(mode==='program'||(mode==='all'&&!program&&!qs&&!needle&&!author))?<div className={styles.grid}>
+    {materialsOn&&(mode==='program'||(mode==='all'&&!program&&!qs&&!needle&&!author))?<div className={styles.grid}>
       {!programs.length&&<Empty title="Belum ada program yang sesuai"><Link href="/program-paket">Buka Program & Paket</Link></Empty>}
       {programs.map((p)=>{
         const lessons=filtered.filter((l)=>l.program_id===p.id);
@@ -118,10 +123,11 @@ export default function Materials() {
       {filtered.map((l)=><LessonRow key={l.id} item={l} onOpen={open}/>)}
       {!filtered.length&&<Empty title="Belum ada materi yang cocok" text="Ubah filter pencarian atau tambahkan materi untuk program ini."/>}
     </EducationPanel>}
-    {sheet?.type==='chapter'&&<ChapterForm key={sheet.item.id||'new'} initial={sheet.item} programs={data.programs} onClose={close}
+    {materialsOn&&sheet?.type==='chapter'&&<ChapterForm key={sheet.item.id||'new'} initial={sheet.item} programs={data.programs} onClose={close}
       onSave={(id)=>{selectProgram(id);close();bump();}}/>}
-    {sheet?.type==='edit'&&<LessonForm key={sheet.item.id||'new'} initial={sheet.item} catalog={data} onClose={close} onSave={(id)=>{open(id);bump();}}/>}
-    {sheet?.type==='detail'&&<LessonDetail key={sheet.id} id={sheet.id} catalog={data} initialTab={search.has('progres')?'progress':'content'} onClose={close} onEdit={(item)=>setSheet({type:'edit',item})}/>}
+    {sheet?.type==='edit'&&availableKind(sheet.item.kind)&&<LessonForm permittedKinds={kinds.filter(availableKind)} key={sheet.item.id||'new'} initial={sheet.item} catalog={data} onClose={close} onSave={(id)=>{open(id);bump();}}/>}
+    {sheet?.type==='detail'&&!tally.some((l)=>l.id===sheet.id)&&<div className="notice" role="status">Materi tidak tersedia atau modulnya dinonaktifkan.</div>}
+    {sheet?.type==='detail'&&tally.some((l)=>l.id===sheet.id)&&<LessonDetail key={sheet.id} id={sheet.id} catalog={data} initialTab={search.has('progres')?'progress':'content'} onClose={close} onEdit={(item)=>setSheet({type:'edit',item})}/>}
   </ModulePage>;
 }
 
@@ -150,7 +156,7 @@ function ChapterForm({initial,programs,onClose,onSave}) {
   </Sheet>;
 }
 
-function LessonForm({initial,catalog,onClose,onSave}) {
+function LessonForm({initial,catalog,onClose,onSave,permittedKinds=kinds}) {
   const {kosId,bump}=useKos();
   const [id,setId]=useState(initial.id||null);
   const [data,setData]=useState({...blank,...Object.fromEntries(Object.entries(initial).filter(([,v])=>v!=null))});
@@ -166,6 +172,7 @@ function LessonForm({initial,catalog,onClose,onSave}) {
   const save=async(draftOnly)=>{
     if(busy)return;
     if(!data.title.trim())return setError('Isi judul materi.');
+    if(!permittedKinds.includes(data.kind))return setError('Jenis materi ini dinonaktifkan.');
     setBusy(true);setError('');
     const publish=mode==='draft'||draftOnly?'':mode==='scheduled'?release+':00+07:00':initial.published_at&&Date.parse(initial.published_at)<=Date.now()?initial.published_at:new Date().toISOString();
     const {data:saved,error}=await supabase.rpc('edu_lesson_save',{p_kos:kosId,p_id:id,p:{...data,published_at:publish}});
@@ -186,7 +193,7 @@ function LessonForm({initial,catalog,onClose,onSave}) {
         {select('program_id','Program',catalog.programs,'Pilih program',true)}
         {select('chapter_id','Bab / Modul',forProgram(catalog.chapters),'Tanpa bab')}
         {input('title','Judul materi',{required:true,maxLength:120})}
-        <Field label="Jenis materi"><select value={data.kind} onChange={(e)=>update('kind',e.target.value)}>{kinds.map((k)=><option key={k}>{k}</option>)}</select></Field>
+        <Field label="Jenis materi"><select value={data.kind} onChange={(e)=>update('kind',e.target.value)}>{permittedKinds.map((k)=><option key={k}>{k}</option>)}</select></Field>
         <Field label="Deskripsi singkat"><textarea rows={3} maxLength={1000} value={data.description} onChange={(e)=>update('description',e.target.value)}/></Field>
       </EducationPanel>}
       {step===1&&<EducationPanel title="Konten & Sumber Belajar" icon="/media">

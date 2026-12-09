@@ -6,6 +6,7 @@ import { supabase } from '@/lib/supabase';
 import { canArea } from '@/lib/business';
 import { angka, errMsg, tglTs, today } from '@/lib/format';
 import { useKos } from '@/components/KosProvider';
+import { educationMethods } from '@/lib/education-defaults.mjs';
 import { ModulePage, ModuleHero, ModuleActions, ModuleNote } from '@/components/ModulePage';
 import { EducationFacts, EducationPanel, EducationStats, EducationSteps, EducationTabs, registrationNumber } from '@/components/Education';
 import { DataTable, FilterToolbar } from '@/components/Page';
@@ -17,7 +18,6 @@ import styles from '@/components/Education.module.css';
 
 const statuses = ['Aktif','Akan Mulai','Selesai'];
 const kinds = ['Kelompok','Privat 1:1','Rombongan belajar','Batch','Angkatan','Tim olahraga','Kelas online'];
-const methods = ['Tatap muka','Online','Hibrida'];
 const days = ['Sen','Sel','Rab','Kam','Jum','Sab','Min'];
 const defaults = {name:'',program_id:'',kind:'Kelompok',method:'Tatap muka',capacity:10,status:'Aktif',trainer:'',location:'',period:'',description:'',days:[],start_time:'',end_time:'',participants:[]};
 const chip = (status) => <span className={`chip ${status === 'Aktif' ? 'good' : status === 'Akan Mulai' ? 'info' : 'void'}`}>{status}</span>;
@@ -106,10 +106,17 @@ export default function Classes() {
 }
 
 function ClassForm({initial,programs,participants,onClose,onSaved}) {
-  const {kosId} = useKos();
+  const {kosId,kos} = useKos();
+  const settings=kos?.edu_settings;
   const editing = Boolean(initial.id);
-  const [data,setData] = useState(() => ({...defaults,...Object.fromEntries(Object.entries(initial).filter(([,value]) => value != null)),
-    capacity:initial.capacity ?? programs.find((p) => p.id === initial.program_id)?.capacity ?? defaults.capacity}));
+  const preferredKind=kinds.includes(settings?.class_mode)?settings.class_mode:defaults.kind;
+  const [data,setData] = useState(() => {
+    const kind=initial.kind??preferredKind;
+    const methods=educationMethods(settings);
+    return {...defaults,period:settings?.academic_period || '',...Object.fromEntries(Object.entries(initial).filter(([,value]) => value != null)),kind,
+      method:initial.method ?? (kind==='Kelas online'?'Online':methods[0]),
+      capacity:initial.capacity ?? (kind==='Privat 1:1'?1:(programs.find((p) => p.id === initial.program_id)?.capacity ?? defaults.capacity))};
+  });
   const [step,setStep] = useState(0);
   const [error,setError] = useState('');
   const [busy,setBusy] = useState(false);
@@ -150,7 +157,7 @@ function ClassForm({initial,programs,participants,onClose,onSaved}) {
             {programs.filter((p) => p.active || p.id === data.program_id).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select></Field>
           {!programs.some((p) => p.active) && <Link href="/program-paket?baru=1">Buat program aktif →</Link>}
-          <div className={styles.pair}>{select('kind','Tipe kelas',kinds)}{select('method','Metode pembelajaran',methods)}</div>
+          <div className={styles.pair}>{select('kind','Tipe kelas',kinds)}{select('method','Metode pembelajaran',educationMethods(settings,data.method))}</div>
           <div className={styles.pair}>{input('capacity','Kapasitas peserta *',{required:true,type:'number',min:1,max:10000,readOnly:data.kind === 'Privat 1:1'})}{select('status','Status kelas',statuses)}</div>
           {input('period','Periode / angkatan',{maxLength:120,placeholder:'Contoh: Okt–Des 2026'})}
           <Field label="Deskripsi kelas"><textarea rows={3} maxLength={2000} value={data.description} onChange={(e) => change('description',e.target.value)}/></Field>

@@ -24,12 +24,15 @@ export const initials = (name) => String(name || '').trim().split(/\s+/).slice(0
 export const registrationNumber = (number) => 'REG-' + String(number).padStart(5,'0');
 
 const labels = ['Data Calon Peserta','Program & Jadwal','Konfirmasi'];
-export function useAdmissionForm(catalog, submit, initialPackage='', initialSession=null, validatePhoto) {
+export function useAdmissionForm(catalog, submit, initialPackage='', initialSession=null, validatePhoto, preferences) {
+  const requireGuardian=preferences?.require_guardian!==false;
+  const participantLabel=preferences?.participant_label || 'Peserta';
+  const extraFields=Array.isArray(preferences?.extra_fields)?preferences.extra_fields:[];
   const [step,setStep] = useState(0);
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
   const [requestKey,setRequestKey] = useState('');
-  const [data,setData] = useState({name:'',gender:'',birth:'',guardian:'',phone:'',email:'',relation:'',address:'',note:'',package_id:initialPackage,class_id:initialSession?.class_id||'',session_id:initialSession?.id||'',consent:false,website:''});
+  const [data,setData] = useState({name:'',gender:'',birth:'',guardian:'',phone:'',email:'',relation:'',address:'',note:'',package_id:initialPackage,class_id:initialSession?.class_id||'',session_id:initialSession?.id||'',consent:false,website:'',extra:{}});
   useEffect(() => setRequestKey(crypto.randomUUID()),[]);
   const pack = catalog.packages.find((p) => p.id === data.package_id);
   const program = catalog.programs.find((p) => p.id === pack?.program_id);
@@ -39,40 +42,57 @@ export function useAdmissionForm(catalog, submit, initialPackage='', initialSess
     setError('');
     setData((previous) => ({...previous,[key]:value,...(key === 'package_id' ? {class_id:'',session_id:''} : key === 'class_id' ? {session_id:''} : {})}));
   };
+  const changeExtra=(key,value)=>{
+    setError('');
+    setData((previous)=>({...previous,extra:{...previous.extra,[key]:value}}));
+  };
   const next = async (event) => {
     event.preventDefault();
     if (busy) return;
     const photoError=step===0&&validatePhoto?.();
     if(photoError)return setError(photoError);
-    if (step === 0 && (!data.name.trim() || !data.gender || !data.birth || !data.guardian.trim() || !data.phone.trim())) return setError('Lengkapi nama, tanggal lahir, jenis kelamin, dan kontak wali.');
+    if (step===0) {
+      if(!data.name.trim()||!data.phone.trim()) return setError('Lengkapi nama dan nomor kontak.');
+      if(requireGuardian&&(!data.gender||!data.birth||!data.guardian.trim())) return setError('Lengkapi tanggal lahir, jenis kelamin, dan kontak wali.');
+      const missing=extraFields.find((field)=>field.required&&(data.extra[field.key]==null||String(data.extra[field.key]).trim()===''));
+      if(missing)return setError('Lengkapi '+missing.label+'.');
+    }
     if (step === 1 && !pack) return setError('Pilih paket untuk melanjutkan.');
     if (step < 2) { setError(''); setStep(step+1); return; }
     if (!requestKey) return;
     setError('');
     setBusy(true);
-    try { await submit({...data,request_key:requestKey,expected_price:pack.effective_price}); }
+    try { await submit({...data,extra:Object.fromEntries(Object.entries(data.extra).filter(([,v])=>v!==''&&v!=null)),request_key:requestKey,expected_price:pack.effective_price}); }
     catch (failure) { setError(failure.message); } finally { setBusy(false); }
   };
-  return {step,busy,error,data,change,next,back:() => { setError(''); setStep(step-1); },pack,program,cls,session};
+  return {step,busy,error,data,change,changeExtra,extraFields,requireGuardian,participantLabel,next,back:() => { setError(''); setStep(step-1); },pack,program,cls,session};
 }
 export function AdmissionForm({ id, form, catalog, portal = false, photoInput }) {
-  const {step,error,data,change,next,pack,program,cls,session} = form;
+  const {step,error,data,change,changeExtra,extraFields,requireGuardian,participantLabel,next,pack,program,cls,session} = form;
   const input = (name,label,opts = {}) => <Field label={label}><input {...opts} value={data[name]} onChange={(event) => change(name,event.target.value)}/></Field>;
   return <form id={id} className={styles.screen} onSubmit={next}>
-    <EducationSteps labels={labels} step={step}/>
+    <EducationSteps labels={['Data Calon '+participantLabel,...labels.slice(1)]} step={step}/>
     {step === 0 && <>
-      <EducationPanel title="Data Calon Peserta" icon="/penghuni">
+      <EducationPanel title={'Data Calon '+participantLabel} icon="/penghuni">
         {portal&&photoInput}
         {!portal&&photoInput ? <div className={styles.photoRow}>{photoInput}{input('name','Nama lengkap *',{required:true,maxLength:120,autoComplete:'off'})}</div> : input('name','Nama lengkap *',{required:true,maxLength:120,autoComplete:'off'})}
-        <div className={styles.pair}><Field label="Jenis kelamin *"><select required value={data.gender} onChange={(e) => change('gender',e.target.value)}><option value="">Pilih</option><option>Perempuan</option><option>Laki-laki</option></select></Field>
-          {input('birth','Tanggal lahir *',{required:true,type:'date',max:new Date().toISOString().slice(0,10)})}</div>
+        <div className={styles.pair}><Field label={'Jenis kelamin'+(requireGuardian?' *':' (opsional)')}><select required={requireGuardian} value={data.gender} onChange={(e) => change('gender',e.target.value)}><option value="">Pilih</option><option>Perempuan</option><option>Laki-laki</option></select></Field>
+          {input('birth','Tanggal lahir'+(requireGuardian?' *':' (opsional)'),{required:requireGuardian,type:'date',max:new Date().toISOString().slice(0,10)})}</div>
       </EducationPanel>
-      <EducationPanel title="Kontak & Wali" icon="/karyawan">
-        {input('guardian','Nama orang tua / wali *',{required:true,maxLength:120})}{input('phone','No. HP / WhatsApp *',{required:true,type:'tel',maxLength:24})}
-        <Field label="Hubungan dengan peserta"><select value={data.relation} onChange={(e) => change('relation',e.target.value)}><option value="">Pilih</option><option>Ibu</option><option>Ayah</option><option>Wali</option><option>Lainnya</option></select></Field>
+      <EducationPanel title={requireGuardian?"Kontak & Wali":"Kontak Pendaftar"} icon="/karyawan">
+        {requireGuardian&&input('guardian','Nama orang tua / wali *',{required:true,maxLength:120})}{input('phone','No. HP / WhatsApp *',{required:true,type:'tel',maxLength:24})}
+        {requireGuardian&&<Field label={"Hubungan dengan "+participantLabel.toLowerCase()}><select value={data.relation} onChange={(e) => change('relation',e.target.value)}><option value="">Pilih</option><option>Ibu</option><option>Ayah</option><option>Wali</option><option>Lainnya</option></select></Field>}
         {input('email','Email (opsional)',{type:'email',maxLength:160})}
       </EducationPanel>
       <EducationPanel title="Alamat"><Field label="Alamat calon peserta"><textarea maxLength={500} rows={2} value={data.address} onChange={(e) => change('address',e.target.value)}/></Field></EducationPanel>
+      {!!extraFields.length&&<EducationPanel title="Informasi Tambahan" icon="/catatan">
+        {extraFields.map((f)=><Field key={f.key} label={f.label+(f.required?' *':'')}>
+          {f.kind==='boolean'?<select required={f.required} value={String(data.extra[f.key]??'')} onChange={(e)=>changeExtra(f.key,e.target.value===''?'':e.target.value==='true')}>
+            <option value="">Pilih jawaban</option><option value="true">Ya</option><option value="false">Tidak</option>
+          </select>:<input type={['number','date'].includes(f.kind)?f.kind:'text'} step={f.kind==='number'?'any':undefined} required={f.required}
+            maxLength={250} value={data.extra[f.key]??''} onChange={(e)=>changeExtra(f.key,f.kind==='number'&&e.target.value!==''?Number(e.target.value):e.target.value)}/>}
+        </Field>)}
+      </EducationPanel>}
     </>}
     {step === 1 && <>
       <EducationPanel title="Pilih Program / Paket" icon="/layanan">
@@ -88,7 +108,7 @@ export function AdmissionForm({ id, form, catalog, portal = false, photoInput })
       </EducationPanel>
     </>}
     {step > 0 && <EducationPanel title="Ringkasan Pendaftaran" icon="/jadwal"><EducationFacts items={[
-      ['Calon peserta',data.name],['Program',program?.name],['Paket',pack?.name],['Kelas',cls?.name],['Mulai sesi',session?.start_at ? tglTs(session.start_at) : null],['Biaya paket',pack ? rp(pack.effective_price) : null],
+      ['Calon '+participantLabel.toLowerCase(),data.name],['Program',program?.name],['Paket',pack?.name],['Kelas',cls?.name],['Mulai sesi',session?.start_at ? tglTs(session.start_at) : null],['Biaya paket',pack ? rp(pack.effective_price) : null],
     ]}/></EducationPanel>}
     {step === 2 && <>
       <Field label="Catatan (opsional)"><textarea maxLength={1000} value={data.note} onChange={(e) => change('note',e.target.value)}/></Field>

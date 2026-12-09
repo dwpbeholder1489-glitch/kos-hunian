@@ -150,20 +150,25 @@ function PortalView({token,chooser,onLeave}) {
     }
     setBusy(false);
   };
-  const go=(id)=>{setPage(id);setChat(null);setNotice('');window.scrollTo(0,0);};
+  const feature=(key)=>data?.features?.[key]!==false;
+  const learningItems=[['schedule','Jadwal & Absensi','/jadwal','schedule'],['materials','Materi & Tugas','edu-book','materials'],['exams','Ujian','edu-registration','assignments']].filter(([, , ,key])=>feature(key));
+  const activeActivity=learningItems.some(([id])=>id===activity)?activity:learningItems[0]?.[0];
+  const showPage=(id)=>(id!=='learning'||learningItems.length>0)&&(id!=='progress'||feature('grades')||feature('certificates'));
+  const go=(id)=>{if(!showPage(id))return;setPage(id);setChat(null);setNotice('');window.scrollTo(0,0);};
   const openChat=(mode,text)=>{go('services');setChat({mode,text});};
   const logo=logoUrl(data?.business?.logo);
   const profile=data?.profile;
   const [heroIcon,heroTitle,heroSubtitle]=appearance[page];
-  const upcoming=data?.sessions.filter((item)=>item.can_checkin||Date.parse(item.start_at)>=Date.now()&&!['Selesai','Dibatalkan'].includes(item.session_status)).sort((a,b)=>a.start_at.localeCompare(b.start_at))||[];
-  const history=data?.sessions.filter((item)=>!upcoming.includes(item)).sort((a,b)=>b.start_at.localeCompare(a.start_at))||[];
+  const sessions=data?.sessions?.map((item)=>feature('attendance')?item:{...item,can_checkin:false})||[];
+  const upcoming=sessions.filter((item)=>item.can_checkin||Date.parse(item.start_at)>=Date.now()&&!['Selesai','Dibatalkan'].includes(item.session_status)).sort((a,b)=>a.start_at.localeCompare(b.start_at));
+  const history=sessions.filter((item)=>!upcoming.includes(item)).sort((a,b)=>b.start_at.localeCompare(a.start_at));
   return <main className={styles.shell}>
     <div className={styles.frame}>
       <header className={styles.hero} data-page={page}>
         <div className={styles.institution}>
           {logo&&<img src={logo} width="26" height="26" alt=""/>}
           <span>{data?.business?.name||'Portal Peserta'}</span>
-          {data&&<button className={styles.iconButton} aria-label="Pesan" onClick={()=>openChat('thread')}><NavIcon name="/chat" size={20}/></button>}
+          {data&&feature('communication')&&<button className={styles.iconButton} aria-label="Pesan" onClick={()=>openChat('thread')}><NavIcon name="/chat" size={20}/></button>}
         </div>
         <div className={styles.heroText}>
           <NavIcon name={heroIcon} size={31}/>
@@ -180,53 +185,55 @@ function PortalView({token,chooser,onLeave}) {
         {data&&page==='home'&&<>
           {(profile?.class||profile?.program)&&<ClassCard profile={profile}/>}
           <div className={styles.shortcuts}>
-            {[['Jadwal','/jadwal',()=>{go('learning');setActivity('schedule');}],['Materi & Tugas','edu-book',()=>{go('learning');setActivity('materials');}],
-              ['Progres','/laporan',()=>go('progress')],['Pesan','/chat',()=>openChat('thread')]].map(([label,icon,onClick])=>
+            {[['Jadwal','/jadwal',()=>{go('learning');setActivity('schedule');},'schedule'],['Materi & Tugas','edu-book',()=>{go('learning');setActivity('materials');},'materials'],
+              ['Progres','/laporan',()=>go('progress'),'grades'],['Pesan','/chat',()=>openChat('thread'),'communication']].filter(([, , ,key])=>feature(key)).map(([label,icon,onClick])=>
               <button key={label} onClick={onClick}><NavIcon name={icon}/>{label}</button>)}
           </div>
           <div className={styles.columns}>
-            <section className="panel stack"><h2 className={styles.cardTitle}><NavIcon name="/jadwal"/>Jadwal berikutnya</h2>
+            {feature('schedule')&&<section className="panel stack"><h2 className={styles.cardTitle}><NavIcon name="/jadwal"/>Jadwal berikutnya</h2>
               {upcoming[0]?<Session item={upcoming[0]} check={check} busy={busy}/>:<p>Belum ada jadwal mendatang.</p>}
               <button onClick={()=>{go('learning');setActivity('schedule');}}>Lihat jadwal</button>
-            </section>
-            <section className="panel stack"><h2 className={styles.cardTitle}><NavIcon name="edu-bill"/>Tagihan saya</h2><strong className={styles.amount}>{rp(data.balance||0)}</strong><p>Sisa pembayaran</p>
+            </section>}
+            {feature('billing')&&<section className="panel stack"><h2 className={styles.cardTitle}><NavIcon name="edu-bill"/>Tagihan saya</h2><strong className={styles.amount}>{rp(data.balance||0)}</strong><p>Sisa pembayaran</p>
               <button onClick={()=>go('services')}>Lihat tagihan</button>
-            </section>
-            <section className="panel stack"><h2 className={styles.cardTitle}><NavIcon name="edu-progress"/>Progres belajar</h2>
+            </section>}
+            {feature('grades')&&<section className="panel stack"><h2 className={styles.cardTitle}><NavIcon name="edu-progress"/>Progres belajar</h2>
               {data.progress!=null?<Meter value={data.progress}/>:<p>Progres muncul setelah hasil evaluasi dipublikasikan.</p>}
               <button onClick={()=>go('progress')}>Lihat perkembangan</button>
-            </section>
-            <section className="panel stack"><h2 className={styles.cardTitle}><NavIcon name="/kampanye"/>Pengumuman</h2><p>{data.announcement||'Belum ada pengumuman.'}</p>
+            </section>}
+            {feature('communication')&&<section className="panel stack"><h2 className={styles.cardTitle}><NavIcon name="/kampanye"/>Pengumuman</h2><p>{data.announcement||'Belum ada pengumuman.'}</p>
               <button onClick={()=>openChat('announce')}>Buka pengumuman</button>
-            </section>
+            </section>}
           </div>
         </>}
         {data&&page==='learning'&&<>
           <div className={styles.learningTabs} aria-label="Aktivitas">
-            {[['schedule','Jadwal & Absensi','/jadwal'],['materials','Materi & Tugas','edu-book'],['exams','Ujian','edu-registration']].map(([id,title,icon])=>
-              <button key={id} aria-pressed={activity===id} onClick={()=>setActivity(id)}><NavIcon name={icon} size={19}/>{title}</button>)}
+            {learningItems.map(([id,title,icon])=>
+              <button key={id} aria-pressed={activeActivity===id} onClick={()=>setActivity(id)}><NavIcon name={icon} size={19}/>{title}</button>)}
           </div>
-          {activity==='materials'?<ParticipantMaterials token={token} examsOnly={false}/>:activity==='exams'?<ParticipantMaterials key="exams" token={token} examsOnly/>:<>
+          {activeActivity==='materials'?<ParticipantMaterials token={token} examsOnly={false}/>:activeActivity==='exams'?<ParticipantMaterials key="exams" token={token} examsOnly/>:activeActivity==='schedule'&&<>
             <ClassCard profile={profile}/>
             <SessionList title="Jadwal Mendatang" icon="/jadwal" items={upcoming} empty="Belum ada jadwal mendatang." check={check} busy={busy}/>
             <SessionList title="Riwayat Pertemuan" icon="clock" items={history} empty="Belum ada riwayat pertemuan." check={check} busy={busy} compact/>
           </>}
         </>}
         {data&&page==='progress'&&<>
-          <section className="panel stack"><h3 className={styles.cardTitle}><NavIcon name="edu-progress"/>Progres belajar</h3>{data.progress!=null?<Meter value={data.progress}/>:<p>Belum ada progres yang dipublikasikan.</p>}</section>
-          <ParticipantEvaluations token={token}/><ParticipantCertificates token={token}/>
+          {feature('grades')&&<><section className="panel stack"><h3 className={styles.cardTitle}><NavIcon name="edu-progress"/>Progres belajar</h3>{data.progress!=null?<Meter value={data.progress}/>:<p>Belum ada progres yang dipublikasikan.</p>}</section><ParticipantEvaluations token={token}/></>}
+          {feature('certificates')&&<ParticipantCertificates token={token}/>}
         </>}
         {data&&page==='services'&&<>
-          <section className={styles.summaryCard}><NavIcon name="edu-bill" size={30}/><div><span>Sisa tagihan</span><strong>{rp(data.balance||0)}</strong></div></section>
-          {chat&&<ParticipantCommunication token={token} request={chat}/>}
-          <ParticipantBills token={token} onPaymentHelp={(number)=>openChat('thread','Halo, saya ingin meminta instruksi atau mengirim bukti pembayaran untuk tagihan '+number+'.')}/>
+          {feature('billing')&&<section className={styles.summaryCard}><NavIcon name="edu-bill" size={30}/><div><span>Sisa tagihan</span><strong>{rp(data.balance||0)}</strong></div></section>}
+          {feature('communication')&&chat&&<ParticipantCommunication token={token} request={chat}/>}
+          {feature('billing')&&<ParticipantBills token={token} onPaymentHelp={feature('communication')?(number)=>openChat('thread','Halo, saya ingin meminta instruksi atau mengirim bukti pembayaran untuk tagihan '+number+'.'):null}/>}
           <section className="panel stack"><h3 className={styles.cardTitle}><NavIcon name="edu-menu"/>Layanan Peserta</h3>
             {data.enrollment&&<p>{data.enrollment.package_name} · {data.enrollment.used} sesi terpakai{data.enrollment.remaining!=null?' · '+data.enrollment.remaining+' sesi tersisa':''}</p>}
-            <p>Ajukan permintaan melalui chat. Pengelola mengonfirmasi biaya dan ketersediaan.</p>
-            <div className={styles.segment}>{Object.entries(serviceMessages).map(([label,text])=><button key={label} onClick={()=>openChat('thread',text)}>{label}</button>)}</div>
-            <button onClick={()=>openChat('thread')}>Hubungi pengelola</button>
+            {feature('communication')&&<>
+              <p>Ajukan permintaan melalui chat. Pengelola mengonfirmasi biaya dan ketersediaan.</p>
+              <div className={styles.segment}>{Object.entries(serviceMessages).map(([label,text])=><button key={label} onClick={()=>openChat('thread',text)}>{label}</button>)}</div>
+              <button onClick={()=>openChat('thread')}>Hubungi pengelola</button>
+            </>}
           </section>
-          {!chat&&<ParticipantCommunication token={token}/>}
+          {feature('communication')&&!chat&&<ParticipantCommunication token={token}/>}
         </>}
         {data&&page==='profile'&&<>
           <section className={styles.summaryCard}><NavIcon name="/akun" size={30}/>
@@ -234,13 +241,13 @@ function PortalView({token,chooser,onLeave}) {
           </section>
           <section className="panel stack"><h3 className={styles.cardTitle}><NavIcon name="edu-cap"/>Program & Kelas</h3>
             <dl className="kv"><dt>Program</dt><dd>{profile?.program||'—'}</dd><dt>Kelas</dt><dd>{profile?.class||'—'}</dd><dt>Pengajar</dt><dd>{profile?.trainer||'—'}</dd></dl>
-            <button onClick={()=>go('progress')}>Lihat sertifikat</button><button onClick={()=>go('services')}>Riwayat pembayaran</button><button onClick={onLeave}>Keluar dari portal</button>
+            {feature('certificates')&&<button onClick={()=>go('progress')}>Lihat sertifikat</button>}{feature('billing')&&<button onClick={()=>go('services')}>Riwayat pembayaran</button>}<button onClick={onLeave}>Keluar dari portal</button>
           </section>
         </>}
       </div>
       <footer className={styles.footer}>Didukung oleh PRASARA</footer>
       {data&&<nav className={styles.nav} aria-label="Navigasi portal">
-        {sections.map(([id,label,icon])=><button key={id} aria-current={page===id?'page':undefined} onClick={()=>go(id)}><NavIcon name={icon}/>{label}</button>)}
+        {sections.filter(([id])=>showPage(id)).map(([id,label,icon])=><button key={id} aria-current={page===id?'page':undefined} onClick={()=>go(id)}><NavIcon name={icon}/>{label}</button>)}
       </nav>}
     </div>
   </main>;

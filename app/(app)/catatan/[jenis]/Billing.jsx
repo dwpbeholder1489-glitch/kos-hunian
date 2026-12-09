@@ -3,6 +3,7 @@ import {useEffect,useState} from 'react';
 import Link from 'next/link';
 import {useRouter,useSearchParams} from 'next/navigation';
 import {useKos} from '@/components/KosProvider';
+import { educationPaymentMethods } from '@/lib/education-defaults.mjs';
 import {canArea} from '@/lib/business';
 import {ModuleActions,ModuleHero,ModulePage,ModuleNote} from '@/components/ModulePage';
 import {EducationFacts,EducationPanel,EducationStats,EducationSteps,EducationTabs} from '@/components/Education';
@@ -219,7 +220,8 @@ function ReceiptPage({id,receiptId}) {
 }
 
 function CreateForm({participant,program}) {
-  const {kosId,bump}=useKos();
+  const {kosId,kos,bump}=useKos();
+  const preferredPayments=educationPaymentMethods(kos?.edu_settings);
   const router=useRouter();
   const date=today();
   const result=useBilling(date.slice(0,7)+'-01');
@@ -227,7 +229,7 @@ function CreateForm({participant,program}) {
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const [data,setData]=useState(()=>({people:participant?[participant]:[],program_id:program,package_id:'',kind:kinds[0],cycle:'Bulanan',
-    period:date.slice(0,7),due:date,months:1,units:1,base:0,extra:0,extra_label:'',discount:0,methods:['Tunai','Transfer Bank'],note:'',request_id:getId()}));
+    period:date.slice(0,7),due:date,months:1,units:1,base:0,extra:0,extra_label:'',discount:0,methods:preferredPayments.length?preferredPayments:['Tunai','Transfer Bank'],note:'',request_id:getId()}));
   const update=(key,value)=>setData((p)=>({...p,[key]:value}));
   const input=(key,label,props={})=><Field label={label}><input {...props} value={data[key]} onChange={(e)=>update(key,e.target.value)}/></Field>;
   const usesUnits=['Per Sesi','Per Jam'].includes(data.cycle);

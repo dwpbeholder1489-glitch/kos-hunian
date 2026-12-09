@@ -5,7 +5,7 @@ import sharp from 'sharp';
 const json=(body,status=200)=>Response.json(body,{status});
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const maxPhoto=1024*1024;
-const known=/^(Batas pendaftaran|Batas unggahan|Pendaftaran|Periksa identitas|Paket aktif|Kelas tidak|Sesi tidak|Kuota kelas|Tarif paket|Foto calon peserta|Ruang foto)/;
+const known=/^(Batas pendaftaran|Batas unggahan|Pendaftaran|Periksa identitas|Paket aktif|Kelas tidak|Sesi tidak|Kuota kelas|Tarif paket|Foto calon peserta|Ruang foto|Isi kolom |Periksa isi kolom |Isi angka yang valid untuk |Isi tanggal yang valid untuk |Pilih Ya atau Tidak untuk |Jawaban kolom tambahan)/;
 const failure=(error)=>json({error:known.test(error?.message)?error.message:'Pendaftaran belum tersimpan. Periksa isian dan coba lagi.'},400);
 
 export async function POST(request) {

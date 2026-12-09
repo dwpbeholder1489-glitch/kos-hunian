@@ -55,7 +55,7 @@ export default function Instructors() {
   const visible = people.filter((p) => (tab !== 'active' || p.active) && (tab !== 'inactive' || !p.active) &&
     (!role || p.role===role) && [p.name,p.schedule_name,p.specialties,p.role].some((v) => v.toLowerCase().includes(q.trim().toLowerCase())));
   return <ModulePage>
-    <ModuleHero title="Pengajar" desc="Kelola kompetensi, jadwal mengajar, kinerja, dan honor tim pendidikan." art="sdm" help="pengajar"/>
+    <ModuleHero title={kos?.edu_settings?.instructor_label || 'Pengajar'} desc="Kelola kompetensi, jadwal mengajar, kinerja, dan honor tim pendidikan." art="sdm" help="pengajar"/>
     {error ? <div className="notice bad" role="alert">{error}</div> : !catalog ? <Loading/> : <>
       <ModuleActions items={[
         {key:'add',label:'Tambah Pengajar',icon:'plus',primary:true,onClick:()=>setEditing(newProfile)},
@@ -90,9 +90,13 @@ export default function Instructors() {
 }
 
 function InstructorForm({initial,catalog,canAssign,onClose,onSave}) {
-  const {kosId} = useKos();
+  const {kosId,kos} = useKos();
+  const settings=kos?.edu_settings;
   const editing = Boolean(initial.staff_id);
-  const [data,setData] = useState({...newProfile,...initial});
+  const [data,setData] = useState(()=>({...newProfile,...initial,...(!editing&&roles.includes(settings?.instructor_label)?{role:settings.instructor_label}:{})}));
+  const preferredPay={Bulanan:'monthly','Per Jam':'hourly','Per Sesi':'per_session',Komisi:'commission'}[settings?.instructor_pay];
+  const payFields=[['monthly','Bulanan (Rp)'],['hourly','Per jam mengajar (Rp)'],['per_session','Per sesi selesai (Rp)'],['commission','Komisi (%)']];
+  if(!editing&&preferredPay)payFields.sort(([a],[b])=>Number(b===preferredPay)-Number(a===preferredPay));
   const [source,setSource] = useState(catalog.staff.length ? 'existing' : 'new');
   const [step,setStep] = useState(0);
   const [busy,setBusy] = useState(false);
@@ -156,8 +160,8 @@ function InstructorForm({initial,catalog,canAssign,onClose,onSave}) {
         </EducationPanel>
         <EducationPanel title="Skema Honor Mengajar" icon="/kas">
           <p className="small muted">Isi satu tarif atau kombinasikan beberapa. Honor ditinjau sebelum ditambahkan ke bonus pada draf gaji.</p>
-          <div className={styles.pair}>{[['monthly','Bulanan (Rp)'],['hourly','Per jam mengajar (Rp)'],['per_session','Per sesi selesai (Rp)'],['commission','Komisi (%)']].map(([key,label])=>
-            input(key,label,{key,type:'number',min:0,step:'0.01',max:key==='commission'?100:9999999999}))}</div>
+          <div className={styles.pair}>{payFields.map(([key,label])=>
+            input(key,label+(!editing&&key===preferredPay?' · acuan lembaga':''),{key,type:'number',min:0,step:'0.01',max:key==='commission'?100:9999999999}))}</div>
         </EducationPanel>
       </>}
       {error&&<div className="notice bad" role="alert">{error}</div>}
