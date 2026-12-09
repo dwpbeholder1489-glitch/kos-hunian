@@ -120,6 +120,7 @@ export default function SmartVoicePanel({
           </div>
           {onUndo&&canUndo&&showUndo&&<button type="button" className={css.undo} onClick={()=>{onUndo();setShowUndo(false);}}>Urungkan</button>}
         </section>}
+        {!foundValid && onUndo && canUndo && <button type="button" className={css.undo} onClick={onUndo}>Urungkan perubahan terakhir</button>}
         <section>
           <div className={css.recentHead}><h3>Terakhir Diucapkan <span>({history.length})</span></h3><button type="button" onClick={()=>setTab('history')}>Lihat Semua <Icon n="arrow" size={16}/></button></div>
           {history.length>0?<ul className={css.history}>{historyRows()}</ul>:<p className={css.empty}>Perintah yang berhasil akan muncul di sini.</p>}
