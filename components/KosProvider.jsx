@@ -1,5 +1,6 @@
 'use client';
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ensureNavigation } from '@/lib/navigation-runtime';
 import { usePathname, useRouter } from 'next/navigation';
 import { supabase, configured } from '@/lib/supabase';
 import { isEducation, isDraft } from '@/lib/business';
@@ -139,7 +140,13 @@ export default function KosProvider({ children }) {
     if (adminMe) router.replace('/admin'); else if (path !== '/mulai') router.replace('/mulai');
   }, [session, list, path, router, adminMe]);
 
-  const pickKos = (id) => { setKosId(id); try { localStorage.setItem(KEY, id); } catch {} setVer((v) => v + 1); };
+  useLayoutEffect(() => {
+    const history = ensureNavigation();
+    if (session === null) history?.boundary('public');
+    else if (session?.user?.id && kosId) history?.boundary(session.user.id + ':' + kosId);
+  }, [session?.user?.id, session === null, kosId]);
+
+  const pickKos = (id) => { if (id !== kosId && session?.user?.id) ensureNavigation()?.boundary(session.user.id + ':' + id); setKosId(id); try { localStorage.setItem(KEY, id); } catch {} setVer((v) => v + 1); };
   const bump = () => setVer((v) => v + 1);
   const baseKos = list?.find((k) => k.id === kosId) || null;
   const eduUser = session?.user?.id;

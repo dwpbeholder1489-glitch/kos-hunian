@@ -1,4 +1,5 @@
 'use client';
+import { useNavigationState } from '@/components/NavigationBack';
 import TransactionWhatsApp from '@/components/TransactionWhatsApp';
 import IsianTambahan from '@/components/IsianTambahan';
 import KontakBisnis from '@/components/KontakBisnis';
@@ -40,9 +41,9 @@ export default function Kontak({ mode }) {
 function ContactsWorkspace({ kosId, kos, ver, fin, bump, only }) {
   const [rows, setRows] = useState(null);
   const [err, setErr] = useState(null);
-  const [tab, setTab] = useState(only || (fin ? 'pelanggan' : 'supplier'));
+  const [tab, setTab] = useNavigationState('kontak.tab', only || (fin ? 'pelanggan' : 'supplier'));
   useEffect(() => { if (!only && new URLSearchParams(window.location.search).get('tab') === 'supplier') setTab('supplier'); }, [only]);
-  const [q, setQ] = useState('');
+  const [q, setQ] = useNavigationState('kontak.q', '');
   const [open, setOpen] = useState(null);
   useBaru(() => setOpen({ kind: only || (!fin || new URLSearchParams(window.location.search).get('tab') === 'supplier' ? 'supplier' : 'pelanggan') }));
   const viewedLink = useRef(null);
@@ -56,8 +57,8 @@ function ContactsWorkspace({ kosId, kos, ver, fin, bump, only }) {
     setArsip(Boolean(contact.archived_at));
     setOpen(contact);
   }, [rows, fin]);
-  const [arsip, setArsip] = useState(false);
-  const [filter, setFilter] = useState('all');
+  const [arsip, setArsip] = useNavigationState('kontak.arsip', false);
+  const [filter, setFilter] = useNavigationState('kontak.filter', 'all');
   const [menu, setMenu] = useState(null);
   const load = () => supabase.rpc('contacts_overview', { p_kos: kosId }).then(({ data, error }) => {
     if (error) return setErr(errMsg(error));

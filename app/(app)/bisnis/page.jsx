@@ -1,4 +1,5 @@
 'use client';
+import { useNavigationState } from '@/components/NavigationBack';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -33,8 +34,8 @@ const moneyText = (value) => amount(value) == null ? '—' : rp(value);
 export default function Bisnis() {
   const { kos, kosId, pickKos, ver, list } = useKos();
   const router = useRouter();
-  const [ym, setYm] = useState(today().slice(0, 7));
-  const [tab, setTab] = useState('summary');
+  const [ym, setYm] = useNavigationState('bisnis.ym', today().slice(0, 7));
+  const [tab, setTab] = useNavigationState('bisnis.tab', 'summary');
   const [detail, setDetail] = useState(null);
   const [d, setD] = useState(null);
   const [err, setErr] = useState(null);
@@ -83,8 +84,9 @@ export default function Bisnis() {
     const [base] = dest.split('?');
     const reportRoute = ['/pembukuan', '/laporan-toko', '/laporan-jasa', '/laporan'].includes(base);
     const url = reportRoute ? dest + (dest.includes('?') ? '&' : '?') + 'bulan=' + month + (dest.includes('tab=arus-kas') ? '#arus-kas' : '') : dest;
+    const switched = b.id !== kosId;
     pickKos(b.id);
-    router.push(url);
+    if (switched) router.replace(url); else router.push(url);
   };
   const fin = businesses.filter((b) => b.access && !isDraft(ownedById.get(b.id)));
   const att = fin.flatMap((b) => (b.attention || []).map((a) => ({ ...a, b })));

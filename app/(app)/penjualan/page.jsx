@@ -1,4 +1,5 @@
 'use client';
+import { useNavigationState } from '@/components/NavigationBack';
 import TransactionWhatsApp from '@/components/TransactionWhatsApp';
 import { withApproval, requestApproval } from '@/lib/approval';
 import { useEffect, useRef, useState } from 'react';
@@ -44,14 +45,14 @@ export default function Penjualan() {
   const [menu, setMenu] = useState(null);
   const [history, setHistory] = useState(false);
   // ?tanggal=YYYY-MM-DD dari tautan halaman lain (mis. drill-down Rekap Bisnis)
-  const [day, setDay] = useState(() => { try { const t = new URLSearchParams(window.location.search).get('tanggal'); return /^\d{4}-\d{2}-\d{2}$/.test(t || '') && t <= today() ? t : today(); } catch { return today(); } });
+  const [day, setDay] = useNavigationState('penjualan.day', () => { try { const t = new URLSearchParams(window.location.search).get('tanggal'); return /^\d{4}-\d{2}-\d{2}$/.test(t || '') && t <= today() ? t : today(); } catch { return today(); } });
   const [rows, setRows] = useState(null);
   const [previous, setPrevious] = useState(null);
   const request = useRef(0);
   const [contacts, setContacts] = useState(new Map());
   const [err, setErr] = useState(null);
   const [open, setOpen] = useState(null);
-  const [tab, setTab] = useState('jual');
+  const [tab, setTab] = useNavigationState('sales.tab', 'jual');
   useEffect(() => { try { const t = new URLSearchParams(window.location.search).get('tab'); if (t === 'nota' || t === 'offline') setTab(t); } catch {} }, []);
   // dari daftar transaksi offline: buka detail penjualannya
   const openSale = async (id) => { const { data, error } = await supabase.rpc('sale_detail', { p_sale: id }); if (error) return toast(errMsg(error)); if (data?.sale) setOpen({ ...data.sale, contact_name: data.contact?.name }); };

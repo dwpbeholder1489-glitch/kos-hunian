@@ -1,4 +1,6 @@
 'use client';
+import { useBackLayer, useNavigationState } from '@/components/NavigationBack';
+import { BackLink } from '@/components/NavigationBack';
 import IsianTambahan from '@/components/IsianTambahan';
 import { useBaru } from '@/lib/useBaru';
 import { withApproval } from '@/lib/approval';
@@ -79,7 +81,7 @@ export default function InventoryWorkspace({ recent = false }) {
   const { kosId, ver, kos } = useKos();
   if (!kosId || !kos) return <Loading />;
   if (recent && kos.business_type === 'jasa') return <Empty title="Produk Baru tidak tersedia untuk Bahan & Stok">
-    <Link href="/barang">Kembali ke Bahan & Stok</Link>
+    <BackLink href="/barang">Kembali ke Bahan & Stok</BackLink>
   </Empty>;
   return <Inventory key={kosId} kosId={kosId} kos={kos} ver={ver} recent={recent} />;
 }
@@ -97,10 +99,10 @@ function Inventory({ kosId, ver, kos, recent }) {
   const [stockVersion, setStockVersion] = useState(0);
   const retail = kos?.business_type === 'retail';
   const negative = useStockMinus(retail ? kosId : null, `${ver}:${stockVersion}`);
-  const [q, setQ] = useState('');
-  const [f, setF] = useState('aktif');
-  const [layout, setLayout] = useState('list');
-  const [showSummary, setShowSummary] = useState(true);
+  const [q, setQ] = useNavigationState('inventory.q', '');
+  const [f, setF] = useNavigationState('inventory.f', 'aktif');
+  const [layout, setLayout] = useNavigationState('inventory.layout', 'list');
+  const [showSummary, setShowSummary] = useNavigationState('inventory.showSummary', true);
   const [extra, setExtra] = useState(null);
   useEffect(() => {
     try {
@@ -117,7 +119,7 @@ function Inventory({ kosId, ver, kos, recent }) {
   const [edit, setEdit] = useState(null);   // null | 'new' | product
   useBaru(() => setEdit('new'));
   const [adj, setAdj] = useState(null);
-  const [cat, setCat] = useState('');
+  const [cat, setCat] = useNavigationState('inventory.cat', '');
   const [catSheet, setCatSheet] = useState(false);
   const [variant, setVariant] = useState(null);   // null | 'new' | grup (tambah varian)
   const [breakAfterCreate, setBreakAfterCreate] = useState(null);
@@ -125,7 +127,7 @@ function Inventory({ kosId, ver, kos, recent }) {
   const [opr, setOpr] = useState(null);   // harga per outlet
   const [hist, setHist] = useState(null); // riwayat harga
   const [brandSheet, setBrandSheet] = useState(false);
-  const [brandF, setBrandF] = useState('');
+  const [brandF, setBrandF] = useNavigationState('inventory.brandF', '');
   const [bcs, setBcs] = useState(null);    // barcode tambahan
   const [kit, setKit] = useState(null);    // 'new' | barang (isi paket)
   const [ser, setSer] = useState(null);    // nomor seri
@@ -396,6 +398,7 @@ function ProductForm({ kosId, p, units, kitCost, canSetMargin, defaultMargin, ca
   const sections = useRef([]);
   const formRef = useRef(null);
   const saveLock = useRef(false);
+  const closeScreen = useBackLayer(onClose, !p);
   const [catId, setCatId] = useState(p?.category_id || '');
   const [brandId, setBrandId] = useState(p?.brand_id || '');
   const [name, setName] = useState(p?.name || '');
@@ -458,7 +461,7 @@ function ProductForm({ kosId, p, units, kitCost, canSetMargin, defaultMargin, ca
   useEffect(() => {
     if (p) return;
     function escape(event) {
-      if (event.key === 'Escape' && !busy && !categoryBusy && !locationBusy && !document.querySelector('[aria-modal="true"], dialog[open]')) onClose();
+      if (event.key === 'Escape' && !busy && !categoryBusy && !locationBusy && !document.querySelector('[aria-modal="true"], dialog[open]')) closeScreen();
     }
     window.addEventListener('keydown', escape);
     return () => window.removeEventListener('keydown', escape);
@@ -635,7 +638,7 @@ function ProductForm({ kosId, p, units, kitCost, canSetMargin, defaultMargin, ca
     const submitting = busy || categoryBusy || locationBusy;
     return <section className={formStyles.productForm} ref={formRef} aria-label={title} data-no-field-help>
       <header className={formStyles.heading}>
-        <button type="button" aria-label="Kembali ke daftar barang" onClick={onClose} disabled={busy}>←</button>
+        <button type="button" aria-label="Kembali ke daftar barang" onClick={closeScreen} disabled={busy}>←</button>
         <div><h1>{title}</h1><p>{bahan ? 'Catat bahan operasional dan persediaannya.' : 'Tambahkan produk baru ke katalog dan persediaan.'}</p></div>
         <PageHelp page={bahan ? 'bahan' : 'barang'} />
       </header>

@@ -2,6 +2,7 @@
 // Proyek (Tahap 1A Event, Media & Creative). Server: prj_list, prj_save. Detail di /proyek/[id].
 // Siapa melihat apa ditentukan server: pemilik/pengelola & bagian proses (ops) = semua proyek; karyawan lain = proyek tempat
 // ia anggota/PIC/penanggung jawab tugas. Nilai kontrak hanya untuk bagian keuangan.
+import { useNavigationState } from '@/components/NavigationBack';
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -35,8 +36,8 @@ export default function Proyek() {
   const [d, setD] = useState(null);
   const [err, setErr] = useState(null);
   const [form, setForm] = useState(null);
-  const [tab, setTab] = useState('aktif');
-  const [q, setQ] = useState('');
+  const [tab, setTab] = useNavigationState('proyek.tab', 'aktif');
+  const [q, setQ] = useNavigationState('proyek.q', '');
   const [kind, setKind] = useState('');
   const [view, setView] = useState('proyek');   // proyek | penawaran | laba
   const [qform, setQform] = useState(false);

@@ -1,4 +1,6 @@
 'use client';
+import { useNavigationState } from '@/components/NavigationBack';
+import { BackLink } from '@/components/NavigationBack';
 // Detail proyek: ringkasan, status, milestone, tugas, anggota, subproyek, lampiran, riwayat. Server: prj_get + prj_*.
 // access 'kelola' (pemilik/pengelola/PIC) = semua tombol; 'lihat' = baca + menandai tugas miliknya sendiri.
 import { useEffect, useState } from 'react';
@@ -40,14 +42,14 @@ export default function ProyekDetail() {
   const [member, setMember] = useState(false);
   const [qform, setQform] = useState(null);   // 'awal' | 'perubahan'
   // Tab halaman (Master Prompt Event §5): dari ?tab= atau #tagihan-baru (Beranda Event › Buat Invoice → Keuangan)
-  const [tab, setTab] = useState(() => {
+  const [tab, setTab] = useNavigationState('proyek/[id].tab', () => {
     if (typeof window === 'undefined') return 'ringkasan';
     if (window.location.hash === '#tagihan-baru') return 'keuangan';
     return new URLSearchParams(window.location.search).get('tab') || 'ringkasan';
   });
   const load = () => supabase.rpc('prj_get', { p_project: id }).then(({ data, error }) => (error ? setErr(errMsg(error)) : (setErr(null), setP(data))));
   useEffect(() => { load(); }, [id, ver]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (err) return <div className="stack"><div className="notice bad">{/prj_get|function/.test(err) ? 'Database sedang diperbarui. Coba lagi beberapa menit lagi.' : err}</div><Link href="/proyek">← Kembali ke daftar proyek</Link></div>;
+  if (err) return <div className="stack"><div className="notice bad">{/prj_get|function/.test(err) ? 'Database sedang diperbarui. Coba lagi beberapa menit lagi.' : err}</div><BackLink href="/proyek">← Kembali ke daftar proyek</BackLink></div>;
   if (!p) return <Loading />;
   const kelola = p.access === 'kelola';
   const closed = ['selesai', 'batal'].includes(p.status);
@@ -67,7 +69,7 @@ export default function ProyekDetail() {
   const cur = tabs.some(([k]) => k === tab) ? tab : 'ringkasan';
   return (
     <div className="stack">
-      <Link href="/proyek" className="small">← {T.all}</Link>
+      <BackLink href="/proyek" className="small">← {T.all}</BackLink>
       <PageHeader title={p.name} desc={`${p.number} · ${ev && p.category ? p.category : KIND[p.kind]}${p.client ? ` · ${p.client}` : ''}`} help={<PageHelp page="proyek" />}
         actions={canEdit && <button onClick={() => setForm('edit')}>Ubah</button>} />
       {!p.allowed && kelola && <div className="notice">Paket bisnis ini belum mencakup {T.list} (mulai Paket Dasar). Anda masih bisa membuka data, menandai tugas, dan menyelesaikan atau membatalkan {T.one}.</div>}

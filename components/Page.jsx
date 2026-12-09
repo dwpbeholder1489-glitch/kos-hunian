@@ -3,6 +3,7 @@
 // Hanya mengubah CARA MENAMPILKAN — data, izin, dan aksi tetap dari halaman pemanggil.
 import { useEffect, useMemo, useState } from 'react';
 import { usePathname } from 'next/navigation';
+import { useNavigationState } from './NavigationBack';
 import { Sheet } from '@/components/ui';
 import { subOf } from '@/lib/menu';
 
@@ -80,13 +81,13 @@ export function Pagination({ page, size, total, onPage, onSize, sizes = [10, 25,
 // Tabel responsif: ≥1024 tabel lengkap; 768–1023 kolom `hide="tablet"` disembunyikan; <768 kartu.
 // columns: [{ key, label, render(row), sort(row) → nilai, align: 'right', hide: 'tablet', main: true (judul kartu), card: false }]
 // card(row) opsional = isi kartu HP buatan halaman (bila tidak ada: kolom `main` jadi judul, sisanya label: nilai).
-export function DataTable({ columns, rows, rowKey = (r) => r.id, onRow, rowLabel, card, caption, pageSize = 25, initialSort, rowClass, layout }) {
+export function DataTable({ columns, rows, rowKey = (r) => r.id, onRow, rowLabel, card, caption, pageSize = 25, initialSort, rowClass, layout, navigationKey }) {
   const desk = useMedia('(min-width: 1024px)');
   const wide = useMedia('(min-width: 768px)');
-  const [sort, setSort] = useState(initialSort || null); // { key, dir: 1|-1 }
-  const [page, setPage] = useState(1);
-  const [size, setSize] = useState(pageSize);
-  useEffect(() => { setPage(1); }, [rows.length, size]);
+  const tableKey = 'table:' + (navigationKey || caption || columns.map(col => col.key).join(','));
+  const [sort, setSort] = useNavigationState(tableKey + ':sort', initialSort || null);
+  const [page, setPage] = useNavigationState(tableKey + ':page', 1);
+  const [size, setSize] = useNavigationState(tableKey + ':size', pageSize);
   const sorted = useMemo(() => {
     if (!sort) return rows;
     const col = columns.find((c) => c.key === sort.key);
@@ -105,7 +106,7 @@ export function DataTable({ columns, rows, rowKey = (r) => r.id, onRow, rowLabel
   return (
     <div className="dt-wrap">
       {wide && layout !== 'grid' ? (
-        <div className="dt-scroll">
+        <div className="dt-scroll" data-nav-scroll={tableKey}>
           <table className={'dt' + (onRow ? ' dt-click' : '')}>
             {caption && <caption className="vh">{caption}</caption>}
             <thead><tr>{cols.map((c) => (
@@ -129,7 +130,7 @@ export function DataTable({ columns, rows, rowKey = (r) => r.id, onRow, rowLabel
           return <li key={rowKey(r)} className={rowClass?.(r)}>{onRow ? <button type="button" className="dt-card" onClick={() => onRow(r)} aria-label={rowLabel?.(r)}>{body}</button> : <div className="dt-card">{body}</div>}</li>;
         })}</ul>
       )}
-      <Pagination page={pg} size={size} total={rows.length} onPage={setPage} onSize={setSize} />
+      <Pagination page={pg} size={size} total={rows.length} onPage={setPage} onSize={next => { setSize(next); setPage(1); }} />
     </div>
   );
 }

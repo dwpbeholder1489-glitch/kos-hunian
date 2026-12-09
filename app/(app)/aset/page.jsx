@@ -1,6 +1,7 @@
 'use client';
 // Aset tetap & penyusutan. Server: asset_list, asset_save, asset_dispose, asset_dispose_undo, asset_delete, asset_schedule.
 // Penyusutan dihitung server tiap bulan yang sudah lewat dan otomatis masuk Pembukuan (bukan uang keluar).
+import { useNavigationState } from '@/components/NavigationBack';
 import { Fragment, useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useKos } from '@/components/KosProvider';
@@ -35,10 +36,10 @@ function AssetWorkspace({ kosId, ver }) {
   const [err, setErr] = useState(null);
   const [form, setForm] = useState(null);   // null | {} | {expense} | asset (ubah)
   const [open, setOpen] = useState(null);
-  const [status, setStatus] = useState('all');
-  const [tab, setTab] = useState('list');
-  const [query, setQuery] = useState('');
-  const [category, setCategory] = useState('');
+  const [status, setStatus] = useNavigationState('aset.status', 'all');
+  const [tab, setTab] = useNavigationState('aset.tab', 'list');
+  const [query, setQuery] = useNavigationState('aset.query', '');
+  const [category, setCategory] = useNavigationState('aset.category', '');
   const [filters, setFilters] = useState(false);
   const [sheet, setSheet] = useState(null);
   const { habis, info, jalankan } = useKuotaEkspor(kosId);

@@ -1,7 +1,7 @@
 'use client';
+import { BackLink } from '@/components/NavigationBack';
 // Slip gaji untuk dicetak / PDF / dikirim WA. Data dari payroll_slip (pengelola, atau karyawan sendiri bila sudah dibayar).
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { Loading, Empty } from '@/components/ui';
@@ -41,7 +41,7 @@ export default function SlipGaji() {
   return (
     <div className="stack" style={{ maxWidth: 640, margin: '0 auto' }}>
       <div className="row between noprint" style={{ flexWrap: 'wrap', gap: 8 }}>
-        <Link href="/sdm"><button className="ghost">← SDM & gaji</button></Link>
+        <BackLink href="/sdm" className="btn ghost">← SDM & gaji</BackLink>
         <div className="row" style={{ flexWrap: 'wrap' }}>
           {s.phone && <a href={waLink(s.phone, msg)} target="_blank" rel="noreferrer"><button>Kirim WA</button></a>}
           <button className="primary" onClick={() => window.print()}>Cetak / PDF</button>

@@ -1,8 +1,8 @@
 'use client';
+import { BackLink } from '@/components/NavigationBack';
 import TransactionWhatsApp from '@/components/TransactionWhatsApp';
 // Dokumen tagihan termin proyek: cetak (PDF) & kirim WA, berisi cara bayar bisnis. Data dari prj_invoice_get (izin finance di server).
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { useKos } from '@/components/KosProvider';
@@ -34,7 +34,7 @@ export default function DokumenTagihanProyek() {
   return (
     <div className="stack" style={{ maxWidth: 760, margin: '0 auto' }}>
       <div className="row between noprint" style={{ flexWrap: 'wrap', gap: 8 }}>
-        <Link href={`/proyek/${d.project.id}`}><button className="ghost">← Proyek</button></Link>
+        <BackLink href={`/proyek/${d.project.id}`} className="btn ghost">← Proyek</BackLink>
         <div className="row" style={{ flexWrap: 'wrap' }}>
           {c?.phone && d.status === 'terbit' && <TransactionWhatsApp kind="project-invoice" id={id} phone={c.phone} text={msg}>Kirim WA</TransactionWhatsApp>}
           <button className="primary" onClick={() => window.print()}>Cetak / PDF</button>

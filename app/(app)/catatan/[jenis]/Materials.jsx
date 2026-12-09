@@ -1,4 +1,5 @@
 'use client';
+import { BackLink } from '@/components/NavigationBack';
 import {useEffect,useState} from 'react';
 import Link from 'next/link';
 import {useSearchParams} from 'next/navigation';
@@ -92,7 +93,7 @@ export default function Materials() {
       <Field label="Pengajar"><select value={author} onChange={(e)=>setAuthor(e.target.value)}><option value="">Semua pengajar</option>
         {[...new Set([...data.instructors,...tally.map((l)=>l.instructor),author])].filter(Boolean).sort().map((name)=><option key={name}>{name}</option>)}</select></Field>
     </div>
-    {qs&&<Link href={'/catatan/sesi?buka='+qs}>← Kembali ke sesi</Link>}
+    {qs&&<BackLink href={'/catatan/sesi?buka='+qs}>← Kembali ke sesi</BackLink>}
     {materialsOn&&(mode==='program'||(mode==='all'&&!program&&!qs&&!needle&&!author))?<div className={styles.grid}>
       {!programs.length&&<Empty title="Belum ada program yang sesuai"><Link href="/program-paket">Buka Program & Paket</Link></Empty>}
       {programs.map((p)=>{

@@ -1,4 +1,5 @@
 'use client';
+import { useNavigationState } from '@/components/NavigationBack';
 import { validTransactionId } from '@/lib/transactionLinks';
 import TransactionWhatsApp from '@/components/TransactionWhatsApp';
 import { notaText } from '@/lib/nota';
@@ -32,7 +33,7 @@ export default function Pesanan() {
   const [d, setD] = useState(null);
   const [err, setErr] = useState(null);
   const [f, setF] = useState('aktif');
-  const [q, setQ] = useState('');
+  const [q, setQ] = useNavigationState('pesanan.q', '');
   const [open, setOpen] = useState(null);
   const [boardView, setBoardView] = useState(false);
   const [neu, setNeu] = useState(false);

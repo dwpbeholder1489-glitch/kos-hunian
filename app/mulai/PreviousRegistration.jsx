@@ -1,6 +1,7 @@
 'use client';
 // Pendaftaran bisnis (Automatic Business Setup): pilih satu/lebih kategori → isi info tiap bisnis → PRASARA menyiapkan DRAF
 // per bisnis → pemilik meninjau & mengaktifkan di Pusat Konfirmasi. Semua validasi & pembuatan di server (setup_create).
+import { useNavigationBack } from '@/components/NavigationBack';
 import { useEffect, useState } from 'react';
 import Journey from '@/components/Journey';
 import { useRouter } from 'next/navigation';
@@ -40,6 +41,7 @@ function Question({ q, value, onChange }) {
 
 export default function Mulai() {
   const router = useRouter();
+  const back = useNavigationBack('/');
   const { session, list, loadKos, pickKos } = useKos();
   const [cats, setCats] = useState(null);
   const [subs, setSubs] = useState([]);
@@ -185,7 +187,7 @@ export default function Mulai() {
         {err && <div className="notice bad">{err}</div>}
         <button className="cta" disabled={!n} onClick={() => { setErr(null); setSub(0); setStep(1); }}>{n ? `Lanjut · ${n} bisnis` : 'Pilih minimal satu'}</button>
         <button type="button" className="ghost" onClick={() => setEmployee(true)}>Saya karyawan di bisnis yang sudah memakai PRASARA</button>
-        {!first && <button type="button" className="ghost" onClick={() => router.back()}>Batal</button>}
+        {!first && <button type="button" className="ghost" onClick={back}>Batal</button>}
       </div>
     );
   }

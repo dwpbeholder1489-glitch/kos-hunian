@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
+import { useBackLayer } from './NavigationBack';
 import NavIcon from '@/components/NavIcon';
 import styles from './smart-detail-sheet.module.css';
 
@@ -34,6 +35,7 @@ export default function SmartDetailSheet({
   const descriptionId = useId();
 
   useEffect(() => setMounted(true), []);
+  const dismiss = useBackLayer(onClose, mounted);
   useLayoutEffect(() => {
     const element = dialog.current;
     if (!element) return;
@@ -56,19 +58,19 @@ export default function SmartDetailSheet({
     if (start?.id !== event.pointerId) return;
     dismissStart.current = null;
     panel.current?.style.removeProperty('--sheet-drag');
-    if (close && event.clientY - start.y >= 60) onClose();
+    if (close && event.clientY - start.y >= 60) dismiss();
   }
 
   if (!mounted) return null;
   return createPortal(
     <dialog ref={dialog} className={styles.viewport} data-smart-sheet aria-modal="true"
       aria-labelledby={titleId} aria-describedby={subtitle ? descriptionId : undefined}
-      data-side={side || undefined} data-screen={screen || undefined} onCancel={(event) => { event.preventDefault(); event.stopPropagation(); onClose(); }}
+      data-side={side || undefined} data-screen={screen || undefined} onCancel={(event) => { event.preventDefault(); event.stopPropagation(); dismiss(); }}
       onKeyDown={(event) => {
         if (event.key === 'Escape') event.stopPropagation();
         onKeyDown?.(event);
       }}
-      onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      onClick={(event) => { if (event.target === event.currentTarget) dismiss(); }}>
       <div ref={panel} className={styles.panel} data-wide={wide || undefined}>
         <div className={styles.handle} aria-hidden="true" onPointerDown={(event) => {
           if (!event.isPrimary || event.button !== 0) return;
@@ -80,10 +82,10 @@ export default function SmartDetailSheet({
         }} onPointerUp={(event) => endDrag(event, true)} onPointerCancel={(event) => endDrag(event, false)}
           onLostPointerCapture={(event) => endDrag(event, false)}><span /></div>
         <header className={styles.header}>
-          {screen && <button type="button" className={styles.screenBack} ref={closeButton} onClick={onClose} aria-label="Kembali"><span aria-hidden="true">←</span></button>}
+          {screen && <button type="button" className={styles.screenBack} ref={closeButton} onClick={dismiss} aria-label="Kembali"><span aria-hidden="true">←</span></button>}
           {!screen && icon && <span className={styles.icon}><NavIcon name={icon} /></span>}
           <div><h2 id={titleId} ref={heading} tabIndex={-1}>{title}</h2>{subtitle && <p id={descriptionId}>{subtitle}</p>}</div>
-          {screen ? headerActions : <button type="button" className={styles.close} ref={closeButton} onClick={onClose}><span aria-hidden="true">×</span> Tutup</button>}
+          {screen ? headerActions : <button type="button" className={styles.close} ref={closeButton} onClick={dismiss}><span aria-hidden="true">×</span> Tutup</button>}
         </header>
         <div className={`sheet ${styles.content}`} data-keyboard-scroll>
           <div className={styles.assist} data-smart-sheet-assist />

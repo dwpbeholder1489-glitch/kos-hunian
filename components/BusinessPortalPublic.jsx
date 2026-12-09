@@ -1,3 +1,4 @@
+import { BackLink } from '@/components/NavigationBack';
 import Link from 'next/link';
 import NavIcon from '@/components/NavIcon';
 import {mediaUrl} from '@/lib/media';
@@ -146,7 +147,7 @@ export default function BusinessPortalPublic({page,theme,catalog,view='beranda',
       {selected?<>{title('Paket '+selected.name,'edu-layers')}{selected.level&&<p>{selected.level} · {selected.sessions} pertemuan · {selected.minutes} menit per sesi</p>}
         {selected.outcome&&<section className={styles.card}><h3>Target belajar</h3><p>{selected.outcome}</p></section>}
         {packageCards(packages.filter((p)=>p.program_id===selected.id))}</>:<p>Program ini tidak tersedia.</p>}
-      {action(screen('katalog'),'← Kembali ke katalog',styles.link,'katalog')}
+      <BackLink href={screen('katalog')} className={styles.link}>← Kembali</BackLink>
     </section>}
     {(view==='hubungi'||!education)&&<section className={styles.section}>{title('Hubungi Kami','phone')}
       <div className={styles.contact}>

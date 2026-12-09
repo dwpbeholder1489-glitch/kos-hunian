@@ -1,7 +1,7 @@
 'use client';
+import { BackLink } from '@/components/NavigationBack';
 // Dokumen rundown event: cetak / simpan PDF & bagikan ke tim lewat WA. Data dari prj_rundown (izin di server).
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { useKos } from '@/components/KosProvider';
@@ -31,7 +31,7 @@ export default function DokumenRundown() {
   return (
     <div className="stack" style={{ maxWidth: 900, margin: '0 auto' }}>
       <div className="row between noprint" style={{ flexWrap: 'wrap', gap: 8 }}>
-        <Link href={`/proyek/${p.id}?tab=rundown`}><button className="ghost">← Event</button></Link>
+        <BackLink href={`/proyek/${p.id}?tab=rundown`} className="btn ghost">← Event</BackLink>
         <div className="row" style={{ flexWrap: 'wrap' }}>
           <a href={`https://wa.me/?text=${encodeURIComponent(wa)}`} target="_blank" rel="noreferrer"><button>Bagikan WA</button></a>
           <button className="primary" onClick={() => window.print()}>Cetak / PDF</button>

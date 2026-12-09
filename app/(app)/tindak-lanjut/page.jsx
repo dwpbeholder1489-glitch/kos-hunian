@@ -1,4 +1,5 @@
 'use client';
+import { useNavigationState } from '@/components/NavigationBack';
 // Pusat Tindak Lanjut: kondisi bisnis yang membutuhkan TINDAKAN (bukan sekadar notifikasi).
 // Data: followup_list (deteksi + status di server, disaring sesuai akses). Aturan tampilan: lib/followup.js.
 import { useState } from 'react';
@@ -14,7 +15,7 @@ import { filterFollowups, sortFollowups } from '@/lib/followup';
 export default function PusatTindakLanjut() {
   const { kos } = useKos();
   const { d, err } = useFollowups();
-  const [tab, setTab] = useState('semua');
+  const [tab, setTab] = useNavigationState('follow-up.tab', 'semua');
   if (err) return <div className="notice bad">{err}</div>;
   if (!d || !kos) return <Loading />;
   const all = sortFollowups(d.items);

@@ -1,4 +1,5 @@
 'use client';
+import { BackLink } from '@/components/NavigationBack';
 import TransactionWhatsApp from '@/components/TransactionWhatsApp';
 // Dokumen grosir untuk dicetak / disimpan PDF / dikirim WA: Penawaran / Pesanan, Surat jalan (?sj=), Faktur (?faktur=).
 // Data dari so_document (izin sell/finance di server).
@@ -111,7 +112,7 @@ function GrosirDocument() {
   return (
     <div className="stack" style={{ maxWidth: 760, margin: '0 auto' }}>
       <div className="row between noprint" style={{ flexWrap: 'wrap', gap: 8 }}>
-        <Link href="/grosir"><button className="ghost">← Pesanan grosir</button></Link>
+        <BackLink href="/grosir" className="btn ghost">← Pesanan grosir</BackLink>
         <div className="row" style={{ flexWrap: 'wrap' }}>
           {c?.phone && <TransactionWhatsApp kind={kind === 'faktur' ? 'wholesale' : kind === 'sj' ? 'shipment' : 'order'} id={dv?.id || o.id} phone={c.phone} text={msg}>Kirim ringkasan via WA</TransactionWhatsApp>}
           <DocumentFile document={document} filename={`${title}-${number}.pdf`.replace(/[\\/:*?"<>|]/g, '-')} />

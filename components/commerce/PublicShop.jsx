@@ -1,4 +1,6 @@
 'use client';
+import { ensureNavigation } from '@/lib/navigation-runtime';
+import { useBackLayer, useNavigationState } from '@/components/NavigationBack';
 import { SITE_URL } from '@/lib/plan';
 import { staffTransactionMessage } from '@/lib/transactionLinks';
 
@@ -179,12 +181,12 @@ function ProductSelection({ page, product, photos, quick, close, add, favorite, 
 }
 
 function Catalog({ page, items, photos, go, contact, openQuick, favorites, toggleFavorite, count, current, initialMode, focusSearch, quoteOnly }) {
-  const [search, setSearch] = useState('');
-  const [category, setCategory] = useState('');
-  const [sort, setSort] = useState('new');
-  const [list, setList] = useState(false);
+  const [search, setSearch] = useNavigationState('storefront.search', '');
+  const [category, setCategory] = useNavigationState('storefront.category', '');
+  const [sort, setSort] = useNavigationState('storefront.sort', 'new');
+  const [list, setList] = useNavigationState('storefront.list', false);
   const catalog = useRef(null);
-  const [mode, setMode] = useState(initialMode);
+  const [mode, setMode] = useNavigationState('storefront.mode', initialMode);
   useEffect(() => { if (current === 'katalog') catalog.current?.scrollIntoView({ block: 'start' }); }, [current]);
   const categories = [...new Set(items.map((product) => product.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'id'));
   const matches = items.filter((product) => (!category || product.category === category) &&
@@ -294,7 +296,7 @@ function StoreServices({ page, count, unread, go, canQuote }) {
   </div>;
 }
 
-function Cart({ page, lines, chosen, selected, toggle, toggleAll, setQty, photos, total, canCheckout, canQuote, quoteOnly, proceed, clear, go, share }) {
+function Cart({ page, lines, chosen, selected, toggle, toggleAll, setQty, photos, total, canCheckout, canQuote, quoteOnly, proceed, clear, go, backTo, share }) {
   const [showHelp, setShowHelp] = useState(true);
   const selectAll = useRef(null);
   const all = lines.length > 0 && chosen.length === lines.length;
@@ -303,7 +305,7 @@ function Cart({ page, lines, chosen, selected, toggle, toggleAll, setQty, photos
   }, [chosen.length, all]);
   return <div className={styles.cartScreen}>
     <header className={styles.cartHeader}>
-      <button type="button" aria-label="Kembali ke katalog" onClick={() => go('katalog')}><Icon name="back" /></button>
+      <button type="button" aria-label="Kembali" onClick={() => backTo('katalog')}><Icon name="back" /></button>
       <div><h1>Keranjang Belanja</h1><small>{page.name}</small></div>
       <button type="button" aria-label="Bagikan tautan toko" onClick={share}><Icon name="share" /></button>
       <button type="button" aria-label="Hapus barang terpilih" onClick={clear} disabled={!chosen.length}><Icon name="trash" /></button>
@@ -391,11 +393,11 @@ function Checkout({ page, pay, lines, back, submit, ready }) {
   </>;
 }
 
-function Orders({ orders, error, refresh, go, photos, quotes = false }) {
-  const [filter, setFilter] = useState('Semua');
+function Orders({ orders, error, refresh, go, backTo, photos, quotes = false }) {
+  const [filter, setFilter] = useNavigationState('storefront.filter', 'Semua');
   const visible = orders?.filter((order) => filter === 'Semua' || orderStatus(order) === filter);
   return <>
-    <Bar title={quotes ? "Penawaran Saya" : "Pesanan Saya"} back={() => go(quotes ? 'layanan' : 'beranda')} />
+    <Bar title={quotes ? "Penawaran Saya" : "Pesanan Saya"} back={() => backTo(quotes ? 'layanan' : 'beranda')} />
     <div className={styles.filters}>{orderFilters.map((status) => <button type="button" key={status} aria-pressed={filter === status} onClick={() => setFilter(status)}>{status}</button>)}</div>
     {error && <p role="alert" className={styles.error}>{error} <button type="button" onClick={refresh}>Coba lagi</button></p>}
     {!orders && !error && <p className={styles.empty}>Memuat pesanan…</p>}
@@ -434,7 +436,7 @@ function Rating({ item, orderId, rate }) {
   </form>;
 }
 
-function Tracking({ order, orders, page, pay, contact, go, error, rate, respond, repeat, endpoint, photos }) {
+function Tracking({ order, orders, page, pay, contact, go, backTo, error, rate, respond, repeat, endpoint, photos }) {
   const [approvalError, setApprovalError] = useState('');
   const [responding, setResponding] = useState(false);
   const [negotiating, setNegotiating] = useState(false);
@@ -458,13 +460,13 @@ function Tracking({ order, orders, page, pay, contact, go, error, rate, respond,
     catch (failure) { setApprovalError(failure.message); }
     finally { setResponding(false); }
   }
-  if (!order) return <><Bar title="Detail Pesanan" back={() => go('pesanan')} /><p className={styles.empty}>{error || (orders ? 'Pesanan tidak ditemukan di browser ini.' : 'Memuat pesanan…')}</p></>;
+  if (!order) return <><Bar title="Detail Pesanan" back={() => backTo('pesanan')} /><p className={styles.empty}>{error || (orders ? 'Pesanan tidak ditemukan di browser ini.' : 'Memuat pesanan…')}</p></>;
   const pendingQuote = order.kind === 'penawaran' && order.status === 'penawaran';
   const status = orderStatus(order);
   const ratingItems = [...new Map(order.lines.filter((line) => line.rateable).map((line) => [line.product_id, line])).values()];
   const photoOf = (id) => { const ph = photos[id]?.[0]; return ph ? mediaUrl(ph.thumb || ph.path) : null; };
   return <>
-    <Bar title={pendingQuote ? 'Detail Penawaran' : 'Detail Pesanan'} subtitle={`#${order.number}`} back={() => go(order.kind === 'penawaran' ? 'riwayat-penawaran' : 'pesanan')} />
+    <Bar title={pendingQuote ? 'Detail Penawaran' : 'Detail Pesanan'} subtitle={`#${order.number}`} back={() => backTo(order.kind === 'penawaran' ? 'riwayat-penawaran' : 'pesanan')} />
     {pendingQuote && <section className={styles.info}>
       <h2>{order.quote_revision ? 'Penawaran siap ditinjau' : 'Permintaan diterima'}</h2>
       {order.quote_counter && !order.quote_revision && <p>Usulan Anda sudah diterima. Tunggu tanggapan bisnis.</p>}
@@ -541,19 +543,23 @@ export default function PublicShop({ page, shop, quoteCatalog, initialScreen, qu
   const product = products.get(id);
   const order = orders?.find((row) => row.id === id);
 
-  function go(view, id = null, unit = null) {
+  useBackLayer(() => setQuick(null), Boolean(quick));
+  function go(view, id = null, unit = null, replace = false) {
     const url = new URL(window.location.href);
-    if (quoteOnly && view === 'beranda') { window.location.assign(url.pathname); return; }
+    if (quoteOnly && view === 'beranda') { window.location[replace ? 'replace' : 'assign'](url.pathname); return; }
     if (view === 'beranda') url.searchParams.delete('tampilan');
     else url.searchParams.set('tampilan', view);
     if (id) url.searchParams.set('id', id);
     else url.searchParams.delete('id');
     if (unit) url.searchParams.set('satuan', unit);
     else url.searchParams.delete('satuan');
-    if (url.href !== window.location.href) window.history.pushState(null, '', url);
+    if (url.href !== window.location.href) window.history[replace ? 'replaceState' : 'pushState'](null, '', url);
     setScreen([view, id, unit]);
     setQuick(null);
     window.scrollTo(0, 0);
+  }
+  function backTo(view, id = null, unit = null) {
+    ensureNavigation().back(window.location.pathname + '?tampilan=' + view, () => go(view, id, unit, true));
   }
   useEffect(() => {
     function restore() { setScreen(readScreen()); setQuick(null); }
@@ -670,37 +676,37 @@ export default function PublicShop({ page, shop, quoteCatalog, initialScreen, qu
   if (view === 'layanan' || view === 'penawaran') content = <StoreServices page={page} count={lines.length} unread={unreadGeneral} go={go} canQuote={canQuote} />;
   else if (view === 'permintaan') content = <>
     <Bar title={id === 'daftar' ? 'Daftar Kebutuhan' : id === 'cari' ? 'Cari Barang' : 'Ajukan Penawaran'} subtitle={page.name}
-      back={() => product ? go('chat-produk', id, unitName) : go(id === 'daftar' || id === 'cari' ? 'layanan' : 'keranjang')} />
+      back={() => product ? backTo('chat-produk', id, unitName) : backTo(id === 'daftar' || id === 'cari' ? 'layanan' : 'keranjang')} />
     {networkError && <p role="alert" className={styles.error}>{networkError} <button type="button" onClick={refresh}>Coba lagi</button></p>}
     {canQuote ? <QuoteRequest key={id || 'cart'} page={page} lines={product ? cartLines([{ product_id: id, unit: unitFor(product).name, qty: 1 }], products) : id === 'daftar' || id === 'cari' ? [] : chosen} mode={id} go={go} submit={submit} ready={orders !== null} /> : <p className={styles.empty}>Toko belum menerima pengajuan penawaran dari portal.</p>}
     <PortalFooter />
   </>;
   else if (view === 'produk' && product) content = <ProductSelection key={product.id} page={page} product={product} photos={photos[product.id] || []}
     initialUnit={unitName} openChat={(unit) => go('chat-produk', id, unit.name)}
-    close={() => go('katalog')} add={add} quoteOnly={quoteOnly} favorite={favorites.includes(product.id)} toggleFavorite={() => favorite(product.id)} />;
-  else if (view === 'keranjang') content = <Cart page={page} lines={lines} chosen={chosen} photos={photos} selected={selected} total={money(chosen)} canCheckout={canCheckout} canQuote={canQuote} quoteOnly={quoteOnly} go={go}
+    close={() => backTo('katalog')} add={add} quoteOnly={quoteOnly} favorite={favorites.includes(product.id)} toggleFavorite={() => favorite(product.id)} />;
+  else if (view === 'keranjang') content = <Cart page={page} lines={lines} chosen={chosen} photos={photos} selected={selected} total={money(chosen)} canCheckout={canCheckout} canQuote={canQuote} quoteOnly={quoteOnly} go={go} backTo={backTo}
     toggle={(key) => setExcluded((old) => old.includes(key) ? old.filter((item) => item !== key) : [...old, key])}
     toggleAll={() => setExcluded(chosen.length === lines.length ? lines.map(lineKey) : [])}
     setQty={(...args) => setCart((old) => updateCart(old, ...args))} proceed={() => go('checkout')}
     clear={() => setCart((old) => old.filter((line) => !selected(lineKey(line))))} share={shareStore} />;
   else if (view === 'checkout' && !quoteOnly) content = <>
-    <Checkout page={page} pay={shop.pay} lines={chosen} back={() => go('keranjang')} submit={submit} ready={orders !== null && canCheckout} />
+    <Checkout page={page} pay={shop.pay} lines={chosen} back={() => backTo('keranjang')} submit={submit} ready={orders !== null && canCheckout} />
     {networkError && <p role="alert" className={styles.error}>{networkError} <button type="button" onClick={refresh}>Coba lagi</button></p>}
   </>;
   else if (view === 'bayar') content = <>
-    <Bar title="Cara Bayar" back={() => go('beranda')} />
+    <Bar title="Cara Bayar" back={() => backTo('beranda')} />
     <div className={styles.info}>{shop.pay ? <PayBox pay={shop.pay} /> : <p className={styles.empty}>Hubungi bisnis untuk mengetahui cara pembayaran.</p>}</div>
   </>;
-  else if (view === 'riwayat-penawaran') content = <Orders quotes orders={orders?.filter((row) => row.kind === 'penawaran')} photos={photos} error={networkError} refresh={refresh} go={go} />;
-  else if (view === 'pesanan') content = <Orders orders={orders} photos={photos} error={networkError} refresh={refresh} go={go} />;
-  else if (view === 'lacak') content = <Tracking order={order} orders={orders} page={page} pay={shop.pay} contact={contact} error={networkError} go={go} rate={rate} respond={respond} repeat={repeat} endpoint={endpoint} photos={photos} />;
+  else if (view === 'riwayat-penawaran') content = <Orders quotes orders={orders?.filter((row) => row.kind === 'penawaran')} photos={photos} error={networkError} refresh={refresh} go={go} backTo={backTo} />;
+  else if (view === 'pesanan') content = <Orders orders={orders} photos={photos} error={networkError} refresh={refresh} go={go} backTo={backTo} />;
+  else if (view === 'lacak') content = <Tracking order={order} orders={orders} page={page} pay={shop.pay} contact={contact} error={networkError} go={go} backTo={backTo} rate={rate} respond={respond} repeat={repeat} endpoint={endpoint} photos={photos} />;
   else if (view === 'chat-produk' && product) {
     const unit = unitFor(product);
     const context = { product_id: id, name: product.name, unit: unit.name,
       price: quoteOnly ? null : priceAt(unit, 1), available: quoteOnly ? null : unit.available,
       photo: photos[id]?.[0]?.thumb || photos[id]?.[0]?.path };
     content = <CustomerChat key={`product:${id}:${unit.name}`} endpoint={endpoint} refId="umum" title={page.name} product={context}
-      back={() => go('produk', id, unit.name)} whatsapp={page.wa_phone ? waLink(page.wa_phone, `Halo, saya ingin menanyakan ${product.name}.`) : null}
+      back={() => backTo('produk', id, unit.name)} whatsapp={page.wa_phone ? waLink(page.wa_phone, `Halo, saya ingin menanyakan ${product.name}.`) : null}
       orderProduct={quoteOnly ? undefined : () => { add(product, unit, 1); go('keranjang'); }}
       quoteProduct={canQuote ? () => go('permintaan', id, unit.name) : undefined}
       onPay={shop.pay ? () => go('bayar') : undefined} openCatalog={() => go('katalog')}
@@ -710,13 +716,13 @@ export default function PublicShop({ page, shop, quoteCatalog, initialScreen, qu
       }} />;
   }
   else if (view === 'chat') content = <>
-    <CustomerChat key={id || 'umum'} endpoint={endpoint} refId={id || 'umum'} title={page.name} back={() => (id ? go('lacak', id) : go('layanan'))}
+    <CustomerChat key={id || 'umum'} endpoint={endpoint} refId={id || 'umum'} title={page.name} back={() => (id ? backTo('lacak', id) : backTo('layanan'))}
       whatsapp={page.wa_phone ? waLink(page.wa_phone, order ? staffTransactionMessage(`Halo ${page.name}, saya ingin menanyakan pesanan ${order.number}.`, window.location.origin, 'order', order.id) : `Halo ${page.name}.`) : null}
       onOpenReference={(ref) => go('lacak', ref.id)} onPay={shop.pay ? () => go('bayar') : undefined}
       onCard={(kind, p) => { if (kind === 'produk' && products.get(p.product_id)) go('produk', p.product_id); else if (kind === 'penawaran' || kind === 'pesanan') { refresh(); go('lacak', p.order_id); } }} />
   </>;
   else if (view === 'info') content = <>
-    <Bar title="Info Toko" back={() => go('beranda')} />
+    <Bar title="Info Toko" back={() => backTo('beranda')} />
     <section className={styles.info}><h2>{page.name}</h2>
       {[page.address, page.hours, page.about, page.policy].filter(Boolean).map((text, i) => <p key={i}><Linkify text={text} /></p>)}
       <button type="button" className={styles.contactOrder} onClick={() => go('chat')}><Icon name="/crm" />Chat dengan Toko{unreadGeneral > 0 && <span className={styles.unreadBadge}>{unreadGeneral}</span>}</button>

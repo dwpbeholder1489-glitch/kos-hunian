@@ -1,6 +1,6 @@
 'use client';
+import { BackLink, useNavigationBack } from '@/components/NavigationBack';
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useKos } from '@/components/KosProvider';
 import { Empty, Loading, toast } from '@/components/ui';
@@ -49,9 +49,10 @@ function Workspace({ kosId, ver, kos, newlyAdded, order, draft, saved, previous 
   if (init?.request) back.set('tab', 'permintaan');
   const query = back.toString();
   const backHref = '/belanja' + (query ? '?' + query : '');
+  const goBack = useNavigationBack(backHref);
   if (!state || init === undefined) return <Loading />;
-  if (state.error) return <div className="notice bad" role="alert">{errMsg(state.error)} <Link href={backHref}>Kembali ke Belanja</Link></div>;
-  if (init?.missing || (draft && !init)) return <Empty title="Draf belanja tidak ditemukan" text={init?.error ? errMsg(init.error) : 'Draf mungkin sudah dihapus atau diproses.'}><Link href={backHref}>Kembali ke Belanja</Link></Empty>;
+  if (state.error) return <div className="notice bad" role="alert">{errMsg(state.error)} <BackLink href={backHref}>Kembali ke Belanja</BackLink></div>;
+  if (init?.missing || (draft && !init)) return <Empty title="Draf belanja tidak ditemukan" text={init?.error ? errMsg(init.error) : 'Draf mungkin sudah dihapus atau diproses.'}><BackLink href={backHref}>Kembali ke Belanja</BackLink></Empty>;
 
   return <PurchaseForm kosId={kosId} kos={kos} version={ver} d={state.data} init={init}
     order={order} initialSearch={state.data.products.find((p) => p.id === newlyAdded)?.name}
@@ -61,7 +62,7 @@ function Workspace({ kosId, ver, kos, newlyAdded, order, draft, saved, previous 
         router.push('/barang?' + new URLSearchParams({ baru:'1', belanja:key, ...(back.has('bulan') ? { bulan:back.get('bulan') } : {}) }));
       } catch { toast('Tidak bisa menyimpan draf pembelian di sesi ini.'); }
     } : null}
-    onClose={() => { clearPurchasePrefill(kosId, draft); router.push(backHref); }}
+    onClose={goBack}
     onDraftSaved={() => { clearPurchasePrefill(kosId,draft); router.push('/belanja?status=draf'); }}
     onSaved={(result, date, order) => {
       clearPurchasePrefill(kosId, draft);

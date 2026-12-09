@@ -1,4 +1,5 @@
 'use client';
+import { BackLink } from '@/components/NavigationBack';
 // Detail Tindak Lanjut: alasan terdeteksi, ringkasan, data terdampak (tiap baris menuju halaman tujuan), rekomendasi,
 // riwayat, tindakan langsung, dan status penyelesaian (proses / tunda / sudah ditangani). Data: followup_get.
 import { useEffect, useState } from 'react';
@@ -42,8 +43,8 @@ export default function DetailTindakLanjut() {
     });
     return () => { alive = false; };
   }, [kosId, kode, ver, tick]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!def) return <div className="notice bad">Tindak lanjut tidak dikenal. <Link href="/tindak-lanjut">Kembali ke Pusat Tindak Lanjut</Link></div>;
-  if (err) return <div className="notice bad">{err} <Link href="/tindak-lanjut">Kembali</Link></div>;
+  if (!def) return <div className="notice bad">Tindak lanjut tidak dikenal. <BackLink href="/tindak-lanjut">Kembali ke Pusat Tindak Lanjut</BackLink></div>;
+  if (err) return <div className="notice bad">{err} <BackLink href="/tindak-lanjut">Kembali</BackLink></div>;
   if (!d || !kos) return <Loading />;
 
   const reload = () => setTick((t) => t + 1);
@@ -60,7 +61,7 @@ export default function DetailTindakLanjut() {
 
   return (
     <ModulePage>
-      <Link href="/tindak-lanjut" className="small" style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>← Pusat Tindak Lanjut</Link>
+      <BackLink href="/tindak-lanjut" className="small" style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>← Pusat Tindak Lanjut</BackLink>
       <section className={s.top}>
         <span className={`${s.ic} ${s['p_' + (f?.priority || 'rendah')]}`}><NavIcon name={def.icon} size={28} /></span>
         <div style={{ minWidth: 0 }}>

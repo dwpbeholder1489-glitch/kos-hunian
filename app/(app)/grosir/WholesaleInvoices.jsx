@@ -1,4 +1,5 @@
 'use client';
+import { useNavigationState } from '@/components/NavigationBack';
 import TransactionWhatsApp from '@/components/TransactionWhatsApp';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -21,10 +22,10 @@ const labelOf = (due) => stateOf(due) === 'open' ? 'Belum Lunas' : 'Lunas';
 export default function WholesaleInvoices({kosId,onClose,onCreate,onChanged,canCreate}) {
   const month = today().slice(0,7);
   const [range,setRange] = useState({from:month+'-01',to:monthEnd(month)});
-  const [period,setPeriod] = useState(false);
-  const [status,setStatus] = useState('all');
-  const [sort,setSort] = useState('new');
-  const [query,setQuery] = useState('');
+  const [period,setPeriod] = useNavigationState('grosir/WholesaleInvoices.period', false);
+  const [status,setStatus] = useNavigationState('grosir/WholesaleInvoices.status', 'all');
+  const [sort,setSort] = useNavigationState('grosir/WholesaleInvoices.sort', 'new');
+  const [query,setQuery] = useNavigationState('grosir/WholesaleInvoices.query', '');
   const [offset,setOffset] = useState(0);
   const [selected,setSelected] = useState(null);
   const [result,setResult] = useState(null);

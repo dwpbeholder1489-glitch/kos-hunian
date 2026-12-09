@@ -1,4 +1,6 @@
 'use client';
+import { useNavigationState } from '@/components/NavigationBack';
+import { BackLink } from '@/components/NavigationBack';
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -37,7 +39,7 @@ export default function PurchaseProductPage() {
 }
 
 function PurchaseProduct({ id, kos, kosId, ver }) {
-  const [tab, setTab] = useState('overview');
+  const [tab, setTab] = useNavigationState('belanja/produk/[id].tab', 'overview');
   const [state, setState] = useState(null);
   const [retry, setRetry] = useState(0);
   const thumbs = useThumbs(kosId, 'product', ver);
@@ -57,7 +59,7 @@ function PurchaseProduct({ id, kos, kosId, ver }) {
   const d = state?.data;
   const back = d ? `/belanja?pesanan=${d.purchase.id}` : '/belanja';
   return <div className={styles.page}>
-    <Link className={styles.back} href={back}>‹ Kembali ke Belanja</Link>
+    <BackLink className={styles.back} href={back}>‹ Kembali ke Belanja</BackLink>
     <PageHeader title="Detail Pembelian Produk" help={<PageHelp page="belanja" />} />
     {!state ? <Loading /> : state.error ? <div className="notice bad" role="alert">{state.error}{' '}
       <button type="button" className="sm" onClick={() => { setState(null); setRetry(retry + 1); }}>Coba lagi</button></div>

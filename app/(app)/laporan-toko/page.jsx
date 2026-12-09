@@ -1,4 +1,5 @@
 'use client';
+import { useNavigationState } from '@/components/NavigationBack';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -40,13 +41,13 @@ function Dashboard({ kos, kosId, ver }) {
   const to = search.get('sampai');
   const validDate = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value || '') && Number.isFinite(Date.parse(value))
     && new Date(value).toISOString().slice(0, 10) === value;
-  const [period, setPeriod] = useState(() => validDate(from) && validDate(to) && from <= to && to <= today()
+  const [period, setPeriod] = useNavigationState('laporan-toko.period', () => validDate(from) && validDate(to) && from <= to && to <= today()
     ? { mode: from === to ? 'day' : 'custom', date: from, custom: { from, to } }
     : { mode: 'month', date: initialMonth + '-01', custom: null });
   const [d, setD] = useState(null);
   const [source, setSource] = useState(null);
   const [editPeriod, setEditPeriod] = useState(false);
-  const [sort, setSort] = useState('omzet');
+  const [sort, setSort] = useNavigationState('laporan-toko.sort', 'omzet');
   const [pajak, setPajak] = useState(null);
   const [kpi, setKpi] = useState(null);
   const [loss, setLoss] = useState(null);

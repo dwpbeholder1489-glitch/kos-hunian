@@ -1,4 +1,5 @@
 'use client';
+import { BackLink } from '@/components/NavigationBack';
 import {useEffect,useState} from 'react';
 import Link from 'next/link';
 import {useRouter,useSearchParams} from 'next/navigation';
@@ -126,7 +127,7 @@ function BillDashboard({participant,program,initialTab}) {
 }
 
 function BillShell({title,desc,id,children}) {
-  return <ModulePage><Link href={id?detail(id):base} className={styles.back}>← {id?'Detail Tagihan':'Tagihan & Pembayaran'}</Link>
+  return <ModulePage><BackLink href={id?detail(id):base} className={styles.back}>← {id?'Detail Tagihan':'Tagihan & Pembayaran'}</BackLink>
     <ModuleHero title={title} desc={desc} art="sdm"/>
     {children}
   </ModulePage>;

@@ -1,7 +1,7 @@
 'use client';
+import { BackLink } from '@/components/NavigationBack';
 // Detail notifikasi: isi lengkap, modul, waktu, status, status pengiriman push (jujur: "diterima layanan push" ≠ dilihat), tombol ke sumber.
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { PageHeader } from '@/components/Page';
@@ -25,7 +25,7 @@ export default function DetailNotifikasi() {
       if (!data.read) { await supabase.rpc('notif_mark', { p_ids: [id], p_read: true }); refreshCounts(); }
     });
   }, [id]);
-  if (err) return <div className="stack"><PageHeader title="Detail notifikasi" desc={false} /><div className="notice bad">{err}</div><Link href="/pusat-notifikasi">← Kembali ke Notifikasi</Link></div>;
+  if (err) return <div className="stack"><PageHeader title="Detail notifikasi" desc={false} /><div className="notice bad">{err}</div><BackLink href="/pusat-notifikasi">← Kembali ke Notifikasi</BackLink></div>;
   if (!n) return <Loading />;
   const pr = PRIORITY[n.priority];
   return (
@@ -46,7 +46,7 @@ export default function DetailNotifikasi() {
           {n.push && <><dt>Push</dt><dd>{PUSH[n.push.status] || n.push.status}{n.push.devices > 0 ? ` · ${n.push.devices} perangkat` : ''}{n.push.status === 'antre' && n.push.next_at && new Date(n.push.next_at) > new Date() ? ` · setelah jam tenang (${waktu(n.push.next_at)})` : ''}</dd></>}
         </dl>
         <button className="primary" onClick={() => open(n)}>Buka {n.module} →</button>
-        <Link href="/pusat-notifikasi" className="small">← Kembali ke semua notifikasi</Link>
+        <BackLink href="/pusat-notifikasi" className="small">← Kembali ke semua notifikasi</BackLink>
       </section>
     </div>
   );

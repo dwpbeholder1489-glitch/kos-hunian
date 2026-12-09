@@ -1,4 +1,5 @@
 'use client';
+import { useNavigationState } from '@/components/NavigationBack';
 import { withApproval } from '@/lib/approval';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
@@ -49,12 +50,12 @@ function BelanjaWorkspace({ kosId, kos, ver }) {
   const [err, setErr] = useState(null);
   const [saran, setSaran] = useState(false);
   // ?bulan=YYYY-MM dari tautan halaman lain (mis. drill-down Rekap Bisnis)
-  const [month, setMonth] = useState(() => { try { const b = new URLSearchParams(window.location.search).get('bulan'); return /^\d{4}-\d{2}$/.test(b || '') && b <= today().slice(0, 7) ? b : today().slice(0, 7); } catch { return today().slice(0, 7); } });
+  const [month, setMonth] = useNavigationState('purchase-list.month', () => { try { const b = new URLSearchParams(window.location.search).get('bulan'); return /^\d{4}-\d{2}$/.test(b || '') && b <= today().slice(0, 7) ? b : today().slice(0, 7); } catch { return today().slice(0, 7); } });
   const [dashboard, setDashboard] = useState(null);
   const [summaryError, setSummaryError] = useState(null);
-  const [status, setStatus] = useState(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('status')==='draf' ? 'draf':'all');
-  const [search,setSearch]=useState('');
-  const [supplierFilter, setSupplierFilter] = useState('');
+  const [status, setStatus] = useNavigationState('purchase-list.status', () => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('status')==='draf' ? 'draf':'all');
+  const [search,setSearch]=useNavigationState('purchase-list.search', '');
+  const [supplierFilter, setSupplierFilter] = useNavigationState('purchase-list.supplierFilter', '');
   const [history, setHistory] = useState(false);
   const [menu, setMenu] = useState(null);
   const [revision, setRevision] = useState(0);
@@ -65,7 +66,7 @@ function BelanjaWorkspace({ kosId, kos, ver }) {
   const [matchOnOpen, setMatchOnOpen] = useState(null);
   const [linkedPurchase, setLinkedPurchase] = useState(null);
   const [linkError, setLinkError] = useState(false);
-  const [tab, setTab] = useState('belanja');
+  const [tab, setTab] = useNavigationState('purchase-list.tab', 'belanja');
   const [fk, setFk] = useState(null);   // belanja yang fakturnya sedang dibuka
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);

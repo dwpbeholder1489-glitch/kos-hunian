@@ -42,12 +42,13 @@ export function useOpenNotif() {
     if (toDetail) { router.push('/pusat-notifikasi/' + n.id); return; }
     const { data } = await supabase.rpc('notif_open', { p_id: n.id });
     const link = data?.link || '/pusat-notifikasi';
-    if (data?.kos_id && data.kos_id !== kosId) {
+    const switched = data?.kos_id && data.kos_id !== kosId;
+    if (switched) {
       if (!(list || []).some((k) => k.id === data.kos_id)) { toast('Anda bukan anggota bisnis itu lagi.'); return; }
       pickKos(data.kos_id);
     }
     refreshCounts();
-    router.push(link);
+    if (switched) router.replace(link); else router.push(link);
   }, [kosId, list, pickKos, router]);
 }
 

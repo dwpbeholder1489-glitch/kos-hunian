@@ -1,4 +1,5 @@
 'use client';
+import { useNavigationState } from '@/components/NavigationBack';
 import PrinterManager from '@/components/PrinterManager';
 import { autoPrint } from '@/lib/printer';
 import { strukText } from '@/lib/struk';
@@ -82,7 +83,7 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
   const queue = useQueue();
   const [antre, setAntre] = useState(false);
   const [err, setErr] = useState(null);
-  const [q, setQ] = useState('');
+  const [q, setQ] = useNavigationState('kasir.q', '');
   const voiceUndo = useRef(null);
   const voiceCart = useRef([]);
   const [voiceCheckoutSummary, setVoiceCheckoutSummary] = useState(null);
@@ -101,9 +102,9 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
   const [lead, setLead] = useState(null); // permintaan halaman bisnis yang sedang diproses {id, number, name, phone}
   const [done, setDone] = useState(null);
   const [shift, setShift] = useState(undefined);
-  const [sort, setSort] = useState('favorite');
+  const [sort, setSort] = useNavigationState('kasir.sort', 'favorite');
   const [layout, setLayout] = useState('grid');
-  const [limit, setLimit] = useState(48);
+  const [limit, setLimit] = useNavigationState('kasir.limit', 48);
   const [selectedUnits, setSelectedUnits] = useState({});
   const [keyboard, setKeyboard] = useState(false);
   const [favoriteBusy, setFavoriteBusy] = useState(null);

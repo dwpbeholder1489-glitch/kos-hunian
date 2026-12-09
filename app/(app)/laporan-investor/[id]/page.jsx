@@ -1,8 +1,8 @@
 'use client';
+import { BackLink } from '@/components/NavigationBack';
 // Satu laporan investor: editor (draf/ditolak), tindakan (ajukan, finalkan, tolak, revisi, hapus), dokumen A4 + Cetak/PDF.
 // Data: investor_report_get (final = snapshot beku; draf = data terkini). Izin & paket di server.
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { useKos } from '@/components/KosProvider';
@@ -52,7 +52,7 @@ export default function LaporanInvestorDetail() {
 
   return <div className="stack">
     <div className="noprint stack">
-      <div className="row between"><Link href="/laporan-investor" className="small">‹ Semua laporan investor</Link>
+      <div className="row between"><BackLink href="/laporan-investor" className="small">‹ Semua laporan investor</BackLink>
         <span className={`chip ${STATUS[r.status][1]}`}>{STATUS[r.status][0]}</span></div>
       {r.status === 'ditolak' && r.decision_note && <p className="notice bad">Ditolak: {r.decision_note}</p>}
       {r.status === 'final' ? <p className="notice">Laporan final — angka dibekukan pada {tgl(String(r.finalized_at).slice(0, 10))} dan tidak berubah walau transaksi lama dikoreksi. Untuk perubahan, buat revisi.</p>

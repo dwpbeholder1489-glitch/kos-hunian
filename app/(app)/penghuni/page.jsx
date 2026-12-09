@@ -1,4 +1,5 @@
 'use client';
+import { useNavigationState } from '@/components/NavigationBack';
 import { rentText } from '@/components/SewaFleksibel';
 import PortalBox from '@/components/PortalBox';
 import { useBaru } from '@/lib/useBaru';
@@ -43,7 +44,7 @@ export default function Penghuni() {
   const d = useData({ fullRoomHistory: true });
   const { kos, user } = useKos();
   const [f, setF] = useState('aktif');
-  const [q, setQ] = useState('');
+  const [q, setQ] = useNavigationState('penghuni.q', '');
   const [state, setState] = useState('');
   const [due, setDue] = useState('');
   const [sheet, setSheet] = useState(null);

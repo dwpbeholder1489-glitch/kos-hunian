@@ -1,4 +1,5 @@
 'use client';
+import { BackLink } from '@/components/NavigationBack';
 
 import Link from 'next/link';
 import NavIcon from '@/components/NavIcon';
@@ -46,7 +47,7 @@ export function FeatureInfo({ access, entry, kos }) {
   const href = entry.paths.find((path) => pathAllowed(kos, path.split('?')[0]));
   const upgrade = `/langganan?paket=${encodeURIComponent(need?.key || '')}`;
   return <section className={styles.details}>
-    <Link className="small" href="/operasional">‹ Modul Bisnis</Link>
+    <BackLink className="small" href="/operasional">‹ Modul Bisnis</BackLink>
     <header>
       <NavIcon name={entry.locked ? 'lock' : (entry.paths[0] || '/operasional')} />
       <h1>{entry.name}</h1>
@@ -75,6 +76,6 @@ export function ModuleInfoPage({ code }) {
   const { kos, moduleAccess } = useKos();
   if (!moduleAccess) return <p role="status" className="muted">Memuat informasi modul…</p>;
   const entry = moduleAccess.modules.find((module) => module.code === code);
-  if (!entry) return <div className="empty"><h1>Modul tidak tersedia</h1><Link href="/operasional">Kembali ke Modul Bisnis</Link></div>;
+  if (!entry) return <div className="empty"><h1>Modul tidak tersedia</h1><BackLink href="/operasional">Kembali ke Modul Bisnis</BackLink></div>;
   return <FeatureInfo access={moduleAccess} entry={entry} kos={kos} />;
 }

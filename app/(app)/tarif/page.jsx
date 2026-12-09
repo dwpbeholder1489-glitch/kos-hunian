@@ -1,6 +1,7 @@
 'use client';
 // Tarif & kalender sewa (Universal Rental Engine, modul p_tarif). Kalender = rental_calendar; harga = rental_quote (server);
 // tarif & aturan ditulis lewat rental_rate_save / rental_rule_save / rental_rate_delete (pemilik/pengelola).
+import { useNavigationState } from '@/components/NavigationBack';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
@@ -23,7 +24,7 @@ export default function TarifPage() {
   const { kos, kosId, ver } = useKos();
   const sp = useSearchParams();
   const t = termsFor(kos);
-  const [tab, setTab] = useState(sp.get('tab') || 'kalender');
+  const [tab, setTab] = useNavigationState('tarif.tab', sp.get('tab') || 'kalender');
   const pricing = canArea(kos, 'settings') || canArea(kos, 'finance');
   return <div className={styles.page}>
     <PageHeader title="Tarif & kalender sewa" help={<PageHelp page="tarif" />}

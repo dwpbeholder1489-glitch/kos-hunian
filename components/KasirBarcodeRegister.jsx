@@ -4,6 +4,7 @@
 // (permintaan pemilik 5 Des 2026). Server: barcode_link (barcode tambahan, tidak menimpa) & product_save (barang baru).
 // Hanya tampilan & isian; penyimpanan lewat onLink/onCreate dari halaman Kasir (keranjang tidak disentuh di sini).
 // Mode cepat (`quick`, tombol + Barang baru di Kasir): tanpa barcode terpindai — barcode boleh diketik/discan ke kolomnya atau dikosongkan.
+import { useBackLayer } from '@/components/NavigationBack';
 import { useMemo, useRef, useState } from 'react';
 import ListThumb from '@/components/media/ListThumb';
 import { angka, parseRp, rp } from '@/lib/format';
@@ -43,6 +44,7 @@ function AddToggle({ on, setOn, label }) {
 }
 
 export default function KasirBarcodeRegister({ code = '', quick = false, prefill = {}, kosName, start = 'pick', products, unitsFor, thumbs = {}, cats = [], priceOf, onLink, onCreate, onDone, onCancel }) {
+  useBackLayer(() => onCancel?.());
   const [view, setView] = useState(start); // pick | link | new
   const [busy, setBusy] = useState(false);
   const saving = useRef(false);

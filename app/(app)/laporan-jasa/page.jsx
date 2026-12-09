@@ -1,4 +1,5 @@
 'use client';
+import { useNavigationState } from '@/components/NavigationBack';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
@@ -25,7 +26,7 @@ function LaporanPeriode() {
 
 function LaporanJasaBulan({ initialMonth }) {
   const { kos, kosId, ver } = useKos();
-  const [ym, setYm] = useState(initialMonth);
+  const [ym, setYm] = useNavigationState('laporan-jasa.ym', initialMonth);
   const [result, setResult] = useState(null);
   const { r, err } = result?.kosId === kosId && result?.ym === ym ? result : {};
   const ek = useKuotaEkspor(hasFeature(kos, 'ekspor') ? kosId : null);

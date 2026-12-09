@@ -1,7 +1,7 @@
 'use client';
+import { BackLink } from '@/components/NavigationBack';
 import TransactionWhatsApp from '@/components/TransactionWhatsApp';
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { useKos } from '@/components/KosProvider';
@@ -34,7 +34,7 @@ export default function Nota() {
   const text = notaText(kos, o);
   return (
     <div className="stack" style={{ maxWidth: 420, margin: '0 auto' }}>
-      <div className="row between noprint"><h2>Nota</h2><Link href="/pesanan" className="small">← Pesanan</Link></div>
+      <div className="row between noprint"><h2>Nota</h2><BackLink href="/pesanan" className="small">← Pesanan</BackLink></div>
       <pre className="struk">{text}</pre>
       <div className="row noprint">
         <PrintReceiptButton kosId={kos.id} renderText={(paper) => notaText(kos, o, paper)} />

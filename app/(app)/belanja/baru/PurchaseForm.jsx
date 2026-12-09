@@ -1,4 +1,5 @@
 'use client';
+import { useNavigationState } from '@/components/NavigationBack';
 import { useRef, useState } from 'react';
 import NavIcon from '@/components/NavIcon';
 import InvoiceIntake from '@/components/InvoiceIntake';
@@ -28,26 +29,26 @@ const subtotal = (l) => Math.round((qtyNum(l.qty) || 0) * Math.max(0, netPrice(l
 
 export default function PurchaseForm({ kosId, kos, version, d, init, order, initialSearch, onClose, onSaved, onNewProduct, onDraftSaved }) {
   const draft = init?.resume;
-  const [stage, setStage] = useState(initialSearch ? 1 : draft?.stage ?? (init?.saved ? 0 : draft ? 1 : 0));
+  const [stage, setStage] = useNavigationState('purchase-form.stage', initialSearch ? 1 : draft?.stage ?? (init?.saved ? 0 : draft ? 1 : 0));
   const [picker, setPicker] = useState(Boolean(draft?.selection || initialSearch));
   const heading = useRef(null);
   const saving = useRef(false);
-  const [title, setTitle] = useState(draft?.title || '');
-  const [date, setDate] = useState(draft?.date || today());
-  const [supplier, setSupplier] = useState(draft?.supplier ?? init?.supplier ?? '');
-  const [newSup, setNewSup] = useState(draft?.newSup || '');
-  const [lines, setLines] = useState(() => (draft?.lines || init?.lines || []).map((l) => ({ expiry:'', lot:'', discount:'', ...l, key:l.key || uid(), price:typeof l.price === 'number' ? String(l.price).replace('.',',') : String(l.price ?? '') })));
-  const [method, setMethod] = useState(draft?.method ?? 'tunai');
-  const [due, setDue] = useState(draft?.due || '');
-  const [note, setNote] = useState(draft?.note || '');
-  const [invoice, setInvoice] = useState(draft?.invoice || null);
-  const [mode, setMode] = useState(draft?.mode || (init || order ? 'pesan' : 'terima'));
-  const [expected, setExpected] = useState(draft?.expected || '');
+  const [title, setTitle] = useNavigationState('purchase-form.title', draft?.title || '');
+  const [date, setDate] = useNavigationState('purchase-form.date', draft?.date || today());
+  const [supplier, setSupplier] = useNavigationState('purchase-form.supplier', draft?.supplier ?? init?.supplier ?? '');
+  const [newSup, setNewSup] = useNavigationState('purchase-form.newSup', draft?.newSup || '');
+  const [lines, setLines] = useNavigationState('purchase-form.lines', () => (draft?.lines || init?.lines || []).map((l) => ({ expiry:'', lot:'', discount:'', ...l, key:l.key || uid(), price:typeof l.price === 'number' ? String(l.price).replace('.',',') : String(l.price ?? '') })));
+  const [method, setMethod] = useNavigationState('purchase-form.method', draft?.method ?? 'tunai');
+  const [due, setDue] = useNavigationState('purchase-form.due', draft?.due || '');
+  const [note, setNote] = useNavigationState('purchase-form.note', draft?.note || '');
+  const [invoice, setInvoice] = useNavigationState('purchase-form.invoice', draft?.invoice || null);
+  const [mode, setMode] = useNavigationState('purchase-form.mode', draft?.mode || (init || order ? 'pesan' : 'terima'));
+  const [expected, setExpected] = useNavigationState('purchase-form.expected', draft?.expected || '');
   const [exportOpen, setExportOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [txId] = useState(() => init?.saved || draft?.txId || uid());
-  const [pickerInitial,setPickerInitial] = useState(draft?.selection || {});
-  const [pickerSearch,setPickerSearch] = useState(initialSearch || '');
+  const [txId] = useNavigationState('purchase-form.txId', () => init?.saved || draft?.txId || uid());
+  const [pickerInitial,setPickerInitial] = useNavigationState('purchase-form.pickerInitial', draft?.selection || {});
+  const [pickerSearch,setPickerSearch] = useNavigationState('purchase-form.pickerSearch', initialSearch || '');
 
   const prodById = new Map(d.products.map((p) => [p.id, p]));
   // Harga beli terakhir untuk barang + satuan (dari belanja yang tidak batal)

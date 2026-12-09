@@ -1,4 +1,5 @@
 'use client';
+import { useNavigationState } from '@/components/NavigationBack';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -26,9 +27,9 @@ export default function ProgramPaket() {
   const initialTab = params.get('tab') === 'paket' ? 'packages' : 'programs';
   const [data,setData] = useState(null);
   const [error,setError] = useState('');
-  const [tab,setTab] = useState(initialTab);
-  const [q,setQ] = useState('');
-  const [status,setStatus] = useState('');
+  const [tab,setTab] = useNavigationState('program-paket.tab', initialTab);
+  const [q,setQ] = useNavigationState('program-paket.q', '');
+  const [status,setStatus] = useNavigationState('program-paket.status', '');
   const [selected,setSelected] = useState(null);
   const [editing,setEditing] = useState(newParam ? {} : null);
   const [pack,setPack] = useState(null);

@@ -1,4 +1,5 @@
 'use client';
+import { BackLink } from '@/components/NavigationBack';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -99,7 +100,7 @@ export default function Schedule() {
       {key:'calendar',label:'Kalender Mingguan',icon:'/jadwal',onClick:() => {setMode('week');setStatus('');}},
     ]}/>
     {queryTrainer && <ModuleNote>Pengajar: <strong>{queryTrainer}</strong> · <Link href="/catatan/sesi">Lihat semua pengajar</Link></ModuleNote>}
-    {queryClass && <Link href={`/catatan/kelas?buka=${encodeURIComponent(queryClass)}`}>← Kembali ke kelas</Link>}
+    {queryClass && <BackLink href={`/catatan/kelas?buka=${encodeURIComponent(queryClass)}`}>← Kembali ke kelas</BackLink>}
     <EducationStats items={[
       ['Hari ini',angka(calendar.stats.today),'/jadwal','green'],['Minggu ini',angka(calendar.stats.week),'/jadwal','blue'],
       ['Berlangsung',angka(calendar.stats.running),'/aktivitas','gold'],['Total sesi',angka(calendar.stats.total),'/persetujuan','green'],

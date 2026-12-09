@@ -1,4 +1,6 @@
 'use client';
+import { useNavigationState } from '@/components/NavigationBack';
+import { BackLink } from '@/components/NavigationBack';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -35,7 +37,7 @@ export default function StockSuggestionsPage() {
   const { kos, kosId, ver, bump } = useKos();
   if (!kosId || !kos) return <Loading />;
   if (kos.business_type !== 'retail' || !canArea(kos, 'stock') || !pathAllowed(kos, '/belanja')) {
-    return <Empty title="Saran Belanja" text="Halaman ini tersedia untuk Retail & Grosir dengan akses Pembelian."><Link href="/beranda">Kembali ke Beranda</Link></Empty>;
+    return <Empty title="Saran Belanja" text="Halaman ini tersedia untuk Retail & Grosir dengan akses Pembelian."><BackLink href="/beranda">Kembali ke Beranda</BackLink></Empty>;
   }
   return <Workbench key={`${kosId}:${kos.locs?.current || ''}`} kosId={kosId} version={ver} onOrdered={bump} />;
 }
@@ -49,8 +51,8 @@ function Workbench({ kosId, version, onOrdered }) {
   const [active, setActive] = useState(null);      // pilihan yang terakhir dipakai
   const [edited, setEdited] = useState(false);
   const [group, setGroup] = useState('now');
-  const [query, setQuery] = useState('');
-  const [limit, setLimit] = useState(PAGE_SIZE);
+  const [query, setQuery] = useNavigationState('belanja/saran.query', '');
+  const [limit, setLimit] = useNavigationState('belanja/saran.limit', PAGE_SIZE);
   const [detailId, setDetailId] = useState(null);
   const [ordering, setOrdering] = useState(false);
   const [order, setOrder] = useState(null);
