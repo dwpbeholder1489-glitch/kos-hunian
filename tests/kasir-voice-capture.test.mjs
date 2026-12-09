@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import { createVoiceCapture, readVoiceFrame } from '../lib/kasir-voice-capture.mjs';
 
 const row = (transcript, isFinal = true) => Object.assign([{ transcript }], { isFinal });
+const optionRow = (entries, isFinal = true) => Object.assign(entries.map(([transcript, confidence]) => ({ transcript, confidence })), { isFinal });
 
-function fixture() {
+function fixture(canSubmit = s => /\bpcs[.!?]?$/i.test(s)) {
   let at = 0, next = 1;
-  const queue = new Map(), engines = [], commands = [], notices = [], transcripts = [], listening = [];
+  const queue = new Map(), engines = [], commands = [], hypotheses = [], notices = [], transcripts = [], listening = [];
   class Recognition {
     constructor() { engines.push(this); }
     start() { this.onstart?.(); }
@@ -17,11 +18,11 @@ function fixture() {
   }
   const voice = createVoiceCapture({
     makeRecognition: () => new Recognition(),
-    onCommand: s => commands.push(s),
+    onCommand: (s, options) => { commands.push(s); hypotheses.push(options); },
     onNotice: s => notices.push(s),
     onTranscript: s => transcripts.push(s),
     onListening: s => listening.push(s),
-    canSubmit: s => /\bpcs$/i.test(s),
+    canSubmit,
     now: () => at,
     later: (fn, delay) => { const id = next++; queue.set(id, { fn, at: at + delay }); return id; },
     clear: id => queue.delete(id),
@@ -37,11 +38,11 @@ function fixture() {
     }
     at = target;
   };
-  return { voice, engines, commands, notices, transcripts, listening, wait };
+  return { voice, engines, commands, hypotheses, notices, transcripts, listening, wait };
 }
 
 test('frame reader uses cursor and separates interim text', () => {
-  assert.deepEqual(readVoiceFrame([row('sudah'), row('Kecap.'), row('merah',false)],1), {final:'Kecap', interim:'merah'});
+  assert.deepEqual(readVoiceFrame([row('sudah'), row('Kecap.'), row('merah',false)],1), {final:'Kecap.', interim:'merah', hypotheses:[{transcript:'Kecap.',confidence:null,rank:0}]});
 });
 
 test('stream displays intermediate text and commits merged finalized segments once', () => {
@@ -52,11 +53,12 @@ test('stream displays intermediate text and commits merged finalized segments on
   assert.equal(e.continuous,true);
   assert.equal(e.interimResults,true);
   assert.equal(e.lang,'id-ID');
+  assert.equal(e.maxAlternatives,4);
   e.result(row('Kecap Sedap.'));
   f.wait(1400);
   assert.deepEqual(f.commands,[]);
   e.result(row('Kecap Sedap.'),row('merah tiga',false));
-  assert.equal(f.transcripts.at(-1),'Kecap Sedap merah tiga');
+  assert.equal(f.transcripts.at(-1),'Kecap Sedap. merah tiga');
   f.wait(6000);
   assert.deepEqual(f.commands,[]);
   const full = [row('Kecap Sedap.'),row('merah tiga pcs')];
@@ -65,7 +67,8 @@ test('stream displays intermediate text and commits merged finalized segments on
   e.result(...full);
   e.end();
   e.end();
-  assert.deepEqual(f.commands,['Kecap Sedap merah tiga pcs']);
+  assert.deepEqual(f.commands,['Kecap Sedap. merah tiga pcs']);
+  assert.deepEqual(f.hypotheses,[[]]);
 });
 
 test('native end retains a partial and continues after bounded restart', () => {
@@ -133,4 +136,54 @@ test('unfinished but finalized after long idle can request manual correction onc
   assert.deepEqual(f.commands,[]);
   f.wait(1000);
   assert.deepEqual(f.commands,['Kecap Sedap']);
+});
+
+test('catalog alternatives keep the original primary, including raw punctuation and case', () => {
+  const f = fixture((_primary, alternatives) => alternatives.some(x => /aoka.*pcs/i.test(x.transcript)));
+  f.voice.start();
+  const [e] = f.engines;
+  e.result(optionRow([
+    ['Halo Kak, tiga pics!', 0.91],
+    ['Aoka, tiga pcs.', 0.72],
+    ['halo kak tiga pics', 0.69],
+    ['Aoka tiga pak', 0.43],
+    ['Aoka dua pak', 0.42],
+  ]));
+  f.wait(1000);
+  assert.deepEqual(f.commands, ['Halo Kak, tiga pics!']);
+  assert.equal(f.transcripts.at(-1), 'Halo Kak, tiga pics!');
+  assert.deepEqual(f.hypotheses, [[
+    {transcript:'Aoka, tiga pcs.',confidence:0.72},
+    {transcript:'Aoka tiga pak',confidence:0.43},
+  ]]);
+});
+
+test('bounded alternatives combine across a native restart and do not include interim guesses', () => {
+  const f = fixture();
+  f.voice.start();
+  f.engines[0].result(optionRow([['Halo Kak',0.9],['Aoka',0.8],['Ocha',0.6],['Aqua',0.5]]));
+  f.engines[0].end();
+  f.wait(200);
+  const e=f.engines[1];
+  e.result(optionRow([['tiga pcs.',0.98],['dua pcs',0.7]],false));
+  assert.equal(f.transcripts.at(-1),'Halo Kak tiga pcs.');
+  f.wait(6000);
+  assert.deepEqual(f.commands,[]);
+  e.result(optionRow([['tiga pcs.',0.98],['tiga pak',0.75],['tiga box',0.42],['tiga buah',0.3]]));
+  e.end();
+  assert.deepEqual(f.commands,['Halo Kak tiga pcs.']);
+  assert.deepEqual(f.hypotheses, [[
+    {transcript:'Aoka tiga pcs.',confidence:0.8},
+    {transcript:'Halo Kak tiga pak',confidence:0.75},
+    {transcript:'Aoka tiga pak',confidence:0.75},
+  ]]);
+  assert.ok(f.hypotheses[0].every(x => !x.transcript.includes('dua pcs')));
+});
+
+test('alternative confidence missing on one fragment is not invented', () => {
+  const f = fixture();
+  f.voice.start();
+  f.engines[0].result(optionRow([['Halo Kak',0.9],['Aoka',0.8]]),row('tiga pcs'));
+  f.wait(1000);
+  assert.deepEqual(f.hypotheses, [[{transcript:'Aoka tiga pcs',confidence:null}]]);
 });
