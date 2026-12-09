@@ -4,7 +4,7 @@
 .command::before{inset:0 0 auto;border-radius:1rem 1rem 0 0;height:9.5rem;background:radial-gradient(ellipse at 23% -130%,rgba(110,218,150,.24) 0 68%,transparent 69%),linear-gradient(151deg,transparent 66%,rgba(79,206,108,.13) 67%,transparent 88%)}
 .command::after{inset:4.2rem 0 auto;height:4rem;background:linear-gradient(164deg,transparent 48%,rgba(99,226,122,.18) 49%,transparent 77%)}
 .heading{display:grid;grid-template-columns:minmax(0,1fr) minmax(108px,36%);grid-template-areas:"tag export" "copy art";align-items:start;gap:.38rem .55rem;padding:.65rem .55rem .75rem;min-width:0;color:#fff}
-.heroTag{grid-area:tag;color:#e9fff0;font-weight:760;font-size:clamp(.79rem,2.9vw,1.05rem);line-height:1.25;align-self:center;letter-spacing:.01em}
+.heroTag{grid-area:tag;color:#e9fff0;font-weight:760;font-size:clamp(.79rem,2.9vw,1.05rem);line-height:1.25;align-self:center;justify-self:start;letter-spacing:.01em}
 .heroCopy{grid-area:copy;min-width:0;align-self:center}
 .heading h1{color:#fff;margin:.12rem 0 .32rem;font-size:clamp(1.28rem,5.1vw,2.32rem);font-weight:830;line-height:1.08;letter-spacing:-.028em;overflow-wrap:anywhere;scroll-margin-top:5rem}
 .heading p{margin:0;color:#edfff3;font-size:clamp(.72rem,2.9vw,.92rem);line-height:1.4;max-width:34em}
@@ -22,8 +22,8 @@
 .filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.64rem .75rem;padding:.7rem;background:var(--card,#fff);border:1px solid var(--line,#dce6df);border-radius:.85rem;box-shadow:0 4px 14px #0c4c2124}
 .filters label{min-width:0;font-size:.75rem;font-weight:650;color:var(--ink,#152820);display:grid;grid-template-columns:18px minmax(0,1fr);grid-template-rows:auto auto;align-items:start;gap:.25rem .36rem}
 .filters label>span:first-child{grid-column:2;grid-row:1}
-.filterIcon{grid-column:1;grid-row:1/3;color:var(--good,#15803d);display:grid;place-items:center;align-self:start;margin-top:.04rem}
-.filters select,.filters input{grid-column:2;grid-row:2;display:block;box-sizing:border-box;min-width:0;max-width:100%;width:100%;font:inherit;font-size:.85rem;min-height:40px;padding:.4rem .45rem;border:1px solid var(--line,#d4e2d9);border-radius:.5rem;background:var(--card,#fff);color:var(--ink,#152820);text-overflow:ellipsis}
+.filterIcon{grid-column:1;grid-row:1;color:var(--good,#15803d);display:grid;place-items:center;align-self:start;margin-top:.04rem}
+.filters select,.filters input{grid-column:1/-1;grid-row:2;display:block;box-sizing:border-box;min-width:0;max-width:100%;width:100%;font:inherit;font-size:.85rem;min-height:40px;padding:.4rem .45rem;border:1px solid var(--line,#d4e2d9);border-radius:.5rem;background:var(--card,#fff);color:var(--ink,#152820);text-overflow:ellipsis}
 .filters input[type=month]{-webkit-appearance:none;appearance:none;text-align:start}
 .filters input[type=month]::-webkit-date-and-time-value{text-align:start;margin:0;min-width:0}
 .filters input[type=month]::-webkit-datetime-edit{padding:0}
