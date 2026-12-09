@@ -6,8 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "predev": "node scripts/prepare-ocr.mjs",
-    "prebuild": "node scripts/prepare-ocr.mjs",
+    "predev": "node scripts/prepare-ocr.mjs && node scripts/prepare-visual-runtime.mjs",
+    "prebuild": "node scripts/prepare-ocr.mjs && node scripts/prepare-visual-runtime.mjs",
     "printer:bridge": "node scripts/printer-bridge.mjs"
   },
   "dependencies": {
@@ -17,6 +17,7 @@
     "@zxing/library": "^0.20.0",
     "next": "^15.1.0",
     "nodemailer": "^6.9.16",
+    "onnxruntime-web": "1.22.0",
     "pdf-lib": "^1.17.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
