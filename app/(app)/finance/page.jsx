@@ -12,6 +12,9 @@ import {SRC,srcHref} from '@/lib/journalSource';
 import {FINANCE_SECTIONS,FINANCE_METRICS,METRIC_RATIO_KEYS,deriveFinance,knownNumber,budgetRows,buildFinanceIntelligence,formatFinanceNumber,financeExport} from '@/lib/finance-workspace.mjs';
 import {FinanceOverview} from './FinanceOverview';
 import {FinanceSections} from './FinanceSections';
+import {FinanceStatementsViews} from './FinanceStatementsViews';
+import {FinanceStatementHub,useStatementReview} from './FinanceStatementHub';
+import {STATEMENT_VIEWS,statementDerived,statementExport} from '@/lib/finance-statements.mjs';
 import {FinanceOverviewViews} from './FinanceOverviewViews';
 import {FinanceRevenue} from './FinanceRevenue';
 import {FinanceFollowUps} from './FinanceFollowUps';
@@ -25,6 +28,8 @@ const OVERVIEW_VIEWS=[
   ['revenue','Detail Pendapatan'],['followup','Tindak Lanjut'],
 ];
 const isOverviewView=value=>OVERVIEW_VIEWS.some(([k])=>k===value);
+const isStatementView=value=>value==='home'||STATEMENT_VIEWS.some(([k])=>k===value);
+const stmtSpecial=new Set(['noncurrent_assets','noncurrent_liabilities','opening_cash','opening_cash_entries']);
 const SOURCE_METRICS=new Set('journal revenue gross_profit net_income ebit ebitda cogs operating_expense other_income other_expense depreciation amortization interest tax operating_profit cash assets opening_assets liabilities equity current_assets current_liabilities working_capital operating_cash capex fcf investing_cash financing_cash cash_in cash_out'.split(' '));
 const SOURCE_COMPONENTS={net_cash_change:['operating_cash','investing_cash','financing_cash'],operating_margin:['operating_profit','revenue'],
   roa:['net_income','opening_assets','assets'],roe:['net_income','opening_equity','equity'],asset_turnover:['revenue','opening_assets','assets'],
@@ -52,12 +57,15 @@ export default function FinancePage(){
   const search=useSearchParams();
   if(!kos||!kosId)return <Loading/>;
   if(!pathAllowed(kos,'/finance'))return <div className="empty"><h2>Keuangan tidak tersedia</h2><p>Hubungi pemilik bisnis untuk akses Pembukuan.</p></div>;
-  return <FinanceWorkspace key={kosId} {...{kos,kosId,list,pickKos,ver}} initial={search.get('m')} initialView={search.get('view')}/>;
+  return <FinanceWorkspace key={kosId} {...{kos,kosId,list,pickKos,ver}} initial={search.get('m')} initialView={search.get('view')} initialStatement={search.get('report')}/>;
 }
-function FinanceWorkspace({kos,kosId,list,pickKos,ver,initial,initialView}){
+function FinanceWorkspace({kos,kosId,list,pickKos,ver,initial,initialView,initialStatement}){
   const [section,setSection]=useState(()=>FINANCE_SECTIONS.some(([k])=>k===initial)?initial:'overview');
   const [month,setMonth]=useState(()=>today().slice(0,7));
   const [period,setPeriod]=useState('month');
+  const [statementView,setStatementView]=useState(()=>isStatementView(initialStatement)?initialStatement:'home');
+  const [share,setShare]=useState(null);
+  const statementFocus=useRef(null);
   const [view,setView]=useState(()=>isOverviewView(initialView)?initialView:'dashboard');
   const [anchor,setAnchor]=useState(today);
   const [customFrom,setCustomFrom]=useState(()=>today().slice(0,7)+'-01');
@@ -90,7 +98,7 @@ function FinanceWorkspace({kos,kosId,list,pickKos,ver,initial,initialView}){
       if(r.error || !r.data?.current)return setState({key:requestKey,error:r.error||{message:'Jawaban laporan tidak lengkap.'}});
       const x=r.data;
       const wrap=(value)=>{
-        const m=deriveFinance(value||{});
+        const m=statementDerived(deriveFinance(value||{}));
         return {...m,pretax_income:knownNumber(m.net_income)!=null&&knownNumber(m.tax)!=null?Number(m.net_income)+Number(m.tax):null};
       };
       const series=(x.series??[]).map(row=>({...wrap(row),month:row.month??row.from}));
@@ -129,6 +137,11 @@ function FinanceWorkspace({kos,kosId,list,pickKos,ver,initial,initialView}){
   const activeName=FINANCE_SECTIONS.find(([k])=>k===section)?.[1]??'Financial Overview';
   const appliedBranch=data?.branch_id??branch;
   const branchLabel=loc.list?.find(x=>x.id===appliedBranch)?.name??(appliedBranch?'Cabang aktif':'Semua cabang');
+  const reviewState=useStatementReview({enabled:section==='statements'&&Boolean(data),kosId,from,to,branch:appliedBranch,ver});
+  const shareKey=[requestKey,reviewState.review?.fingerprint??'',reviewState.review?.status??''].join(':');
+  useEffect(()=>()=>{if(share?.url)URL.revokeObjectURL(share.url);},[share?.url]);
+  useEffect(()=>{setShare(current=>current?.key===shareKey?current:null);},[shareKey,section]);
+  const openStatement=(key)=>{if(!isStatementView(key))return;setStatementView(key);setDetail(null);requestAnimationFrame(()=>statementFocus.current?.focus({preventScroll:true}));};
   const navigate=(s)=>{if(!FINANCE_SECTIONS.some(([key])=>key===s))return;setSection(s);setDetail(null);requestAnimationFrame(()=>{focus.current?.scrollIntoView({block:'start'});focus.current?.focus({preventScroll:true});});};
   const viewFocus=useRef(null);
   const onView=(key)=>{if(!isOverviewView(key))return;setSection('overview');setView(key);setDetail(null);requestAnimationFrame(()=>{viewFocus.current?.scrollIntoView({block:'nearest'});viewFocus.current?.focus({preventScroll:true});});};
@@ -142,17 +155,27 @@ function FinanceWorkspace({kos,kosId,list,pickKos,ver,initial,initialView}){
     const pick=typeof trendDate==='string'?(data.series??[]).find(x=>(x.month??'').slice(0,7)===trendDate.slice(0,7)):null;
     const info=pick??data.current;
     const budgetRow=section==='budget'?(data.budget??[]).find(x=>x.key===metric):null;
-    setDetail({metric,from:pick?.from??from,to:pick?.to??to,value:budgetRow?.actual??info?.[metric],budgetRow,openKey:requestKey});
+    const individual=metric==='statement_account'&&typeof options?.account==='string'&&options.account.length>0&&options.account.length<=128&&['income','balance','flow_equity'].includes(options.scope);
+    if(metric==='statement_account'&&!individual)return;
+    const statementScope=individual?options.scope:stmtSpecial.has(metric)?metric:null;
+    const cashRecon=reviewState.validation?.reconciliation?.cash;
+    const statementValue=metric==='opening_cash'?cashRecon?.opening:metric==='opening_cash_entries'?cashRecon?.opening_entries:individual?options.value:undefined;
+    setDetail({metric,from:pick?.from??from,to:pick?.to??to,value:statementValue??budgetRow?.actual??info?.[metric],budgetRow,openKey:requestKey,
+      statementScope,account:individual?options.account:null,accountName:individual?options.accountName:null});
   };
   const handleExport=async(format)=>{
-    if(!data||exportLock.current)return;
+    if(!data||exportLock.current||section==='statements'&&reviewState.loading)return;
     exportLock.current=true;setBusy(format);
     try{
-      const report=financeExport(data,{from,to},kos.name,branchLabel);
-      const file=format==='pdf'?await (await import('@/lib/pdfExport')).makePdf(report):(await import('@/lib/xlsx')).makeXlsx(report.sheets);
-      const {error:limit}=await supabase.rpc('export_take',{p_kos:kosId,p_kind:'prasara_finance_'+format});
+      const isStatement=section==='statements';
+      const report=isStatement?statementExport(data,{from,to,business:kos.name,branch:branchLabel,review:reviewState.review,validation:reviewState.validation}):financeExport(data,{from,to},kos.name,branchLabel);
+      const ext=format==='xlsx'?'xlsx':'pdf';
+      const file=ext==='pdf'?await (await import('@/lib/pdfExport')).makePdf(report):(await import('@/lib/xlsx')).makeXlsx(report.sheets);
+      const {error:limit}=await supabase.rpc('export_take',{p_kos:kosId,p_kind:(isStatement?'prasara_statements_':'prasara_finance_')+ext});
       if(limit)throw limit;
-      (await import('@/lib/zip')).download(file,'PRASARA-Finance-'+from+'_'+to+'.'+format);
+      const name=(isStatement?'PRASARA-Statements-':'PRASARA-Finance-')+from+'_'+to+'.'+ext;
+      if(format==='prepare')setShare({name,blob:file,url:URL.createObjectURL(file),key:shareKey});
+      else (await import('@/lib/zip')).download(file,name);
     }catch(e){toast(e?.message||'Ekspor gagal. Coba kembali.');}finally{exportLock.current=false;setBusy('');}
   };
   return <div className={styles.workspace}>
@@ -165,8 +188,8 @@ function FinanceWorkspace({kos,kosId,list,pickKos,ver,initial,initialView}){
       <header className={styles.heading}>
         <span className={styles.heroTag}>PRASARA Finance</span>
         <div className={styles.export} role="group" aria-label="Ekspor laporan">
-          <button type="button" onClick={()=>handleExport('pdf')} disabled={!data||Boolean(busy)} aria-busy={busy==='pdf'}><NavIcon name="credit" size={16}/>PDF</button>
-          <button type="button" onClick={()=>handleExport('xlsx')} disabled={!data||Boolean(busy)} aria-busy={busy==='xlsx'}><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M5 3h11l3 3v15H5zM16 3v4h3M9 11l6 6m0-6-6 6"/></svg>Excel</button>
+          <button type="button" onClick={()=>handleExport('pdf')} disabled={!data||Boolean(busy)||section==='statements'&&reviewState.loading} aria-busy={busy==='pdf'}><NavIcon name="credit" size={16}/>PDF</button>
+          <button type="button" onClick={()=>handleExport('xlsx')} disabled={!data||Boolean(busy)||section==='statements'&&reviewState.loading} aria-busy={busy==='xlsx'}><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M5 3h11l3 3v15H5zM16 3v4h3M9 11l6 6m0-6-6 6"/></svg>Excel</button>
         </div>
         <div className={styles.heroCopy}><h1 ref={focus} tabIndex={-1}>{section==='overview'?'Dashboard Keuangan':activeName}</h1><p>Ringkasan kinerja, kesehatan, dan arah keuangan bisnis Anda.</p></div>
         <div className={styles.heroArt} aria-hidden="true"/>
@@ -206,29 +229,43 @@ function FinanceWorkspace({kos,kosId,list,pickKos,ver,initial,initialView}){
         {section==='overview'?(view==='dashboard'?<FinanceOverview data={data} {...model} onDetail={onDetail} onNavigate={navigate} onView={onView}/>:
           view==='revenue'?<FinanceRevenue kos={kos} kosId={kosId} branch={appliedBranch} from={from} to={to} data={data} onDetail={onDetail}/>:
           view==='followup'?<FinanceFollowUps kos={kos} kosId={kosId} data={data} insights={model.insights} onNavigate={navigate} onDetail={onDetail}/>:
-          <FinanceOverviewViews key={view} view={view} data={data} onDetail={onDetail} onView={onView}/>):<FinanceSections section={section} data={data} {...model} onDetail={onDetail} onNavigate={navigate}/>}
+          <FinanceOverviewViews key={view} view={view} data={data} onDetail={onDetail} onView={onView}/>):section==='statements'?<>
+            <div className={styles.overviewArea}><h2 ref={statementFocus} tabIndex={-1}>{statementView==='home'?'Pusat Laporan Keuangan':STATEMENT_VIEWS.find(([k])=>k===statementView)?.[1]}</h2>
+             <div className={styles.viewNav} role="group" aria-label="Jenis laporan keuangan"><button type="button" aria-pressed={statementView==='home'} onClick={()=>openStatement('home')}>Pusat Laporan</button>
+              {STATEMENT_VIEWS.map(([k,title])=><button key={k} type="button" aria-pressed={statementView===k} onClick={()=>openStatement(k)}>{title}</button>)}
+             </div>
+            </div>
+            {statementView!=='home'&&<FinanceStatementsViews key={statementView} view={statementView} data={data} onDetail={onDetail} onView={openStatement} validation={reviewState.validation}/>}
+            <FinanceStatementHub kos={kos} kosId={kosId} from={from} to={to} month={effectiveMonth} branch={appliedBranch} view={statementView} onView={openStatement} report={data} reviewState={reviewState}
+             prepared={share?.key===shareKey?share:null} onPrepare={()=>handleExport('prepare')} onClear={()=>setShare(null)} preparing={Boolean(busy)||reviewState.loading}/>
+          </>:<FinanceSections section={section} data={data} {...model} onDetail={onDetail} onNavigate={navigate}/>}
       </>}
     </div>
-    {data&&detail?.openKey===requestKey&&<FinanceDetail key={detail.metric+':'+detail.from+':'+detail.to} {...{detail,kosId,branch:appliedBranch,kos}} onClose={()=>setDetail(null)}/>}
+    {data&&detail?.openKey===requestKey&&<FinanceDetail key={detail.metric+':'+detail.from+':'+detail.to+':'+(detail.account??'')+':'+(detail.statementScope??'')} {...{detail,kosId,branch:appliedBranch,kos}} onClose={()=>setDetail(null)}/>}
   </div>;
 }
 function FinanceDetail({detail,kosId,branch,kos,onClose}){
   const metric=detail.metric??shortcut;
-  const sources=detail.budgetRow?[]:SOURCE_COMPONENTS[metric]??(SOURCE_METRICS.has(metric)?[metric]:[]);
+  const sources=detail.budgetRow?[]:detail.statementScope?[metric]:SOURCE_COMPONENTS[metric]??(SOURCE_METRICS.has(metric)?[metric]:[]);
   const [component,setComponent]=useState(sources[0]);
   const [page,setPage]=useState(0);
   const [res,setRes]=useState(null);
   const [err,setErr]=useState(null);
-  const [label,method]=detail.budgetRow?[detail.budgetRow.label,'Realisasi dan target yang dicatat di Anggaran. Ini bukan saldo buku besar.']:FINANCE_METRICS[metric]??(metric==='journal'?['Jurnal sumber','Baris jurnal terposting pada periode dan cakupan terpilih.']:[metric,'Rincian menggunakan jurnal sesuai cakupan laporan.']);
+  const [label,method]=detail.statementScope?
+    [detail.accountName||FINANCE_METRICS[metric]?.[0]||(metric==='opening_cash_entries'?'Entri Saldo Awal Kas':'Saldo Awal Kas'),'Penelusuran khusus akun atau kelompok laporan, bersumber hanya dari jurnal terposting.']:detail.budgetRow?[detail.budgetRow.label,'Realisasi dan target yang dicatat di Anggaran. Ini bukan saldo buku besar.']:FINANCE_METRICS[metric]??(metric==='journal'?['Jurnal sumber','Baris jurnal terposting pada periode dan cakupan terpilih.']:[metric,'Rincian menggunakan jurnal sesuai cakupan laporan.']);
   useEffect(()=>{
     let active=true;setRes(null);setErr(null);
     if(!component)return;
-    supabase.rpc('finance_source_rows',{p_kos:kosId,p_from:detail.from,p_to:detail.to,p_branch:branch||null,p_metric:component,p_limit:pageSize,p_offset:page*pageSize}).then(({data,error})=>{
+    const scope={p_kos:kosId,p_from:detail.from,p_to:detail.to,p_branch:branch||null,p_limit:pageSize,p_offset:page*pageSize};
+    const job=detail.statementScope?
+      supabase.rpc('finance_statement_account_rows',{...scope,p_scope:detail.statementScope,p_code:detail.account||null}):
+      supabase.rpc('finance_source_rows',{...scope,p_metric:component});
+    job.then(({data,error})=>{
       if(!active)return;
       if(error)setErr(error.message);else setRes(data);
     }).catch(()=>{if(active)setErr('Gagal memuat jurnal.');});
     return()=>{active=false;};
-  },[kosId,detail.from,detail.to,branch,component,page]);
+  },[kosId,detail.from,detail.to,branch,component,page,detail.statementScope,detail.account]);
   const rows=Array.isArray(res)?res:res?.rows??[];
   const count=Number(res?.total??res?.count??0);
   const more=res&&Object.hasOwn(res,'next_offset')?res.next_offset!=null:res?.has_more??(count>0?(page+1)*pageSize<count:rows.length===pageSize);
