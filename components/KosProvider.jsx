@@ -2,6 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { supabase, configured } from '@/lib/supabase';
+import { isEducation, isDraft } from '@/lib/business';
 import { offlineSession, cacheKosList, cachedKosList, isNetErr } from '@/lib/offline';
 
 const Ctx = createContext(null);
@@ -20,6 +21,8 @@ export default function KosProvider({ children }) {
   const [access, setAccess] = useState(null);
   const [ver, setVer] = useState(0);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [eduState, setEduState] = useState(null);
+  const eduRequest = useRef(0);
 
   useEffect(() => {
     if (!configured) { setSession(null); return; }
@@ -138,10 +141,34 @@ export default function KosProvider({ children }) {
 
   const pickKos = (id) => { setKosId(id); try { localStorage.setItem(KEY, id); } catch {} setVer((v) => v + 1); };
   const bump = () => setVer((v) => v + 1);
-  const kos = list?.find((k) => k.id === kosId) || null;
+  const baseKos = list?.find((k) => k.id === kosId) || null;
+  const eduUser = session?.user?.id;
+  const eduScope = eduUser && isEducation(baseKos) && !isDraft(baseKos) && !baseKos.closed_at && !baseKos.suspended_at ? eduUser + ':' + kosId : null;
+  useEffect(() => {
+    if (!eduScope) return;
+    const request = ++eduRequest.current;
+    let active = true;
+    const refresh = () => supabase.rpc('edu_settings_get', { p_kos: kosId }).then(({data,error}) => {
+      if (!active || request !== eduRequest.current) return;
+      // On a transient error retain the last verified settings for this tenant, never another tenant's.
+      setEduState((previous) => error && previous?.scope === eduScope ? previous :
+        { scope:eduScope, settings:!error && data ? data.settings : null, error:Boolean(error) });
+    }).catch(() => {
+      if (active && request === eduRequest.current) setEduState((previous) => previous?.scope === eduScope ? previous : {scope:eduScope,settings:null,error:true});
+    });
+    refresh();
+    return () => { active = false; };
+  }, [eduScope, kosId, ver, path]);
+  const setEducationSettings = (id, settings) => {
+    if (!eduScope || id !== kosId) return;
+    eduRequest.current++;
+    setEduState({scope:eduScope,settings,error:false});
+  };
+  const eduCurrent = eduState?.scope === eduScope && eduScope ? eduState : null;
+  const kos = eduScope ? { ...baseKos, edu_settings:eduCurrent?.settings || null } : baseKos;
 
   return (
-    <Ctx.Provider value={{ session, user: session?.user || null, list, kos, kosId, pickKos, loadKos, ver, bump, isAdmin, adminMe,
+    <Ctx.Provider value={{ session, user: session?.user || null, list, kos, kosId, pickKos, loadKos, ver, bump, isAdmin, adminMe, setEducationSettings, educationSettingsLoading:Boolean(eduScope && !eduCurrent),
       moduleAccess: access?.kosId === kosId ? access.data : null }}>
       {children}
     </Ctx.Provider>

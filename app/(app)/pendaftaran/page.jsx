@@ -87,6 +87,7 @@ export default function Pendaftaran() {
 }
 
 function NewAdmission({ kosId,catalog,onClose,onSaved }) {
+  const {kos}=useKos();
   const [photo,setPhoto] = useState(null);
   const form = useAdmissionForm(catalog,async (input) => {
     const {data,error} = await supabase.rpc('edu_admission_save',{p_kos:kosId,p:input});
@@ -98,7 +99,7 @@ function NewAdmission({ kosId,catalog,onClose,onSaved }) {
     }
     onSaved(data.id);
     if (warning) toast(warning);
-  });
+  },'',null,undefined,kos?.edu_settings);
   return <Sheet screen title={['Tambah Pendaftaran','Pilih Program & Jadwal','Konfirmasi Pendaftaran'][form.step]} onClose={onClose}
     footer={<AdmissionActions id="new-admission" form={form}/>}>
     <AdmissionForm id="new-admission" catalog={catalog} form={form} photoInput={<label className={styles.photoPick}><NavIcon name="/media" size={20}/>{photo?.name || 'Tambah foto'}
@@ -155,8 +156,15 @@ function AdmissionDetail({ row,catalog,kos,onClose,onChanged }) {
     <EducationTabs tabs={ [['info','Informasi'],['program','Program'],['dokumen','Dokumen'],['catatan','Catatan']] } active={tab} onChange={setTab}/>
     {error && <div role="alert" className="notice bad">{error}</div>}
     {tab === 'info' && <>
-      <EducationPanel title="Data Calon Peserta" icon="/penghuni"><EducationFacts items={[['Nama lengkap',x.name],['Jenis kelamin',x.gender],['Tanggal lahir',tgl(x.birth)],['Alamat',x.address || null]]}/></EducationPanel>
-      <EducationPanel title="Kontak & Wali" icon="/karyawan"><EducationFacts items={[['Nama wali',x.guardian],['Hubungan',x.relation || null],['No. HP / WhatsApp',x.phone],['Email',x.email || null]]}/></EducationPanel>
+      <EducationPanel title="Data Calon Peserta" icon="/penghuni"><EducationFacts items={[['Nama lengkap',x.name],['Jenis kelamin',x.gender],['Tanggal lahir',x.birth?tgl(x.birth):null],['Alamat',x.address || null]]}/></EducationPanel>
+      <EducationPanel title={x.guardian?'Kontak & Wali':'Kontak Pendaftar'} icon="/karyawan"><EducationFacts items={[
+        ...(x.guardian?[['Nama wali',x.guardian],['Hubungan',x.relation || null]]:[]),
+        ['No. HP / WhatsApp',x.phone],['Email',x.email || null],
+      ]}/></EducationPanel>
+      {!!Object.keys(x.extra||{}).length&&<EducationPanel title="Informasi Tambahan" icon="/catatan"><EducationFacts items={Object.entries(x.extra).map(([key,value])=>[
+        kos?.edu_settings?.extra_fields?.find((f)=>f.key===key)?.label || key,
+        typeof value==='boolean' ? (value?'Ya':'Tidak') : String(value??''),
+      ])}/></EducationPanel>}
     </>}
     {tab === 'program' && <EducationPanel title="Program, Paket & Biaya" icon="/layanan"><EducationFacts items={[
       ['Program',program?.name],['Paket',row.package_name],['Kelas',cls?.name],['Jadwal',session?.name],['Masa berlaku',`${row.valid_days} hari`],['Biaya saat mendaftar',rp(row.quoted_price)],['Pembayaran',row.payment_status],

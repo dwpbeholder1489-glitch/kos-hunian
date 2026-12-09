@@ -6,6 +6,7 @@ import { supabase } from '@/lib/supabase';
 import { canArea } from '@/lib/business';
 import { angka, errMsg, tgl, today } from '@/lib/format';
 import { useKos } from '@/components/KosProvider';
+import { educationDuration, educationEndTime, educationMethods } from '@/lib/education-defaults.mjs';
 import { ModulePage, ModuleHero, ModuleActions, ModuleNote } from '@/components/ModulePage';
 import { EducationFacts, EducationPanel, EducationStats, EducationSteps, EducationTabs } from '@/components/Education';
 import { FilterToolbar } from '@/components/Page';
@@ -16,7 +17,6 @@ import { ParticipantAvatar } from '../ParticipantViews';
 import styles from './Schedule.module.css';
 
 const statuses = ['Terjadwal','Berlangsung','Selesai','Dibatalkan','Dijadwalkan Ulang'];
-const methods = ['Tatap muka','Online','Hibrida'];
 const days = ['Sen','Sel','Rab','Kam','Jum','Sab','Min'];
 const modes = [['day','Harian'],['week','Mingguan'],['month','Bulanan'],['manage','Manajemen']];
 const defaults = {name:'',class_id:'',program_id:'',date:'',start:'08:00',end:'09:00',trainer:'',location:'',kind:'Reguler',
@@ -49,13 +49,13 @@ export default function Schedule() {
   const queryId=search.get('buka'), queryNew=search.get('baru'), queryClass=search.get('kelas');
   const queryTrainer=search.get('pengajar');
   const replacement=search.get('pengganti'), queryProgram=search.get('program'), queryPerson=search.get('peserta');
-  const newSession = () => ({class_id:queryClass || '',...(replacement ? {kind:'Pengganti',replaces:replacement,program_id:queryProgram || '',participants:queryPerson?[queryPerson]:[]} : {})});
+  const newSession = () => ({class_id:queryClass || '',...(replacement && kos?.edu_settings?.replacement_sessions!==false ? {kind:'Pengganti',replaces:replacement,program_id:queryProgram || '',participants:queryPerson?[queryPerson]:[]} : {})});
   const nameKey=(value)=>value?.trim().toLowerCase().replace(/\s+/g,' ');
   const [catalog,setCatalog] = useState(null);
   const [calendar,setCalendar] = useState(null);
   const [error,setError] = useState('');
   const [anchor,setAnchor] = useState(today);
-  const [mode,setMode] = useState('day');
+  const [mode,setMode] = useState(()=>kos?.edu_settings?.schedule_mode==='Tetap'?'week':'day');
   const [q,setQ] = useState('');
   const [status,setStatus] = useState('');
   const [open,setOpen] = useState(queryId);
@@ -155,14 +155,17 @@ function SessionList({rows,onOpen,color}) {
 }
 
 function SessionForm({initial,catalog,sessions,onClose,onSaved}) {
-  const {kosId} = useKos();
+  const {kosId,kos} = useKos();
+  const settings=kos?.edu_settings;
+  const preferredMethod=educationMethods(settings)[0];
+  const allowedKinds=settings?.replacement_sessions===false&&initial.kind!=='Pengganti'?['Reguler','Khusus']:['Reguler','Pengganti','Khusus'];
   const editing=Boolean(initial.id);
   const {programs,classes,participants}=catalog;
   const [data,setData] = useState(() => {
     const preset=classes.find((c)=>c.id===initial.class_id);
-    return ({...defaults,...(preset ? {method:preset.method,location:preset.location || '',trainer:preset.trainer || ''} : {}),...Object.fromEntries(Object.entries(initial).filter(([,v]) => v!=null)),
+    return ({...defaults,method:preferredMethod,...(preset ? {method:preset.method,location:preset.location || '',trainer:preset.trainer || ''} : {}),...Object.fromEntries(Object.entries(initial).filter(([,v]) => v!=null)),
     date:initial.start_at ? dateOf(initial.start_at) : initial.date || today(),start:initial.start_at ? hm(initial.start_at) : defaults.start,
-    end:initial.start_at ? hm(endAt(initial)) : defaults.end,people_mode:editing && initial.participants!==null ? 'selected' : initial.class_id?'class':'selected',
+    end:initial.start_at ? hm(endAt(initial)) : educationEndTime(defaults.start,educationDuration(settings),defaults.end),people_mode:editing && initial.participants!==null ? 'selected' : initial.class_id?'class':'selected',
     participants:initial.participants || []});
   });
   const [requestKey] = useState(() => crypto.randomUUID());
@@ -181,9 +184,10 @@ function SessionForm({initial,catalog,sessions,onClose,onSaved}) {
         next.people_mode=klass?'class':'selected';
         next.trainer=klass?.trainer || '';
         next.location=klass?.location || '';
-        next.method=klass?.method || 'Tatap muka';
+        next.method=klass?.method || preferredMethod;
         next.participants=[];
       }
+      if (key==='start' && !editing) next.end=educationEndTime(value,educationDuration(settings),next.end);
       if (key==='kind' && value!=='Pengganti') next.replaces='';
       return next;
     });
@@ -227,8 +231,8 @@ function SessionForm({initial,catalog,sessions,onClose,onSaved}) {
           {!pickedClass && <Field label="Program *"><select required value={data.program_id} onChange={(e)=>update('program_id',e.target.value)}><option value="">Pilih program</option>
             {programs.filter((p)=>p.active||p.id===data.program_id).map((p)=><option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>}
           <div className={styles.pair}><Field label="Jenis sesi"><select value={data.kind} onChange={(e)=>update('kind',e.target.value)}>
-            {['Reguler','Pengganti','Khusus'].map((k)=><option key={k}>{k}</option>)}</select></Field>
-            <Field label="Metode"><select value={data.method} onChange={(e)=>update('method',e.target.value)}>{methods.map((m)=><option key={m}>{m}</option>)}</select></Field></div>
+            {allowedKinds.map((k)=><option key={k}>{k}</option>)}</select></Field>
+            <Field label="Metode"><select value={data.method} onChange={(e)=>update('method',e.target.value)}>{educationMethods(settings,data.method).map((m)=><option key={m}>{m}</option>)}</select></Field></div>
           {data.kind==='Pengganti' && <Field label="Sesi yang diganti (opsional)"><select value={data.replaces} onChange={(e)=>update('replaces',e.target.value)}>
             <option value="">Tidak dipilih</option>{possibleReplacements.map((s)=><option key={s.id} value={s.id}>{s.name} · {tgl(dateOf(s.start_at))}</option>)}
             {data.replaces&&!possibleReplacements.some((s)=>s.id===data.replaces)&&<option value={data.replaces}>Sesi terkait</option>}</select></Field>}
@@ -244,7 +248,7 @@ function SessionForm({initial,catalog,sessions,onClose,onSaved}) {
       {step===1 && <>
         <EducationPanel title="Pengajar & Peserta" icon="/penghuni">
           <InstructorOptions id="schedule-instructor-options"/>
-          {input('trainer','Nama pengajar',{list:'schedule-instructor-options',maxLength:120,placeholder:'Pilih atau isi nama pengajar'})}
+          {input('trainer','Nama '+(settings?.instructor_label || 'Pengajar').toLowerCase(),{list:'schedule-instructor-options',maxLength:120,placeholder:'Pilih atau isi nama pengajar'})}
           {pickedClass&&<Field label="Peserta sesi"><select value={data.people_mode} onChange={(e)=>update('people_mode',e.target.value)}>
             <option value="class">Ikuti anggota kelas</option><option value="selected">Pilih peserta</option></select></Field>}
           {data.people_mode==='selected'&&<fieldset className={styles.roster}><legend>Pilih peserta (opsional)</legend>{participants.filter((p)=>p.status!=='Selesai' || data.participants.includes(p.id)).map((p)=><label key={p.id}>
@@ -252,8 +256,8 @@ function SessionForm({initial,catalog,sessions,onClose,onSaved}) {
               onChange={(e)=>update('participants',e.target.checked?[...data.participants,p.id]:data.participants.filter((id)=>id!==p.id))}/>{p.name}</label>)}
             {!participants.length && <p>Belum ada peserta.</p>}</fieldset>}
         </EducationPanel>
-        <EducationPanel title="Pengingat Otomatis" icon="/pusat-notifikasi"><Field label="Pengingat untuk tim di PRASARA">
-          <select value={data.reminder_minutes} onChange={(e)=>update('reminder_minutes',e.target.value)}><option value="">Tanpa pengingat</option>
+        <EducationPanel title="Pengingat Otomatis" icon="/pusat-notifikasi">{settings?.notifications===false&&<p className="muted">Pengingat dijeda dari Pengaturan Pendidikan. Pengaturan sesi lama tetap tersimpan.</p>}<Field label="Pengingat untuk tim di PRASARA">
+          <select disabled={settings?.notifications===false} value={data.reminder_minutes} onChange={(e)=>update('reminder_minutes',e.target.value)}><option value="">Tanpa pengingat</option>
             {[[15,'15 menit'],[30,'30 menit'],[60,'1 jam'],[120,'2 jam'],[1440,'1 hari']].map(([value,text])=><option key={value} value={value}>{text} sebelum sesi</option>)}
           </select></Field></EducationPanel>
       </>}

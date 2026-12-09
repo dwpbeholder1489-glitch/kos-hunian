@@ -119,7 +119,7 @@ export default async function PublicPage({ params, searchParams }) {
           {p.show_prices && <span className="small muted">Harga dapat berubah; harga final dikonfirmasi oleh {p.name}.</span>}
         </section>
       )}
-      <div id="booking">{education?.packages?.length ? <a href={`/b/${p.slug}/pendaftaran`} className="primary">Daftar program →</a> : quoteCatalog
+      <div id="booking">{education?.admissions_enabled!==false&&education?.packages?.length ? <a href={`/b/${p.slug}/pendaftaran`} className="primary">Daftar program →</a> : quoteCatalog
         ? <a href={`/b/${p.slug}?tampilan=layanan`} className="primary">Layanan Toko</a>
         : <PublicForm page={p} initialReservation={view === 'booking'} refCode={refCode} />}</div>
       {p.type === 'jasa' && p.order && <a href={`/b/${p.slug}/cek`} className="small" style={{ textAlign: 'center' }}>Sudah memesan? Cek status pesanan →</a>}

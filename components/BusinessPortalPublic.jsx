@@ -47,7 +47,7 @@ export default function BusinessPortalPublic({page,theme,catalog,view='beranda',
   const contact=page.wa_phone?waLink(page.wa_phone,'Halo '+page.name+', saya ingin informasi program.'):null;
   const maps=page.links?.find((link)=>/^https?:\/\//i.test(link.url)&&/google\.[a-z.]+\/maps|maps\.app\.goo\.gl|goo\.gl\/maps/i.test(link.url))?.url
     ||(page.address?'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(page.address):null);
-  const formReady=page.show_prices!==false&&packages.length>0;
+  const formReady=page.show_prices!==false&&catalog?.admissions_enabled!==false&&packages.length>0;
   const education=theme?.education!==false;
   const academic=/\b(bimbel|les|bimbingan belajar)\b/i.test(page.name)||programs.some((p)=>/matematika|calistung/i.test(p.name));
   const defaultCover=education?(academic?'/portal-bimbel.webp':/renang|swim/i.test(page.name)?'/peserta-renang.webp':'/beranda-pendidikan.webp'):'/modul/halaman.webp';

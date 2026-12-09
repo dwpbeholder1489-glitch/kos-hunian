@@ -3,6 +3,7 @@ import {useEffect,useState} from 'react';
 import Link from 'next/link';
 import {useSearchParams} from 'next/navigation';
 import {useKos} from '@/components/KosProvider';
+import {educationEvaluationDefaults} from '@/lib/education-defaults.mjs';
 import NavIcon from '@/components/NavIcon';
 import {ModulePage,ModuleHero,ModuleActions,ModuleNote} from '@/components/ModulePage';
 import {EducationPanel,EducationFacts,EducationStats,EducationTabs,EducationSteps} from '@/components/Education';
@@ -162,9 +163,11 @@ export default function Evaluation() {
 }
 
 function EvalForm({initial,catalog,onClose,onSave}) {
-  const {kosId}=useKos();
-  const [data,setData]=useState({...blank,assessment_on:today(),...initial,lesson_id:initial.lesson_id||''});
-  const [items,setItems]=useState(initial.indicators||[indicator]);
+  const {kosId,kos}=useKos();
+  const settings=kos?.edu_settings;
+  const preferred=educationEvaluationDefaults(settings);
+  const [data,setData]=useState(()=>({...blank,kind:preferred.kind,assessment_on:today(),...initial,lesson_id:initial.lesson_id||''}));
+  const [items,setItems]=useState(()=>initial.indicators||preferred.indicators.map((row)=>({...indicator,...row})));
   const [klass,setKlass]=useState('');
   const [step,setStep]=useState(0);
   const [busy,setBusy]=useState(false);
@@ -173,7 +176,7 @@ function EvalForm({initial,catalog,onClose,onSave}) {
     if(k==='program_id')setKlass('');
     setData((prev)=>({...prev,[k]:v,...(k==='program_id'?{lesson_id:''}:{})}));
   };
-  const changeItem=(idx,k,v)=>setItems((prev)=>prev.map((item,i)=>idx===i?{...item,[k]:v,...(k==='method'?{value:'',max:v==='Rubrik'?4:100}:{})}:item));
+  const changeItem=(idx,k,v)=>setItems((prev)=>prev.map((item,i)=>idx===i?{...item,[k]:v,...(k==='method'?{value:'',max:v==='Rubrik'?4:v==='Angka'&&settings?.grading_scale==='0–10'?10:100}:{})}:item));
   const input=(k,label,opts)=><Field label={label}><input {...opts} value={data[k]} onChange={(e)=>change(k,e.target.value)}/></Field>;
   const text=(k,label)=><Field label={label}><textarea rows={3} maxLength={2000} value={data[k]} onChange={(e)=>change(k,e.target.value)}/></Field>;
   const total=items.reduce((sum,i)=>sum+Number(i.weight),0);
@@ -216,9 +219,9 @@ function EvalForm({initial,catalog,onClose,onSave}) {
       </EducationPanel>}
       {step===1&&<>
         <ModuleNote>Gunakan nama yang sama untuk indikator yang ingin dibandingkan dari waktu ke waktu. Total bobot saat ini {angka(total)}%. Nilai boleh dikosongkan untuk evaluasi tertunda.</ModuleNote>
-        {items.map((item,idx)=><IndicatorForm key={idx} item={item} index={idx} onChange={(k,v)=>changeItem(idx,k,v)}
+        {items.map((item,idx)=><IndicatorForm key={idx} item={item} index={idx} rubricEnabled={settings?.rubric_enabled!==false} onChange={(k,v)=>changeItem(idx,k,v)}
           onRemove={items.length>1?()=>setItems(items.filter((_,i)=>i!==idx)):null}/>)}
-        <button type="button" disabled={items.length>=30} onClick={()=>setItems([...items,{...indicator,weight:0}])}>+ Tambah Indikator</button>
+        <button type="button" disabled={items.length>=30} onClick={()=>setItems([...items,{...indicator,method:preferred.method,max:preferred.max,weight:0}])}>+ Tambah Indikator</button>
       </>}
       {step===2&&<>
         <EducationPanel title="Hasil & Rekomendasi" icon="/analisis">
@@ -236,7 +239,7 @@ function EvalForm({initial,catalog,onClose,onSave}) {
   </Sheet>;
 }
 
-function IndicatorForm({item,index,onChange,onRemove}) {
+function IndicatorForm({item,index,onChange,onRemove,rubricEnabled=true}) {
   const select=(key,label,options,placeholder)=><Field label={label}><select value={item[key]??''} onChange={(e)=>onChange(key,e.target.value)}>
     {placeholder&&<option value="">{placeholder}</option>}{options.map((v)=><option key={v}>{v}</option>)}</select></Field>;
   const number=(k,label,min,max,step='1',required=true)=><Field label={label}><input type="number" min={min} max={max} step={step} required={required}
@@ -244,7 +247,7 @@ function IndicatorForm({item,index,onChange,onRemove}) {
   const fixed=item.method==='Huruf'?Object.keys(grade):item.method==='Checklist'?['Ya','Tidak']:item.method==='Lulus/Tidak Lulus'?['Lulus','Tidak Lulus']:null;
   return <EducationPanel title={'Indikator '+(index+1)} icon="/analisis">
     <Field label="Nama indikator"><input required maxLength={100} value={item.label} onChange={(e)=>onChange('label',e.target.value)}/></Field>
-    <div className={styles.filters}>{select('aspect','Aspek',['Umum','Teori','Praktik'])}{select('method','Metode',methods)}</div>
+    <div className={styles.filters}>{select('aspect','Aspek',['Umum','Teori','Praktik'])}{select('method','Metode',methods.filter((m)=>m!=='Rubrik'||rubricEnabled||item.method==='Rubrik'))}</div>
     <div className={styles.filters}>{number('weight','Bobot (%)',0.01,100,'0.01')}{number('target','Target indikator (%)',1,100,'0.01')}</div>
     {['Angka','Rubrik'].includes(item.method)&&number('max',item.method==='Rubrik'?'Tingkat maksimum rubrik':'Skala maksimum',1,item.method==='Rubrik'?10:10000)}
     {item.method==='Rubrik'&&<Field label="Kriteria tingkat rubrik"><textarea rows={2} maxLength={1000} value={item.descriptor} placeholder="Contoh: 1 perlu bantuan, 4 mandiri"

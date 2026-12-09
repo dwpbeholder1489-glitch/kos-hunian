@@ -23,7 +23,7 @@ import ChatPresence from '@/components/chat/ChatPresence';
 import AnnounceBanner from '@/components/AnnounceBanner';
 import { OfflineSync } from '@/components/KasirOffline';
 
-import { isKuliner, typeOf, pathAllowed, pathOfType, tabsFor, homeOf, roleOf, ROLES, canArea, pathModuleOff, moduleOn, isDraft, SETUP_STATUS, isEvent, isEducation } from '@/lib/business';
+import { isKuliner, typeOf, pathAllowed, pathOfType, tabsFor, homeOf, roleOf, ROLES, canArea, pathModuleOff, educationModuleOff, moduleOn, isDraft, SETUP_STATUS, isEvent, isEducation } from '@/lib/business';
 import { sectionsFor, fourthTab, mainTabOf, groupIcon, pinsFor, educationMenuIcon } from '@/lib/menu';
 import QuickPanel from '@/components/QuickPanel';
 import HomeTop from '@/components/HomeTop';
@@ -102,13 +102,13 @@ function useWide() {
 export default function AppLayout({ children }) {
   const path = usePathname();
   const router = useRouter();
-  const { session, list, kos, kosId, pickKos, isAdmin, moduleAccess } = useKos();
+  const { session, list, kos, kosId, pickKos, isAdmin, moduleAccess, educationSettingsLoading } = useKos();
   const [sheet, setSheet] = useState(null); // 'biz' | 'menu' | 'quick'
   const wide = useWide();
   // Fase 7: catat menu yang dibuka (jumlah saja) & muat pemakaian sendiri untuk urutan tombol (+)
   useEffect(() => { if (kosId && session) { loadMine(kosId); trackMenu(kosId, path); } }, [kosId, path, session]);
 
-  if (!session || !list || !kos) {
+  if (!session || !list || !kos || educationSettingsLoading) {
     return <main className="wrap"><p className="muted">Membuka PRASARA…</p></main>;
   }
   const type = typeOf(kos);
@@ -175,6 +175,8 @@ export default function AppLayout({ children }) {
         <div className="empty"><h2>{kos.name} masih dalam setup</h2><p className="muted">Menu operasional terbuka setelah pemilik meninjau dan mengaktifkan bisnis di Pusat Konfirmasi.</p>{canArea(kos, 'settings') && <Link href="/konfirmasi"><button className="primary">Buka Pusat Konfirmasi</button></Link>}</div>
       ) : lockedModule ? (
         <FeatureInfo access={moduleAccess} entry={lockedModule} kos={kos} />
+      ) : pathOfType(kos,path) && educationModuleOff(kos,path) ? (
+        <div className="empty"><h2>Modul pendidikan ini dinonaktifkan</h2><p className="muted">Riwayat dan datanya tetap tersimpan. Pemilik dapat mengaktifkannya kembali dari Pengaturan Pendidikan.</p>{canArea(kos,'settings') && <Link href="/pengaturan#pendidikan" className="btn primary">Buka Pengaturan Pendidikan</Link>}</div>
       ) : pathOfType(kos, path) && pathModuleOff(kos, path) ? (
         <div className="empty"><h2>Modul ini sedang nonaktif</h2><p className="muted">Data lamanya tetap tersimpan. Pemilik atau pengelola bisa mengaktifkannya lagi di Pusat konfigurasi.</p>{canArea(kos, 'settings') && <Link href="/konfigurasi"><button className="primary">Buka Pusat konfigurasi</button></Link>}</div>
       ) : pathOfType(kos, path) ? (

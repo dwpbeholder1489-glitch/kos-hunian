@@ -132,7 +132,7 @@ export default function Graduation() {
   </ModulePage>;
 }
 
-function RuleForm({program,initial,onClose,onSave}) {
+export function RuleForm({program,initial,onClose,onSave}) {
   const {kos,kosId}=useKos();
   const [data,setData]=useState({...blank,...initial});
   const [busy,setBusy]=useState(false);
