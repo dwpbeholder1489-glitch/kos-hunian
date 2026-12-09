@@ -80,3 +80,16 @@ button.favorite:focus-visible { outline:2px solid #087748; outline-offset:-3px; 
 /* + Barang baru (formulir cepat): layar penuh di HP, panel di tengah ≥768px */
 .quickNew { position:fixed; inset:0; z-index:1000; background:rgba(6,30,22,.45); }
 @media (min-width:768px) { .quickNew > div { inset:24px auto 24px 50%; width:min(520px,calc(100% - 32px)); transform:translateX(-50%); border-radius:16px; overflow:hidden; box-shadow:0 20px 50px rgba(0,0,0,.25); } }
+
+/* Microphone occupies the leading search icon slot without widening the toolbar. */
+.searchField[data-voice="true"] input { padding-left:46px; }
+.searchField .voiceMic { position:absolute; inset:0 auto 0 0; width:44px; min-height:44px; display:grid; place-items:center; border:0; padding:0; background:transparent; color:var(--gold); box-shadow:none; }
+.searchField .voiceMic:hover { background:transparent; color:var(--fg); }
+.searchField .voiceMic:focus-visible { outline:2px solid var(--brand); outline-offset:-3px; }
+.voiceOptions { display:grid; gap:6px; }
+.voiceOptions button { display:grid; gap:3px; text-align:left; white-space:normal; padding:8px; }
+.voiceOptions small { color:var(--muted); }
+.voiceButtons { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
+.voiceFeedback { display:flex; align-items:center; justify-content:space-between; gap:8px; min-width:0; font-size:.82rem; }
+.voiceFeedback span { overflow-wrap:anywhere; }
+.voiceFeedback button { flex-shrink:0; }
