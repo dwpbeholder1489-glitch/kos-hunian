@@ -208,3 +208,58 @@
 .fill button { min-height: 48px; border: 0; border-radius: 12px; background: #15803d; color: #fff; font-weight: 700; font-size: 16px; }
 .fill button:disabled { opacity: .55; }
 .fill em { font-style: normal; color: #b91c1c; font-size: 14px; }
+
+/* Smart Scan modes supplement the existing barcode layout. */
+.scanModes {
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:2px; padding:3px;
+  margin:8px 10px; border-radius:999px; background:#edf2ee; flex:none;
+}
+.scanModes button {
+  box-sizing:border-box; display:flex; align-items:center; justify-content:center; gap:clamp(2px,1.4vw,7px);
+  color:#192922; background:transparent; border:0; border-radius:999px; padding:1px;
+  min-height:42px; min-width:0; font-size:clamp(11px,3.3vw,14px); font-weight:750; white-space:nowrap;
+}
+.scanModes button svg { flex:none; width:clamp(14px,4.5vw,21px); height:auto; }
+.scanModes button:is([aria-selected=true],[aria-pressed=true],[data-active=true]) {
+  color:#fff; background:linear-gradient(150deg,#129348,#066737);
+}
+.scanModes button:focus-visible,.visualChoices button:focus-visible { outline:2px solid #0d7040; outline-offset:2px; }
+.visualCam .side { right:9px; gap:6px; }
+.visualCam .side button { width:clamp(35px,10vw,49px); height:clamp(35px,10vw,49px); font-size:14px; }
+.cam.visualCam:not(.camBig) { height:clamp(188px,32dvh,335px); min-height:0; }
+.frame.visualFrame {
+  left:48%; top:45%; width:min(70%,480px); height:min(78%,252px);
+  filter:drop-shadow(0 0 5px #34d27a68);
+}
+.frame.visualFrame i { width:clamp(23px,7vw,36px); height:clamp(23px,7vw,36px); border-width:4px; }
+.visualFrame .laser { display:none; }
+.visualCam .hint { bottom:20px; font-size:clamp(11px,3.4vw,14px); white-space:nowrap; padding:7px 12px; }
+.visualCam .hintBad { white-space:normal; }
+.visualEvidence { font-size:13px; color:#476458; line-height:1.25; }
+.visualTips {
+  display:flex; align-items:flex-start; gap:8px; margin:10px 0 4px; padding:10px 11px;
+  color:#1b4933; font-size:12px; background:#eaf4ef; border-radius:11px;
+}
+.visualTips svg { flex:none; color:#0f7742; }
+.visualChoices { display:grid; gap:8px; }
+.visualChoiceHead { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; }
+.visualChoiceHead h2 { font-size:17px; margin:0; }
+.visualChoiceHead p { color:#52695c; font-size:12px; margin:4px 0 0; }
+.visualChoiceHead button { display:grid; place-items:center; min-width:34px; min-height:34px; padding:4px; border:1px solid #dce7e0; border-radius:8px; background:#fff; color:#244637; }
+.visualChoices ul { display:grid; gap:5px; margin:0; padding:0; list-style:none; }
+.visualChoices li { min-width:0; }
+.visualChoices li button {
+  width:100%; min-width:0; min-height:49px; display:grid; grid-template-columns:auto minmax(0,1fr) auto;
+  align-items:center; gap:8px; padding:5px 8px; border:1px solid #e1eee6; border-radius:10px;
+  text-align:left; background:#f7fcf8; color:#14251f;
+}
+.visualChoiceThumb { width:40px; height:40px; flex:none; border-radius:8px; overflow:hidden; display:grid; place-items:center; color:#187747; background:#eaf2ec; }
+.visualChoiceText { min-width:0; }
+.visualChoiceText strong,.visualChoiceText small { display:block; overflow-wrap:anywhere; }
+.visualChoiceText strong { font-size:13px; line-height:1.18; }
+.visualChoiceText small { color:#286347; font-size:12px; margin-top:3px; }
+@media (max-width:350px) {
+  .scanModes { margin-inline:6px; }
+  .scanModes button { min-height:38px; }
+  .frame.visualFrame { left:46%; width:67%; }
+}

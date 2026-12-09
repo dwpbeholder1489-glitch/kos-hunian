@@ -14,7 +14,7 @@ const MAX_ALIASES = 70;
 const formatProfileKey = scope => 'prasara.smartVoice.v1.' + scope;
 const actionLabels = {add:'Masuk keranjang',subtract:'Jumlah dikurangi',remove:'Dihapus',unit:'Satuan diubah','set-qty':'Jumlah diperbarui',price:'Harga diperbarui'};
 
-export default function VoiceSale({products,units,cart,thumbs,scope,businessId,autoCorrection=true,summary,priceOf,onAction,onUndo:undo,onCloseToCart,onManualSearch,disabled}) {
+export default function VoiceSale({products,units,cart,thumbs,scope,businessId,autoCorrection=true,summary,priceOf,onAction,onUndo:undo,onCloseToCart,onManualSearch,disabled,launch=0,onSwitchScan}) {
   const [open,setOpen] = useState(false);
   const [notice,setNotice] = useState('');
   const [lastText,setLastText] = useState('');
@@ -23,6 +23,7 @@ export default function VoiceSale({products,units,cart,thumbs,scope,businessId,a
   const [history,setHistory] = useState([]);
   const [canUndo,setCanUndo] = useState(false);
   const trigger = useRef(null);
+  const priorLaunch=useRef(launch);
   const pending = useRef(null);
   const live = useRef(null);
   const lastAutoAdd = useRef(null);
@@ -95,6 +96,11 @@ export default function VoiceSale({products,units,cart,thumbs,scope,businessId,a
   useEffect(() => {
     if (disabled && open) close(false);
   }, [disabled,open]);
+  useEffect(() => {
+    if (launch===priorLaunch.current || disabled) return;
+    priorLaunch.current=launch;
+    setOpen(true);setNotice('');
+  }, [launch,disabled]);
 
   const record = (text, choice, result, action, query, explicit) => {
     const label=choice.product.name;
@@ -232,7 +238,7 @@ export default function VoiceSale({products,units,cart,thumbs,scope,businessId,a
       history={history} found={found} review={review} cartSummary={summary} autoCorrection={autoCorrection}
       thumbs={thumbs} units={units} priceOf={priceOf} canUndo={canUndo}
       onToggleListen={() => capture.listening ? capture.stop() : capture.start()}
-      onClose={() => close()} onFinish={() => {close(false);onCloseToCart();}}
+      onClose={() => close()} onSwitchScan={onSwitchScan ? mode=>{close(false);onSwitchScan(mode);} : undefined} onFinish={() => {close(false);onCloseToCart();}}
       onManualSearch={text => {capture.stop();onManualSearch(text || pending.current?.query || lastText);close(false);}}
       onText={text => {capture.stop();live.current?.(text);}}
       onPick={pick}

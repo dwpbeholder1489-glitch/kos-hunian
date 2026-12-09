@@ -30,7 +30,7 @@ const stockOf = (p,u) => Math.floor((Number(p.stock||0)-Number(p.reserved||0)-Nu
 
 export default function SmartVoicePanel({
   listening=false,supported=true,autoCorrection=true,transcript,notice,history=[],found,review,cartSummary={},thumbs,units=[],priceOf,
-  onToggleListen,onClose,onFinish,onManualSearch,onText,onPick,onQty,onUnit,onPrice,onAddMore,onUndo,canUndo=true,
+  onToggleListen,onClose,onSwitchScan,onFinish,onManualSearch,onText,onPick,onQty,onUnit,onPrice,onAddMore,onUndo,canUndo=true,
 }) {
   const [tab,setTab] = useState('voice');
   const [manual,setManual] = useState(false);
@@ -74,6 +74,10 @@ export default function SmartVoicePanel({
         <h2 id="smart-voice-title">Tambah dengan Suara</h2><span className={css.beta}><Icon n="sparkle" size={12}/> Beta</span>
         <button type="button" ref={close} className={css.close} onClick={onClose}><Icon n="close" size={15}/> Tutup</button>
       </header>
+      {onSwitchScan&&<nav aria-label="Pindah mode pemindai" className={css.tabs}>
+        <button type="button" onClick={()=>onSwitchScan('barcode')}>Barcode</button>
+        <button type="button" onClick={()=>onSwitchScan('visual')}>Visual</button>
+      </nav>}
       <nav aria-label="Tampilan Kasir suara" className={css.tabs}>
         <button type="button" aria-pressed={tab==='voice'} onClick={()=>setTab('voice')}><Icon n="mic" size={18}/> Ucapkan Perintah</button>
         <button type="button" aria-pressed={tab==='history'} onClick={()=>setTab('history')}><Icon n="clock" size={18}/> Riwayat Suara</button>

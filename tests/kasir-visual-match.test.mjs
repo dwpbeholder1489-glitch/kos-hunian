@@ -1,0 +1,75 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {buildVisualSignature as sig,visualDistance,matchLiveVisual as match} from '../lib/kasir-visual-match.mjs';
+
+function frame(name='red', shift=0, exposure=1, w=96,h=96) {
+  const data=new Uint8ClampedArray(w*h*4);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++) {
+    const xx=x/w+shift,yy=y/h;
+    const packageOn=xx>.19&&xx<.84&&yy>.12&&yy<.86;
+    let rgb=packageOn?(name==='green'?[20,150,36]:name==='blue'?[18,46,190]:[175,22,37]):[235,229,220];
+    if(packageOn&&((xx>.25&&xx<.72&&yy>.3&&yy<.53)||((yy>.63&&yy<.8&&xx>.4&&xx<.65)))) rgb=[247,220,147];
+    if(packageOn&&name==='blue'&&yy>.60&&xx>.25&&xx<.72)rgb=[77,29,137];
+    const i=(y*w+x)*4;
+    for(let c=0;c<3;c++)data[i+c]=Math.min(255,Math.round(rgb[c]*exposure));
+    data[i+3]=255;
+  }
+  return {width:w,height:h,data};
+}
+const red=sig(frame('red')), green=sig(frame('green')), blue=sig(frame('blue'));
+const redMoved=sig(frame('red',.06,.85,160,128));
+const products=[
+  {id:'red',name:'Kecap Manis Sedaap Original Merah 77 gr',brand:'Sedaap'},
+  {id:'green',name:'Kecap Manis Sedaap Spesial Hijau 77 g',brand:'Sedaap'},
+  {id:'small',name:'Air Aqua 330 mL',brand:'Aqua'},
+  {id:'big',name:'Air Aqua 600 ml',brand:'Aqua'},
+  {id:'inactive',name:'Air Aqua 600 ml',brand:'Aqua',active:false},
+];
+const references={red,green,small:blue,big:blue,inactive:blue};
+const view=(text,frameSignature=red,extra={})=>match({text,frameSignature,products,signatures:references,...extra});
+
+test('signatures are JSON-safe, shift tolerant, normalized, and reject flat or missing frames',()=>{
+  assert.ok(red);
+  assert.equal(visualDistance(red,JSON.parse(JSON.stringify(red))),0);
+  assert.equal(visualDistance(red,null),1);
+  assert.equal(sig({width:32,height:32,data:new Uint8Array(32*32*4).fill(255)}),null);
+  assert.ok(visualDistance(red,redMoved)<.23);
+  assert.ok(Math.abs(visualDistance(red,redMoved)-visualDistance(redMoved,red))<1e-9);
+  assert.ok(visualDistance(red,blue)>visualDistance(red,redMoved));
+});
+
+test('catalog CV plus explicit size and variant corroborates, noise does not create product',()=>{
+  const r=view('KECAP MANIS SEDAP ORIGINAL MERAH   BERAT BERSIH 77 GR dan belum pernah dipindai',{...redMoved});
+  assert.equal(r.kind,'certain');
+  assert.equal(r.choices[0].productId,'red');
+  assert.equal(view('merk asing tulisan tak ada',null).kind,'none');
+});
+
+test('no automatic selection if OCR, mandatory variant, or catalogue similarity is absent',()=>{
+  assert.equal(view('').kind,'suggestions');
+  assert.equal(view('kecap manis sedaap 77gr').kind,'suggestions');
+  assert.equal(view('kecap manis sedaap original merah 77gr',null).kind,'suggestions');
+  assert.equal(view('kecap manis sedaap original merah 77gr',red,{signatures:{},learned:{red:[red]}}).kind,'suggestions');
+  assert.notEqual(view('kecap manis sedaap original merah 77gr',blue,{signatures:{red}}).kind,'certain');
+});
+
+test('similar packaging with a different size needs specifically visible measure and margin',()=>{
+  assert.equal(view('air Aqua',blue).kind,'suggestions');
+  assert.equal(view('air Aqua 330 ml dan air Aqua 600ml',blue).kind,'suggestions');
+  assert.equal(view('air Aqua 550 ml',blue).kind,'suggestions');
+  const exact=view('Air mineral Aqua 0,6 L',blue);
+  assert.equal(exact.kind,'certain');
+  assert.deepEqual(exact.choices.map(c=>c.productId),['big']);
+});
+
+test('confusable arbitrary variants block auto even if colors or layout favor a product',()=>{
+  const vars=[
+    {id:'one',name:'Roti Acme Galaxy 22,5 g',brand:'Acme'},
+    {id:'two',name:'Roti Acme Aurora 22,5 g',brand:'Acme'},
+  ];
+  const ctx={products:vars,signatures:{one:[red],two:[green]}};
+  assert.equal(view('Roti Acme 22,5 g',red,ctx).kind,'suggestions');
+  assert.equal(view('Roti Acme Galaxy 22,5 g',red,ctx).kind,'certain');
+  assert.equal(view('Roti Acme Galaxy 25 g',red,ctx).kind,'suggestions');
+  assert.notEqual(view('Roti Acme Galaxi 22,5 g',red,ctx).kind,'certain');
+});

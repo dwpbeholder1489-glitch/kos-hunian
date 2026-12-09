@@ -27,3 +27,10 @@ test('convert exact quantity, preserve remainder and support manual price withou
  assert.equal(d.cart.length,1);
  assert.equal(d.qty,2);
 });
+
+test('explicit Visual price is retained and does not become automatic promo pricing',()=>{
+ const result=changeSmartCart([],{action:'add',product,unit,qty:2,price:1800},ctx);
+ assert.equal(result.line.price,1800);
+ assert.equal(result.line.auto,false);
+ assert.equal(changeSmartCart([],{action:'add',product,unit,qty:2,price:-5},ctx).ok,false);
+});
