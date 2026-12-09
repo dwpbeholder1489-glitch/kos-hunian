@@ -19,7 +19,14 @@ const SOURCE_METRICS=new Set('journal revenue gross_profit net_income ebit ebitd
 const SOURCE_COMPONENTS={gross_margin:['gross_profit','revenue'],ebitda_margin:['ebitda','revenue'],net_margin:['net_income','revenue'],current_ratio:['current_assets','current_liabilities'],debt_to_assets:['liabilities','assets'],pretax_income:['net_income','tax'],opening_equity:['equity']};
 const noteList=(value)=>value&&typeof value==='object'?Object.values(value).filter(x=>typeof x==='string'):[];
 const pageSize=25;
-const rangeName=(a,b)=>a&&b? (a===b.slice(0,7)+'-01'&&b===monthEnd(b.slice(0,7)) ? bulan(b.slice(0,7)) : tgl(a)+' – '+tgl(b)):'Periode pembanding';
+const rangeName=(a,b)=>{
+  if(!a||!b)return 'Periode pembanding';
+  const ym=b.slice(0,7);
+  if(a===b)return tgl(b);
+  if(a.slice(0,7)!==ym)return tgl(a)+' – '+tgl(b);
+  if(a===ym+'-01'&&b===monthEnd(ym))return bulan(ym);
+  return Number(a.slice(8,10))+'–'+tgl(b);
+};
 const budgetsOf=(x)=>budgetRows(x);
 const sourceHref=(row,kos)=>{
   const sourceId=row.source_id;
