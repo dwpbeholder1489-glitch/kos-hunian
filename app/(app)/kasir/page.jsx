@@ -486,6 +486,7 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
         <div className={styles.searchField} data-filled={q !== ''} data-voice="true">
           <label className="pos-q"><input ref={searchInput} type="search" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={scanSearchKey} onBlur={searchWedge.reset} placeholder="Cari produk (nama, kode, atau barcode)…" aria-label="Cari barang" /></label>
           <VoiceSale products={d.products} units={d.units} cart={cart} thumbs={thumbs} scope={accountKey} businessId={kosId}
+            autoCorrection={kos?.profile?.voice_auto_correction !== false}
             priceOf={voicePrice} summary={voiceSummary} onAction={voiceAction} onUndo={voiceUndoAction} onCloseToCart={reviewVoiceCart}
             onManualSearch={(term) => { setCatF(''); setQ(term); }}
             disabled={Boolean(sheet || scanOpen || quickNew || cartOpen || done)} />

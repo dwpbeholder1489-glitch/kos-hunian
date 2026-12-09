@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { interpretSmartVoice as voice, voiceAliasKey, rankCatalogTranscripts } from '../lib/kasir-smart-match.mjs';
+import { interpretSmartVoice as voice, voiceAliasKey, rankCatalogTranscripts, resolveCashierSpeech } from '../lib/kasir-smart-match.mjs';
 
 const products = [
   {id:'red',name:'Kecap Manis Sedaap Original 77 gr (Merah)',base_unit:'pcs'},
@@ -228,4 +228,19 @@ test('non-transaction speech is ignored and unsupported variant tokens block aut
     aliases:{'chocolatos wafer roll galaxy':{productId:'c',unit:'box',count:9}}
   });
   assert.equal(confidence.kind,'suggestions');
+});
+
+test('business can switch automatic correction off without disabling exact voice or ordinary suggestions',()=>{
+  const env={products:[...products,{id:'aoka',name:'Aoka Cokelat',base_unit:'pcs'}],
+    units:[...units,u('aoka','pcs',1)],cart:[red,green],
+    aliases:{chokolatos:{productId:'c',unit:'box',count:7}}};
+  const typo=resolveCashierSpeech('Chokolatos wafer keju satu box.',
+    [heard('Chocolatos Wafer Keju 1 box')],env,false);
+  assert.equal(typo.kind,'suggestions');
+  assert.equal(typo.chosenTranscript,'Chokolatos wafer keju satu box.');
+  assert.equal(typo.corrected,false);
+  assert.equal(resolveCashierSpeech('Halo kak dua pcs',[heard('Aoka cokelat dua pcs')],env,false).kind,'error');
+  assert.equal(resolveCashierSpeech('Aoka cokelat dua pcs',[],env,false).kind,'resolved');
+  assert.equal(resolveCashierSpeech('kecap tiga pcs',[],env,false).kind,'suggestions');
+  assert.equal(resolveCashierSpeech('Chokolatos wafer keju satu box',[heard('Chocolatos Wafer Keju 1 box')],env,true).kind,'resolved');
 });
