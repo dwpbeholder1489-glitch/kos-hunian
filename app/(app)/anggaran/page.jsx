@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
 import NavIcon from '@/components/NavIcon';
@@ -28,7 +29,8 @@ export default function Anggaran() {
 }
 
 function BudgetWorkspace({ kos, kosId, ver }) {
-  const [ym, setYm] = useState(thisMonth);
+  const params = useSearchParams();
+  const [ym, setYm] = useState(() => { const value=params.get('bulan');return /^\d{4}-(0[1-9]|1[0-2])$/.test(value||'') ? value : thisMonth(); });
   const [d, setD] = useState(null);
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);

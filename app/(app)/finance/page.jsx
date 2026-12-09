@@ -1,0 +1,199 @@
+'use client';
+import {useEffect,useMemo,useRef,useState} from 'react';
+import Link from 'next/link';
+import {useSearchParams} from 'next/navigation';
+import {useKos} from '@/components/KosProvider';
+import {Loading,Sheet,toast} from '@/components/ui';
+import NavIcon from '@/components/NavIcon';
+import {supabase} from '@/lib/supabase';
+import {canArea,pathAllowed} from '@/lib/business';
+import {bulan,monthEnd,today,tgl} from '@/lib/format';
+import {SRC,srcHref} from '@/lib/journalSource';
+import {FINANCE_SECTIONS,FINANCE_METRICS,METRIC_RATIO_KEYS,deriveFinance,knownNumber,budgetRows,buildFinanceIntelligence,formatFinanceNumber,financeExport} from '@/lib/finance-workspace.mjs';
+import {FinanceOverview} from './FinanceOverview';
+import {FinanceSections} from './FinanceSections';
+import styles from './finance.module.css';
+
+const shortcut='journal';
+const SOURCE_METRICS=new Set('journal revenue gross_profit net_income ebit ebitda cogs operating_expense other_income other_expense depreciation amortization interest tax operating_profit cash assets liabilities equity current_assets current_liabilities working_capital operating_cash capex fcf investing_cash financing_cash cash_in cash_out'.split(' '));
+const SOURCE_COMPONENTS={gross_margin:['gross_profit','revenue'],ebitda_margin:['ebitda','revenue'],net_margin:['net_income','revenue'],current_ratio:['current_assets','current_liabilities'],debt_to_assets:['liabilities','assets'],pretax_income:['net_income','tax'],opening_equity:['equity']};
+const noteList=(value)=>value&&typeof value==='object'?Object.values(value).filter(x=>typeof x==='string'):[];
+const pageSize=25;
+const rangeName=(a,b)=>a&&b? (a===b.slice(0,7)+'-01'&&b===monthEnd(b.slice(0,7)) ? bulan(b.slice(0,7)) : tgl(a)+' – '+tgl(b)):'Periode pembanding';
+const budgetsOf=(x)=>budgetRows(x);
+const sourceHref=(row,kos)=>{
+  const sourceId=row.source_id;
+  if(!sourceId || !/^[0-9a-f-]{36}$/i.test(sourceId))return null;
+  const path=srcHref(row.source_type,sourceId,kos.business_type!=='properti');
+  return path && pathAllowed(kos,path.split('?')[0]) ? path : null;
+};
+export default function FinancePage(){
+  const {kos,kosId,list,pickKos,ver}=useKos();
+  const search=useSearchParams();
+  if(!kos||!kosId)return <Loading/>;
+  if(!pathAllowed(kos,'/finance'))return <div className="empty"><h2>Keuangan tidak tersedia</h2><p>Hubungi pemilik bisnis untuk akses Pembukuan.</p></div>;
+  return <FinanceWorkspace key={kosId} {...{kos,kosId,list,pickKos,ver}} initial={search.get('m')}/>;
+}
+function FinanceWorkspace({kos,kosId,list,pickKos,ver,initial}){
+  const [section,setSection]=useState(()=>FINANCE_SECTIONS.some(([k])=>k===initial)?initial:'overview');
+  const [month,setMonth]=useState(()=>today().slice(0,7));
+  const [period,setPeriod]=useState('month');
+  const loc=kos.locs??{};
+  const [savedBranch,setSavedBranch]=useState('');
+  const branch=loc.locked?(loc.current??''):savedBranch;
+  const dateNow=today();
+  const upperMonth=dateNow.slice(0,7);
+  const effectiveMonth=month>upperMonth?upperMonth:month;
+  const [loadKey,setLoadKey]=useState(0);
+  const [state,setState]=useState(null);
+  const [detail,setDetail]=useState(null);
+  const [busy,setBusy]=useState('');
+  const exportLock=useRef(false);
+  const focus=useRef(null);
+  const [year,monthNo]=effectiveMonth.split('-').map(Number);
+  const from=period==='year'?year+'-01-01':period==='quarter'?year+'-'+String(Math.floor((monthNo-1)/3)*3+1).padStart(2,'0')+'-01':effectiveMonth+'-01';
+  const to=effectiveMonth===upperMonth?dateNow:monthEnd(effectiveMonth);
+  const requestKey=[kosId,branch,from,to,ver,loadKey].join(':');
+  useEffect(()=>{
+    let active=true;
+    if(loc.locked&&!branch)return;
+    const request=supabase.rpc('finance_workspace',{p_kos:kosId,p_from:from,p_to:to,p_branch:branch||null});
+    request.then(async r=>{
+      // Do not even request all-business budgets when the server narrowed the scope.
+      const b=!r.error&&r.data?.current&&!r.data.branch_id&&!branch&&period==='month'
+        ? await supabase.rpc('budget_summary',{p_kos:kosId,p_month:from}) : null;
+      if(!active)return;
+      if(r.error || !r.data?.current)return setState({key:requestKey,error:r.error||{message:'Jawaban laporan tidak lengkap.'}});
+      const x=r.data;
+      const wrap=(value)=>{
+        const m=deriveFinance(value||{});
+        return {...m,pretax_income:knownNumber(m.net_income)!=null&&knownNumber(m.tax)!=null?Number(m.net_income)+Number(m.tax):null};
+      };
+      const series=(x.series??[]).map(row=>({...wrap(row),month:row.month??row.from}));
+      const current=wrap(x.current),prior=wrap(x.prior);
+      const notes=[
+        'Angka bersumber dari jurnal terposting, bukan data simulasi. Tanda — berarti angka belum dapat ditentukan atau tidak tersedia untuk akses dan cakupan ini.',
+        ...(x.branch_id?['Filter cabang hanya memakai jurnal yang bisa ditelusuri ke cabang; jangan bandingkan dengan total perusahaan tanpa menyelaraskan cakupan.']:[]),
+        ...(x.advanced===false?['Pengelompokan arus kas lanjutan mengikuti akses laporan serta paket bisnis.']:[]),
+        ...(b?.error?['Anggaran tidak tersedia untuk akses atau periode ini.']:[]),
+        ...noteList(x.notes),
+      ];
+      const before=new Date(from+'T00:00:00Z');before.setUTCDate(before.getUTCDate()-1);
+      const openingEnd=before.toISOString().slice(0,10);
+      const opening=knownNumber(current.opening_equity)??(prior.to===openingEnd?knownNumber(prior.equity):null);
+      const equityMoves=x.equityMovements??(opening!=null&&knownNumber(current.equity)!=null&&knownNumber(current.net_income)!=null?[
+        {key:'opening_equity',label:'Ekuitas pembukaan',amount:opening},
+        {key:'net_income',label:'Laba bersih periode',amount:Number(current.net_income)},
+        {key:'equity',label:'Perubahan ekuitas selain laba (selisih jurnal)',amount:Math.round((Number(current.equity)-opening-Number(current.net_income))*100)/100},
+        {key:'equity',label:'Ekuitas penutupan',amount:Number(current.equity)},
+      ]:[]);
+      if(equityMoves.length)notes.push('Ringkasan ekuitas dihitung dari saldo jurnal. Buka rincian akun untuk menjelaskan perubahan selain laba.');
+      const reportBudgets=budgetsOf(b?.data);
+      const priorFrom=x.prior_from??x.comparison?.from??prior.from,priorTo=x.prior_to??x.comparison?.to??prior.to;
+      const unitMonth=period==='month'?effectiveMonth:null;
+      setState({key:requestKey,data:{...x,current,prior,series,
+        budget:reportBudgets,month:effectiveMonth,period:unitMonth,prior_period:period==='month'?priorTo?.slice(0,7):null,
+        periodTitle:period==='month'?bulan(effectiveMonth):tgl(from)+' – '+tgl(to),priorTitle:priorFrom&&priorTo?rangeName(priorFrom,priorTo):null,
+        notes,equityMovements:equityMoves,closedMonths:series.filter(row=>row.closed===true).map(row=>({...row,month:row.month?.slice(0,7)})),
+      }});
+    }).catch(()=>{if(active)setState({key:requestKey,error:{message:'Tidak dapat terhubung ke PRASARA.'}})});
+    return()=>{active=false;};
+  },[requestKey,kosId,branch,from,to,period,effectiveMonth,loc.locked]);
+  const data=state?.key===requestKey?state.data:null;
+  const error=state?.key===requestKey?state.error:null;
+  const model=useMemo(()=>buildFinanceIntelligence(data?.current,data?.prior,data?.budget),[data]);
+  const activeName=FINANCE_SECTIONS.find(([k])=>k===section)?.[1]??'Financial Overview';
+  const appliedBranch=data?.branch_id??branch;
+  const branchLabel=loc.list?.find(x=>x.id===appliedBranch)?.name??(appliedBranch?'Cabang aktif':'Semua cabang');
+  const navigate=(s)=>{if(!FINANCE_SECTIONS.some(([key])=>key===s))return;setSection(s);setDetail(null);requestAnimationFrame(()=>{focus.current?.scrollIntoView({block:'start'});focus.current?.focus({preventScroll:true});});};
+  const onDetail=(metric,trendDate)=>{
+    if (!data) return;
+    const pick=typeof trendDate==='string'?(data.series??[]).find(x=>(x.month??'').slice(0,7)===trendDate.slice(0,7)):null;
+    const info=pick??data.current;
+    const budgetRow=section==='budget'?(data.budget??[]).find(x=>x.key===metric):null;
+    const equityDate=new Date((pick?.from??from)+'T00:00:00Z');equityDate.setUTCDate(equityDate.getUTCDate()-1);
+    const end=metric==='opening_equity'?equityDate.toISOString().slice(0,10):pick?.to??to;
+    setDetail({metric,from:metric==='opening_equity'?end:pick?.from??from,to:end,value:budgetRow?.actual??info?.[metric],budgetRow,openKey:requestKey});
+  };
+  const handleExport=async(format)=>{
+    if(!data||exportLock.current)return;
+    exportLock.current=true;setBusy(format);
+    try{
+      const report=financeExport(data,{from,to},kos.name,branchLabel);
+      const file=format==='pdf'?await (await import('@/lib/pdfExport')).makePdf(report):(await import('@/lib/xlsx')).makeXlsx(report.sheets);
+      const {error:limit}=await supabase.rpc('export_take',{p_kos:kosId,p_kind:'prasara_finance_'+format});
+      if(limit)throw limit;
+      (await import('@/lib/zip')).download(file,'PRASARA-Finance-'+from+'_'+to+'.'+format);
+    }catch(e){toast(e?.message||'Ekspor gagal. Coba kembali.');}finally{exportLock.current=false;setBusy('');}
+  };
+  return <div className={styles.workspace}>
+    <aside className={styles.rail} aria-label="Submodul Finance">
+      <div className={styles.railTitle}><NavIcon name="/pembukuan" size={24}/><div><b>Finance</b><small>Financial Management</small></div></div>
+      {FINANCE_SECTIONS.map(([k,title,desc,icon])=><button key={k} className={styles.railItem} type="button" onClick={()=>navigate(k)} aria-current={section===k?'page':undefined}><NavIcon name={icon} size={20}/><span>{title}</span></button>)}
+    </aside>
+    <div className={styles.body}>
+      <header className={styles.heading}>
+        <div><span>PRASARA Finance</span><h1 ref={focus} tabIndex={-1}>{section==='overview'?'Dashboard Keuangan':activeName}</h1><p>Ringkasan kinerja, kesehatan, dan arah keuangan bisnis Anda.</p></div>
+        <div className={styles.export}><button type="button" onClick={()=>handleExport('pdf')} disabled={!data||Boolean(busy)}>{busy==='pdf'?'Menyiapkan…':'PDF'}</button><button type="button" onClick={()=>handleExport('xlsx')} disabled={!data||Boolean(busy)}>{busy==='xlsx'?'Menyiapkan…':'Excel'}</button></div>
+      </header>
+      <div className={styles.filters} aria-label="Filter laporan">
+        <label className={styles.business}><span>Bisnis</span><select aria-label="Bisnis" value={kosId} onChange={e=>pickKos(e.target.value)}>
+          {(list??[kos]).filter(x=>x.id===kosId||(!x.closed_at&&!x.suspended_at&&canArea(x,'finance')&&pathAllowed(x,'/finance'))).map(x=><option key={x.id} value={x.id}>{x.name}</option>)}
+        </select></label>
+        <label><span>Periode akhir</span><input aria-label="Periode akhir" type="month" value={effectiveMonth} max={upperMonth} onChange={e=>{if(e.target.validity.valid&&/^\d{4}-(0[1-9]|1[0-2])$/.test(e.target.value)){setMonth(e.target.value);setDetail(null);}}}/></label>
+        <label><span>Rentang</span><select value={period} onChange={e=>{setPeriod(e.target.value);setDetail(null);}}><option value="month">Bulanan</option><option value="quarter">Kuartal berjalan</option><option value="year">Sejak awal tahun</option></select></label>
+        {(loc.list?.length>0||loc.locked)&&<label><span>Cabang</span><select value={branch} disabled={Boolean(loc.locked)} onChange={e=>{setSavedBranch(e.target.value);setDetail(null);}}>
+          {!loc.locked&&<option value="">Semua cabang</option>}{(loc.list??[]).map(b=><option key={b.id} value={b.id}>{b.name}</option>)}
+        </select></label>}
+        <label className={styles.mobileMenu}><span>Submodul Finance</span><select aria-label="Submodul Finance" value={section} onChange={e=>navigate(e.target.value)}>
+          {FINANCE_SECTIONS.map(([k,title])=><option key={k} value={k}>{title}</option>)}
+        </select></label>
+      </div>
+      <div className={styles.scope}><span>{tgl(from)} – {tgl(to)} · {branchLabel}</span>{data?.priorTitle&&<span>Pembanding: {data.priorTitle}</span>}</div>
+      {loc.locked&&!branch ? <div className={styles.notice}>Lokasi kerja belum tersedia. Laporan tidak dibuka di luar cabang yang ditetapkan.</div>:
+      error?<div className={styles.notice} role="alert"><strong>Laporan belum dapat dimuat</strong><p>{String(error.message??'').includes('finance_workspace')?'Modul Finance belum terhubung ke basis data. Hubungi pengelola.':error.message}</p><button type="button" onClick={()=>setLoadKey(x=>x+1)}>Coba lagi</button></div>:
+      !data?<div className={styles.loading}><Loading/></div>:<>
+        {data.current.journal_count===0&&<p className={styles.notice}>Belum ada jurnal terposting pada periode ini. Saldo awal yang tersedia tetap dapat dibuka dari Neraca.</p>}
+        {section==='overview'?<FinanceOverview data={data} {...model} onDetail={onDetail} onNavigate={navigate}/>:<FinanceSections section={section} data={data} {...model} onDetail={onDetail} onNavigate={navigate}/>}
+      </>}
+    </div>
+    {data&&detail?.openKey===requestKey&&<FinanceDetail key={detail.metric+':'+detail.from+':'+detail.to} {...{detail,kosId,branch:appliedBranch,kos}} onClose={()=>setDetail(null)}/>}
+  </div>;
+}
+function FinanceDetail({detail,kosId,branch,kos,onClose}){
+  const metric=detail.metric??shortcut;
+  const sources=detail.budgetRow?[]:SOURCE_COMPONENTS[metric]??(SOURCE_METRICS.has(metric)?[metric]:[]);
+  const [component,setComponent]=useState(sources[0]);
+  const [page,setPage]=useState(0);
+  const [res,setRes]=useState(null);
+  const [err,setErr]=useState(null);
+  const [label,method]=detail.budgetRow?[detail.budgetRow.label,'Realisasi dan target yang dicatat di Anggaran. Ini bukan saldo buku besar.']:FINANCE_METRICS[metric]??(metric==='journal'?['Jurnal sumber','Baris jurnal terposting pada periode dan cakupan terpilih.']:[metric,'Rincian menggunakan jurnal sesuai cakupan laporan.']);
+  useEffect(()=>{
+    let active=true;setRes(null);setErr(null);
+    if(!component)return;
+    supabase.rpc('finance_source_rows',{p_kos:kosId,p_from:detail.from,p_to:detail.to,p_branch:branch||null,p_metric:component,p_limit:pageSize,p_offset:page*pageSize}).then(({data,error})=>{
+      if(!active)return;
+      if(error)setErr(error.message);else setRes(data);
+    }).catch(()=>{if(active)setErr('Gagal memuat jurnal.');});
+    return()=>{active=false;};
+  },[kosId,detail.from,detail.to,branch,component,page]);
+  const rows=Array.isArray(res)?res:res?.rows??[];
+  const count=Number(res?.total??res?.count??0);
+  const more=res&&Object.hasOwn(res,'next_offset')?res.next_offset!=null:res?.has_more??(count>0?(page+1)*pageSize<count:rows.length===pageSize);
+  const journal='/pembukuan?tab=jurnal&bulan='+encodeURIComponent(detail.to.slice(0,7));
+  return <Sheet title={label} onClose={onClose}>
+    <div className={styles.detail}>
+      <strong>{formatFinanceNumber(detail.value,metric)}</strong><p>{method}</p><p className="muted">{tgl(detail.from)} – {tgl(detail.to)}</p>
+      {detail.budgetRow?<><p>Target {formatFinanceNumber(detail.budgetRow.target,metric)}</p>{pathAllowed(kos,'/anggaran')&&<Link className="btn" href={'/anggaran?bulan='+detail.to.slice(0,7)}>Buka anggaran sumber</Link>}</>:<><h3>Penelusuran jurnal</h3>
+      {sources.length>1&&<div className={styles.pagination}>{sources.map(key=><button key={key} type="button" aria-pressed={key===component} onClick={()=>{setComponent(key);setPage(0);}}>{FINANCE_METRICS[key]?.[0]??key}</button>)}</div>}
+      {!component?<p className="muted">Belum ada penelusuran otomatis untuk angka ini. Buka laporan asal di submodul terkait.</p>:err?<p className={styles.notice}>{err}</p>:!res?<Loading/>:rows.length===0?<p className="muted">Tidak ada baris sumber untuk cakupan ini.</p>:<ul>{rows.map((row,i)=>{
+        const href=sourceHref(row,kos),date=row.entry_date??row.date,account=row.account_name??row.account??row.name;
+        return <li key={(row.line_id??row.id??'row')+'-'+i}><div><b>{row.description||row.memo||row.number||account||'Jurnal terposting'}</b>
+          <small>{[date?tgl(date):'',row.number,account,SRC[row.source_type]].filter(Boolean).join(' · ')}</small>
+          {href&&<Link href={href}>Buka transaksi sumber</Link>}</div><span>{formatFinanceNumber(row.amount??row.value??null,metric==='journal'||METRIC_RATIO_KEYS.has(metric)?'entry':metric)}</span></li>;
+      })}</ul>}
+      {(page>0||more)&&<div className={styles.pagination}><button type="button" disabled={page===0} onClick={()=>setPage(p=>p-1)}>Sebelumnya</button><span>Halaman {page+1}</span><button type="button" disabled={!more} onClick={()=>setPage(p=>p+1)}>Berikutnya</button></div>}
+      {!kos.locs?.locked&&pathAllowed(kos,'/pembukuan')&&<Link className="btn" href={journal}>Buka pembukuan lengkap</Link>}</>}
+    </div>
+  </Sheet>;
+}
