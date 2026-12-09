@@ -1,4 +1,6 @@
 'use client';
+import { pushNavigationQuery, useNavigationBack } from '@/components/NavigationBack';
+import { useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
@@ -22,9 +24,10 @@ import { tgl, bulan, thisMonth } from '@/lib/format';
 // Dashboard bisnis jasa: antrean per tahap, yang harus dikerjakan hari ini, uang hari ini
 export default function JasaHome() {
   const { kos, kosId } = useKos();
-  const [detail, setDetail] = useState(false);
+  const detail = useSearchParams().get('tampilan') === 'detail';
+  const back = useNavigationBack('/jasa');
   if (!isKuliner(kos)) return <ServiceDashboard />;
-  return detail ? <><button onClick={() => setDetail(false)}>Kembali ke beranda kuliner</button><ServiceDashboard /></> : <FnbHome key={kosId} onDetail={() => setDetail(true)} />;
+  return detail ? <><button onClick={back}>Kembali</button><ServiceDashboard /></> : <FnbHome key={kosId} onDetail={() => pushNavigationQuery({ tampilan: 'detail' })} />;
 }
 function ServiceDashboard() {
   const { kos, kosId, ver } = useKos();

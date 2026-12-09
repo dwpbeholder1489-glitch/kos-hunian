@@ -1,4 +1,5 @@
 'use client';
+import { BackLink } from '@/components/NavigationBack';
 // Buat Pembelian dari tindak lanjut Stok Menipis. Saran jumlah/satuan/harga/supplier = reorder_suggest (rumus Belanja yang sama);
 // barang yang tidak ada di saran memakai cadangan purchaseLines (2 × minimum − stok − dipesan). Simpan = purchase_order_create
 // (pesanan status Dipesan; stok & uang belum berubah sampai barang diterima di Belanja), lalu dicatat di riwayat tindak lanjut.
@@ -61,7 +62,7 @@ export default function BuatPembelian() {
   const active = useMemo(() => (lines || []).filter((l) => !removed.includes(l.product_id)), [lines, removed]);
   const tot = purchaseTotals(active);
   if (!kos) return <Loading />;
-  if (!allowed) return <div className="notice">Membuat pembelian butuh akses Barang, stok & belanja dan modul Belanja aktif. <Link href="/tindak-lanjut/stok_menipis">Kembali</Link></div>;
+  if (!allowed) return <div className="notice">Membuat pembelian butuh akses Barang, stok & belanja dan modul Belanja aktif. <BackLink href="/tindak-lanjut/stok_menipis">Kembali</BackLink></div>;
   if (err) return <div className="notice bad">{err}</div>;
   if (!lines) return <Loading />;
 
@@ -95,7 +96,7 @@ export default function BuatPembelian() {
 
   return (
     <ModulePage>
-      <Link href="/tindak-lanjut/stok_menipis" className="small">← Detail Stok Menipis</Link>
+      <BackLink href="/tindak-lanjut/stok_menipis" className="small">← Detail Stok Menipis</BackLink>
       <h1 className="pg-h" style={{ margin: 0 }}>Buat Pembelian</h1>
       {lines.length === 0 ? <div className="notice">Tidak ada produk stok menipis saat ini. <Link href="/belanja">Buka Belanja</Link></div> : <div className={s.split}>
         <div className="stack">

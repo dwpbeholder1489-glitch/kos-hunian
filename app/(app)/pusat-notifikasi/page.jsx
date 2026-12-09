@@ -1,4 +1,5 @@
 'use client';
+import { useNavigationState } from '@/components/NavigationBack';
 // Pusat Notifikasi: semua notifikasi akun ini untuk bisnis aktif (+ notifikasi akun), filter kategori, cari, belum dibaca, arsip.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -21,9 +22,9 @@ export default function PusatNotifikasi() {
   const open = useOpenNotif();
   const [cat, setCat] = useState('');
   const [unread, setUnread] = useState(false);
-  const [arsip, setArsip] = useState(false);
+  const [arsip, setArsip] = useNavigationState('pusat-notifikasi.arsip', false);
   const [all, setAll] = useState(false);
-  const [q, setQ] = useState('');
+  const [q, setQ] = useNavigationState('notif.q', '');
   const [items, setItems] = useState(null);
   const [more, setMore] = useState(false);
   const [counts, setCounts] = useState({ by_cat: {} });

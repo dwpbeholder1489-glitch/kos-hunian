@@ -1,5 +1,6 @@
 'use client';
 
+import { useNavigationState } from '@/components/NavigationBack';
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -59,7 +60,7 @@ export default function Attendance() {
   const classParam=params.get('kelas')||'';
   const [day,setDay]=useState(today);
   const [mode,setMode]=useState('day');
-  const [search,setSearch]=useState('');
+  const [search,setSearch]=useNavigationState('catatan/[jenis]/Attendance.search', '');
   const [klass,setKlass]=useState(classParam);
   const [teacher,setTeacher]=useState('');
   const [person,setPerson]=useState('');

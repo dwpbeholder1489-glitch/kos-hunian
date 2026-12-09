@@ -1,4 +1,5 @@
 'use client';
+import { useNavigationState } from '@/components/NavigationBack';
 import InvoiceIntake from '@/components/InvoiceIntake';
 import { invoiceNote } from '@/lib/invoiceIntake';
 import TransactionWhatsApp from '@/components/TransactionWhatsApp';
@@ -50,9 +51,9 @@ export default function Kas() {
 }
 
 function CashWorkspace({ kos, kosId, ver }) {
-  const [tab, setTab] = useState('kas');
+  const [tab, setTab] = useNavigationState('kas.tab', 'kas');
   useEffect(() => { try { const t = new URLSearchParams(window.location.search).get('tab'); if (['kas', ...(kos.business_type === 'retail' ? ['kasbon'] : []), ...(kos.business_type !== 'kustom' ? ['utang'] : []), 'pinjaman', 'arus'].includes(t)) setTab(t); } catch {} }, []); // tautan dari dashboard
-  const [q, setQ] = useState('');
+  const [q, setQ] = useNavigationState('kas.q', '');
   const [history, setHistory] = useState(false);
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const [draft, setDraft] = useState(EMPTY_FILTERS);

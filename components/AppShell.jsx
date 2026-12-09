@@ -1,4 +1,5 @@
 'use client';
+import { HeaderBack } from '@/components/NavigationBack';
 // Shell aplikasi untuk tablet & desktop (Unified Design System §5–6, §15).
 // - Sidebar: ≥1024px lebar penuh (bisa diciutkan, disimpan per perangkat); 768–1023px icon rail.
 // - Topbar: tombol menu, pencarian menu, aksi cepat, notifikasi, bantuan, bagikan, profil.
@@ -250,6 +251,7 @@ export function Topbar({ kos, path, bell, share, admin, onMenu, onBiz }) {
   const initial = String(name).trim().charAt(0).toUpperCase() || 'A';
   return (
     <header className="topbar">
+      <HeaderBack fallback={homeOf(kos)} className="iconbtn" />
       <button type="button" className="iconbtn tb-menu" onClick={onMenu} aria-label="Menu" title="Menu">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
       </button>

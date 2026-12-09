@@ -1,6 +1,7 @@
 'use client';
 // Modul Bisnis: semua menu yang boleh dibuka, dikelompokkan sesuai profil navigasi jenis bisnis (lib/menu.js).
 // Kotak cari memakai mesin Pencarian Bisnis yang SAMA dengan topbar & /pencarian (lib/search): data, fitur, laporan, aksi cepat.
+import { useNavigationState } from '@/components/NavigationBack';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useKos } from '@/components/KosProvider';
@@ -16,10 +17,10 @@ import { groupsFor, subOf, groupIcon } from '@/lib/menu';
 
 export default function Operasional() {
   const { kos, kosId, user, moduleAccess } = useKos();
-  const [q, setQ] = useState('');
+  const [q, setQ] = useNavigationState('operasional.q', '');
   const [deb, setDeb] = useState('');
   const [open, setOpen] = useState(null);
-  const [filter, setFilter] = useState('semua');
+  const [filter, setFilter] = useNavigationState('operasional.filter', 'semua');
   const [hist, setHist] = useState([]);
   const ref = useRef(null);
   useEffect(() => { try { if (new URLSearchParams(window.location.search).get('cari')) ref.current?.focus(); } catch {} }, []);

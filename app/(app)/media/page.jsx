@@ -1,6 +1,7 @@
 'use client';
 // Pustaka media: semua foto publik bisnis di satu tempat — unggah, cari, filter, lihat dipakai di mana,
 // ganti gambar (berlaku di semua pemakaian), lepas dari satu pemakaian, hapus (konfirmasi bila masih dipakai).
+import { useNavigationState } from '@/components/NavigationBack';
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
@@ -23,7 +24,7 @@ export default function Media() {
   const [d, setD] = useState(null);
   const [err, setErr] = useState(null);
   const [cat, setCat] = useState('semua');
-  const [q, setQ] = useState('');
+  const [q, setQ] = useNavigationState('media.q', '');
   const [up, setUp] = useState(null);
   const [cur, setCur] = useState(null);
   const load = () => supabase.rpc('media_list', { p_kos: kosId }).then(({ data, error }) => (error ? setErr(/media_list/.test(error.message) ? 'Pustaka media sedang dipasang. Coba lagi beberapa menit lagi.' : errMsg(error)) : (setErr(null), setD(data))));

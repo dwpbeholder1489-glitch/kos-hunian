@@ -1,4 +1,5 @@
 'use client';
+import { useNavigationState } from '@/components/NavigationBack';
 import { PageTourPrompt } from '@/components/InteractiveGuide';
 import PageHelp from '@/components/PageHelp';
 import NavIcon from '@/components/NavIcon';
@@ -36,15 +37,15 @@ export default function Tagihan() {
 function InvoiceCenter({ kos, owner }) {
   const d = useData({ fullRoomHistory: true });
   const [f, setF] = useState('terbuka');
-  const [q, setQ] = useState('');
+  const [q, setQ] = useNavigationState('tagihan.q', '');
   const [groupByTenant, setGroup] = useState(false);
   const [filtersOpen, setFilters] = useState(false);
   const [due, setDue] = useState('');
-  const [month, setMonth] = useState('');
+  const [month, setMonth] = useNavigationState('tagihan.month', '');
   const startPayment = useSearchParams().get('bayar') === '1';
   const [sheet, setSheet] = useState(startPayment ? { t: 'batch' } : null);
   useEffect(() => { if (startPayment) setSheet({ t: 'batch' }); }, [startPayment]);
-  const [limit, setLimit] = useState(24);
+  const [limit, setLimit] = useNavigationState('tagihan.limit', 24);
   useEffect(() => {
     if (!d.ready) return;
     const url = new URL(window.location.href);

@@ -1,6 +1,7 @@
 'use client';
+import { useNavigationState } from '@/components/NavigationBack';
+import { BackLink } from '@/components/NavigationBack';
 
-import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import NavIcon from '@/components/NavIcon';
 import { SheetEmpty, SheetSegments } from '@/components/SmartDetailSheet';
@@ -21,11 +22,11 @@ const completeness = [
 ];
 
 export default function RecentProductsPage({ thumbs, products, unitsByProduct, codesByProduct, kitOf, cats, brands, reload, paused, onOpen }) {
-  const [days, setDays] = useState(1);
-  const [query, setQuery] = useState('');
-  const [status, setStatus] = useState('all');
-  const [category, setCategory] = useState('');
-  const [limit, setLimit] = useState(pageSize);
+  const [days, setDays] = useNavigationState('recent.days', 1);
+  const [query, setQuery] = useNavigationState('recent.query', '');
+  const [status, setStatus] = useNavigationState('recent.status', 'all');
+  const [category, setCategory] = useNavigationState('recent.category', '');
+  const [limit, setLimit] = useNavigationState('recent.limit', pageSize);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshFailed, setRefreshFailed] = useState(false);
   const pending = useRef(null);
@@ -100,7 +101,7 @@ export default function RecentProductsPage({ thumbs, products, unitsByProduct, c
 
   return <>
     <section className={`${styles.hero} ${styles.recentHero}`}>
-      <Link href="/barang">← Kembali ke Barang</Link>
+      <BackLink href="/barang">← Kembali ke Barang</BackLink>
       <h1>Produk Baru</h1>
       <p>Periksa produk berdasarkan waktu pertama kali ditambahkan (WIB).</p>
     </section>

@@ -1,4 +1,5 @@
 'use client';
+import { BackLink } from '@/components/NavigationBack';
 import ReceiptLinkShare from '@/components/ReceiptLinkShare';
 import TransactionWhatsApp from '@/components/TransactionWhatsApp';
 import { useEffect, useState } from 'react';
@@ -119,7 +120,7 @@ function Receipt({ kos, sale, lines, contact }) {
         <NavIcon name={cancelled ? 'info' : 'done'} size={15} />
         {cancelled ? 'Transaksi dibatalkan' : 'Transaksi selesai'}
       </span>
-      <Link href="/penjualan" className="small">← Penjualan</Link>
+      <BackLink href="/penjualan" className="small">← Penjualan</BackLink>
     </div>
     <div className="receipt-preview" data-paper={paper}>
       <pre>{text.split('\n').map((line, index) => <span key={index} className={index === 0 || /^TOTAL\s/.test(line) ? 'receipt-emphasis' : undefined}>{line || ' '}{'\n'}</span>)}</pre>

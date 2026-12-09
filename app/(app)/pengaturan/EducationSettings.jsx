@@ -1,5 +1,7 @@
 'use client';
 
+import { useSearchParams } from 'next/navigation';
+import { pushNavigationQuery, useNavigationBack, useNavigationState } from '@/components/NavigationBack';
 import Link from 'next/link';
 import { useEffect, useId, useRef, useState } from 'react';
 import NavIcon from '@/components/NavIcon';
@@ -133,8 +135,10 @@ export default function EducationSettings({ kosId, kos, onSaved, onScreenChange 
   const hubTileRefs = useRef({});
   const lastTileRef = useRef(null);
   const navigateFocus = useRef(false);
-  const [screen, setScreen] = useState('hub');
-  const [selected, setSelected] = useState('configuration');
+  const view = useSearchParams().get('pendidikan');
+  const screen = Object.hasOwn(SCREENS, view ?? '') ? view : 'hub';
+  const back = useNavigationBack('/pengaturan#pendidikan');
+  const [selected, setSelected] = useNavigationState('education.settings.tab', 'configuration', { carry:true });
   const [programCount, setProgramCount] = useState(null);
   const [morePresets, setMorePresets] = useState(false);
   const [saved, setSaved] = useState(null);
@@ -188,12 +192,13 @@ export default function EducationSettings({ kosId, kos, onSaved, onScreenChange 
     document.getElementById('pendidikan')?.scrollIntoView({block:'start'});
   }, [screen]);
 
+  useEffect(() => { onScreenChange?.(screen); }, [screen, onScreenChange]);
+
   function go(view, tab, from) {
     if (from) lastTileRef.current = from;
     navigateFocus.current = true;
     if (tab) setSelected(tab);
-    setScreen(view);
-    onScreenChange?.(view);
+    pushNavigationQuery({pendidikan:view === 'hub' ? null : view});
   }
 
   function edit(key, value) {
@@ -311,7 +316,7 @@ export default function EducationSettings({ kosId, kos, onSaved, onScreenChange 
       </div>
       <div className={styles.heroArt} aria-hidden="true" />
     </header> : <header className={styles.subheader}>
-      <button type="button" aria-label="Kembali ke Pengaturan Pendidikan" onClick={() => go('hub')}><NavIcon name="prev" size={22} /></button>
+      <button type="button" aria-label="Kembali ke Pengaturan Pendidikan" onClick={back}><NavIcon name="prev" size={22} /></button>
       <h2 id={sectionId} ref={headingRef} tabIndex={-1}>{SCREENS[screen].title}</h2>
     </header>}
 

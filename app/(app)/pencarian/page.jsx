@@ -1,6 +1,7 @@
 'use client';
 // Pencarian Bisnis (Intelligent Global Search) — gambar acuan pemilik 29 Nov 2026.
 // Kata cari di URL (?q=) agar bisa dibagikan/kembali; hasil dari mesin terpadu lib/search (sama dengan topbar & Modul Bisnis).
+import { useNavigationState } from '@/components/NavigationBack';
 import { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useKos } from '@/components/KosProvider';
@@ -20,7 +21,7 @@ export default function Pencarian() {
   const urlQ = (sp.get('q') || '').slice(0, 120);
   const [text, setText] = useState(urlQ);
   const [q, setQ] = useState(urlQ);
-  const [filter, setFilter] = useState('semua');
+  const [filter, setFilter] = useNavigationState('pencarian.filter', 'semua');
   const [hist, setHist] = useState([]);
   useEffect(() => { setHist(readHistory(user?.id, kosId)); }, [user?.id, kosId]);
   useEffect(() => { setText(urlQ); setQ(urlQ); }, [urlQ]);

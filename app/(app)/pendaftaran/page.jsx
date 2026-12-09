@@ -1,4 +1,5 @@
 'use client';
+import { useNavigationState } from '@/components/NavigationBack';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -31,9 +32,9 @@ export default function Pendaftaran() {
   const [data,setData] = useState(null);
   const [catalog,setCatalog] = useState(null);
   const [error,setError] = useState('');
-  const [status,setStatus] = useState('Semua');
+  const [status,setStatus] = useNavigationState('pendaftaran.status', 'Semua');
   const [program,setProgram] = useState('');
-  const [query,setQuery] = useState('');
+  const [query,setQuery] = useNavigationState('pendaftaran.query', '');
   useEffect(() => { setCreating(Boolean(initialNew)); },[initialNew]);
   useEffect(() => {
     if (!kosId) return;

@@ -1,7 +1,7 @@
 'use client';
+import { BackLink } from '@/components/NavigationBack';
 // Cetak / PDF kontrak sewa untuk pengelola (area sewa). Isi = lease_contracts (dibekukan saat dikirim).
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { useKos } from '@/components/KosProvider';
@@ -19,7 +19,7 @@ export default function CetakKontrak() {
   if (c === undefined) return <Loading />;
   if (!c) return <div className="notice bad">Kontrak tidak ditemukan.</div>;
   return <div className="stack">
-    <div className="row between noprint"><Link href="/kontrak">‹ Kontrak sewa</Link><button className="primary" onClick={() => window.print()}>Cetak / Simpan PDF</button></div>
+    <div className="row between noprint"><BackLink href="/kontrak">‹ Kontrak sewa</BackLink><button className="primary" onClick={() => window.print()}>Cetak / Simpan PDF</button></div>
     {c.status === 'draf' && <div className="notice noprint">Masih draf — isi bisa berubah dan belum punya kode isi.</div>}
     <KontrakDoc c={c} business={kos?.name} />
   </div>;

@@ -1,4 +1,6 @@
 'use client';
+import { useNavigationState } from '@/components/NavigationBack';
+import { BackLink } from '@/components/NavigationBack';
 import TransactionWhatsApp from '@/components/TransactionWhatsApp';
 // Grosir & B2B: penawaran → pesanan (cek batas kredit) → surat jalan bertahap → faktur (penjualan grosir) → piutang.
 // Server: so_save / so_confirm / so_deliver / so_delivery_status / so_cancel, price_list_*, customer_credit, receivable_open.
@@ -45,7 +47,7 @@ function GrosirWorkspace({ kosId, kos, ver }) {
   const requestedProduct = query.get('tambah');
   const requestedUnit = query.get('satuan');
   const sourceChat = query.get('chat');
-  const [tab, setTab] = useState('jalan');
+  const [tab, setTab] = useNavigationState('wholesale.tab', 'jalan');
   useEffect(() => { try { const t = new URLSearchParams(window.location.search).get('tab'); if (['harga', 'portal', 'penawaran'].includes(t)) setTab(t); } catch {} }, []);
   const [d, setD] = useState(null);
   const [err, setErr] = useState(null);
@@ -272,7 +274,7 @@ function OrderForm({ kosId, kos, d, online, order, prefill, returnChat, onClose,
     ...old.map((l) => ({ key: l.id, id: l.id, product_id: l.product_id, unit: l.unit, qty: angka(l.qty), price: angka(l.price), sent: Number(l.qty_sent), ...(prefill ? { originalQty: Number(l.qty), originalPrice: Number(l.price) } : {}) })),
     ...(prefill ? [{ ...prefill, key: uid(), qty: '1', price: '', sent: 0, autoPrice: true }] : []),
   ]);
-  const [q, setQ] = useState('');
+  const [q, setQ] = useNavigationState('wholesale.q', '');
   const [f, setF] = useState({ customer_ref: order?.customer_ref || '', ship_address: order?.ship_address || '', terms_days: order?.terms_days != null ? String(order.terms_days) : '',
     valid_until: order?.valid_until || (prefill ? '' : plusD(today(), 7)), need_date: order?.need_date || '', note: order?.note || '' });
   const [reason, setReason] = useState('');
@@ -335,7 +337,7 @@ function OrderForm({ kosId, kos, d, online, order, prefill, returnChat, onClose,
 
   return (
     <Sheet title={order ? `Ubah ${order.number}` : online ? 'Buat Pesanan Online' : 'Penawaran / pesanan baru'} onClose={onClose}>
-      {returnChat && <Link href={'/chat?c=' + encodeURIComponent(returnChat)} className="small">Kembali ke percakapan</Link>}
+      {returnChat && <BackLink href={'/chat?c=' + encodeURIComponent(returnChat)} className="small">Kembali ke percakapan</BackLink>}
       <Field label="Pelanggan"><select value={contact} onChange={(e) => setContact(e.target.value)} disabled={Boolean(prefill) || (order && order.status !== 'penawaran' && d.deliveries.some((x) => x.order_id === order.id))}>
         <option value="">— pilih pelanggan —</option>{d.customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
       {!d.customers.length && <span className="small muted">Belum ada pelanggan. Tambahkan dulu di <Link href="/kontak?baru=1">Pelanggan & supplier</Link>.</span>}

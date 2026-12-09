@@ -1,4 +1,5 @@
 'use client';
+import { BackLink } from '@/components/NavigationBack';
 import {useCallback,useEffect,useState} from 'react';
 import Link from 'next/link';
 import {useRouter,useSearchParams} from 'next/navigation';
@@ -153,7 +154,7 @@ export default function EducationCommunication() {
 function Announcement({data,canEdit}) {
   const a=data;
   return <>
-    <Link href="/chat?a=list">← Semua pengumuman</Link>
+    <BackLink href="/chat?a=list">← Semua pengumuman</BackLink>
     <EducationPanel title={a.title} icon="/kampanye">
       <EducationFacts items={[
         ['Kategori',a.category],['Jadwal',a.announce_at?tglTs(a.announce_at):'Draf'],['Saluran',[a.portal?'Portal Peserta':null,a.team?'Notifikasi tim':null].filter(Boolean).join(' · ')],

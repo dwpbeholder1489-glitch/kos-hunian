@@ -1,4 +1,6 @@
 'use client';
+import { useNavigationState } from '@/components/NavigationBack';
+import { BackLink } from '@/components/NavigationBack';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -32,15 +34,15 @@ function PaymentCenter({ kos, bump }) {
   const paymentParam = params.get('pembayaran');
   const verification = view === 'verifikasi';
   const receipts = view === 'kwitansi';
-  const [ym,setYm] = useState(() => /^\d{4}-(0[1-9]|1[0-2])$/.test(monthParam || '') && monthParam <= thisMonth() ? monthParam : thisMonth());
-  const [period,setPeriod] = useState(verification ? 'all' : 'month');
-  const [status,setStatus] = useState(verification ? 'menunggu' : receipts ? 'terverifikasi' : 'semua');
+  const [ym,setYm] = useNavigationState('pembayaran.ym', () => /^\d{4}-(0[1-9]|1[0-2])$/.test(monthParam || '') && monthParam <= thisMonth() ? monthParam : thisMonth());
+  const [period,setPeriod] = useNavigationState('pembayaran.period', verification ? 'all' : 'month');
+  const [status,setStatus] = useNavigationState('payments.status', verification ? 'menunggu' : receipts ? 'terverifikasi' : 'semua');
   const [room,setRoom] = useState('');
   const [method,setMethod] = useState('');
   const [source,setSource] = useState('');
-  const [query,setQuery] = useState('');
+  const [query,setQuery] = useNavigationState('payments.query', '');
   const [filters,setFilters] = useState(false);
-  const [limit,setLimit] = useState(24);
+  const [limit,setLimit] = useNavigationState('pembayaran.limit', 24);
   const [sheet,setSheet] = useState(paymentParam ? { t:'detail',id:paymentParam } : null);
   useEffect(() => { if (paymentParam) setSheet({ t:'detail',id:paymentParam }); else setSheet(null); }, [paymentParam,view]);
   useEffect(() => {
@@ -69,7 +71,7 @@ function PaymentCenter({ kos, bump }) {
   return <div className={styles.page}>
     <section className={styles.hero}><div><h1>{title}</h1><p>Catat pembayaran, periksa bukti transfer, dan kirim kuitansi ke penghuni.</p>
       <PageHelp page="pembayaran" label="Panduan Pembayaran" /></div><img src="/kas-kasbon.webp" alt="" /></section>
-    {(verification || receipts) && <Link href="/pembayaran">← Semua pembayaran</Link>}
+    {(verification || receipts) && <BackLink href="/pembayaran">← Semua pembayaran</BackLink>}
     <div className={styles.kpis} aria-label="Ringkasan periode">{items.map(([k,label,value,icon]) => <button key={k} data-tone={k} aria-pressed={status === k} onClick={() => drill(k)}>
       <NavIcon name={icon} /><small>{label}</small><b>{value}</b></button>)}</div>
     <nav className={styles.quick} aria-label="Aksi pembayaran">

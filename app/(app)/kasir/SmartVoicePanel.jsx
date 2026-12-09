@@ -1,4 +1,5 @@
 'use client';
+import { useBackLayer } from '@/components/NavigationBack';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import ListThumb from '@/components/media/ListThumb';
@@ -32,6 +33,7 @@ export default function SmartVoicePanel({
   listening=false,supported=true,autoCorrection=true,transcript,notice,history=[],found,review,cartSummary={},thumbs,units=[],priceOf,
   onToggleListen,onClose,onSwitchScan,onFinish,onManualSearch,onText,onPick,onQty,onUnit,onPrice,onAddMore,onUndo,canUndo=true,
 }) {
+  useBackLayer(onClose);
   const [tab,setTab] = useState('voice');
   const [manual,setManual] = useState(false);
   const [draft,setDraft] = useState('');

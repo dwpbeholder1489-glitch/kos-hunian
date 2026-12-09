@@ -1,4 +1,5 @@
 'use client';
+import { useNavigationState } from '@/components/NavigationBack';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -38,8 +39,8 @@ export default function Classes() {
   const requestProgram = search.get('program');
   const [catalog,setCatalog] = useState(null);
   const [error,setError] = useState('');
-  const [q,setQ] = useState('');
-  const [status,setStatus] = useState('Semua');
+  const [q,setQ] = useNavigationState('catatan/[jenis]/Classes.q', '');
+  const [status,setStatus] = useNavigationState('catatan/[jenis]/Classes.status', 'Semua');
   const [kind,setKind] = useState('');
   const [open,setOpen] = useState(requestId);
   const [editing,setEditing] = useState(requestNew ? {program_id:requestProgram || ''} : null);

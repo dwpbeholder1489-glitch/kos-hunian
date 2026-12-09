@@ -1,4 +1,5 @@
 'use client';
+import { HeaderBack } from '@/components/NavigationBack';
 import KuotaBar from '@/components/KuotaBar';
 import TrialReminder from '@/components/TrialReminder';
 import GrowthAuto from '@/components/GrowthOffer';
@@ -130,7 +131,7 @@ export default function AppLayout({ children }) {
   const bell = isDraft(kos) ? null : kos.business_type !== 'retail' ? (canArea(kos, 'rent') && moduleOn(kos, 'p_pengingat') ? <KosBell /> : <NotifBellMenu />) : (canArea(kos, 'stock,finance') && moduleOn(kos, 'r_pengingat') ? <RetailNotifBell /> : <NotifBellMenu />);
   // Tombol menu topbar: tablet (icon rail) → menu samping lengkap; desktop → lebarkan/ciutkan sidebar
   const onMenu = () => (window.innerWidth < 1024 ? setSheet('menu') : toggleSide());
-  const go = (k) => { setSheet(null); if (k === '+') return router.push('/mulai'); pickKos(k.id); router.push(homeOf(k)); };
+  const go = (k) => { setSheet(null); if (k === '+') return router.push('/mulai'); const switched = k.id !== kosId; pickKos(k.id); if (switched) router.replace(homeOf(k)); else router.push(homeOf(k)); };
 
   return (
     <GuideBoundary key={`${session.user.id}:${kosId}:${role}`} scope={`${session.user.id}:${kosId}:${role}`} path={path} kos={kos}>
@@ -141,6 +142,7 @@ export default function AppLayout({ children }) {
       <header className="top">
         <div className="wrap">
           <div className="brandrow">
+            <HeaderBack fallback={home} className="helpbtn" />
             <button className="bizbtn" onClick={() => setSheet('biz')} aria-label={(portfolio ? "Semua Bisnis" : kos.name) + ", ganti bisnis"}>
               {!portfolio && logoUrl(kos.profile?.logo_path) ? <img className="mark" src={logoUrl(kos.profile.logo_path)} alt="" style={{ objectFit: 'cover', padding: 0 }} /> : <LogoMark size={34} />}
               <span className="t"><b>{portfolio ? 'Semua Bisnis' : kos.name}</b><small>{portfolio ? 'Ringkasan Pemilik' : type.name}{!portfolio && role !== 'pemilik' ? ` · ${ROLES[role]?.name || role}` : ''}</small></span>
@@ -166,7 +168,7 @@ export default function AppLayout({ children }) {
       {!portfolio && role === 'pemilik' && <GrowthAuto kosId={kos.id} event={path.startsWith('/laporan') ? 'LAPORAN.DIBUKA' : 'TRANSAKSI.PERTAMA'} skip={path.startsWith('/langganan') || /^\/(kasir|dapur|meja|penjualan|pembayaran|shift|pesanan|chat)/.test(path)} />}
       <AnnounceBanner />
       {!portfolio && <ClosedBar />}
-      <main className="wrap" key={kosId} data-guide-page><Crumbs kos={kos} path={path} />{portfolio && !ownsBusiness ? <div className="empty"><h2>Ringkasan ini khusus pemilik bisnis</h2><Link href={home}>Buka bisnis aktif</Link></div> : !portfolio && kos.suspended_at ? (
+      <main className="wrap" key={kosId} data-nav-path={path} data-guide-page><Crumbs kos={kos} path={path} />{portfolio && !ownsBusiness ? <div className="empty"><h2>Ringkasan ini khusus pemilik bisnis</h2><Link href={home}>Buka bisnis aktif</Link></div> : !portfolio && kos.suspended_at ? (
         <div className="empty"><h2>Bisnis ini sedang ditangguhkan</h2><p className="muted">Alasan: {kos.suspend_reason || '—'}. Data Anda tetap tersimpan dan tidak dihapus.</p>
           <p className="small muted">Hubungi tim PRASARA untuk mengaktifkannya kembali.</p>
           <a href={`https://wa.me/${BUSINESS.whatsapp}?text=${encodeURIComponent(`Halo tim PRASARA, bisnis "${kos.name}" saya ditangguhkan. Mohon info.`)}`} target="_blank" rel="noreferrer"><button className="primary">Hubungi via WhatsApp</button></a>

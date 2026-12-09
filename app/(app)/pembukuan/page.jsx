@@ -1,4 +1,5 @@
 'use client';
+import { useNavigationState } from '@/components/NavigationBack';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -35,8 +36,8 @@ export default function Pembukuan() {
   const toko = kos?.business_type === 'retail'; // umur piutang/utang & nilai persediaan (Tahap 2 Retail)
   const search = useSearchParams();
   // ?tab= dari tautan halaman lain (mis. drill-down Analisis Bisnis)
-  const [tab, setTab] = useState(() => { const t = search.get('tab'); return t === 'arus-kas' ? 'laporan' : ['jurnal', 'buku', 'laporan', 'umur', 'persediaan', 'saldo', 'investment', 'valuation', 'forecast', 'pusat', 'command', 'periode', 'bank'].includes(t) ? t : 'overview'; });
-  const [ym, setYm] = useState(() => reportMonth(search.get('bulan')));
+  const [tab, setTab] = useNavigationState('pembukuan.tab', () => { const t = search.get('tab'); return t === 'arus-kas' ? 'laporan' : ['jurnal', 'buku', 'laporan', 'umur', 'persediaan', 'saldo', 'investment', 'valuation', 'forecast', 'pusat', 'command', 'periode', 'bank'].includes(t) ? t : 'overview'; });
+  const [ym, setYm] = useNavigationState('pembukuan.ym', () => reportMonth(search.get('bulan')));
   const [ytd, setYtd] = useState(false);
   const [entity, setEntity] = useState(false);
   const [draft, setDraft] = useState(null);

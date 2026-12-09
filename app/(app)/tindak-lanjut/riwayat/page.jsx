@@ -1,4 +1,6 @@
 'use client';
+import { useNavigationState } from '@/components/NavigationBack';
+import { BackLink } from '@/components/NavigationBack';
 // Riwayat Tindak Lanjut: kejadian (terdeteksi, diproses, ditunda, selesai, tindakan) + dampak 7/30 hari. Data: followup_history.
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -13,7 +15,7 @@ import { errMsg } from '@/lib/format';
 
 export default function RiwayatTindakLanjut() {
   const { kosId, ver } = useKos();
-  const [tab, setTab] = useState('semua');
+  const [tab, setTab] = useNavigationState('tindak-lanjut/riwayat.tab', 'semua');
   const [d, setD] = useState(null);
   const [err, setErr] = useState(null);
   useEffect(() => {
@@ -28,7 +30,7 @@ export default function RiwayatTindakLanjut() {
   }, [kosId, ver, tab]);
   return (
     <ModulePage>
-      <Link href="/tindak-lanjut" className="small">← Pusat Tindak Lanjut</Link>
+      <BackLink href="/tindak-lanjut" className="small">← Pusat Tindak Lanjut</BackLink>
       <ModuleHero title="Riwayat Tindak Lanjut" desc="Status, hasil, dan dampak setiap tindak lanjut." help="tindak-lanjut" />
       <ModuleTabs label="Saring riwayat" value={tab} onChange={setTab} tabs={[['semua', 'Semua'], ['selesai', 'Selesai'], ['proses', 'Proses'], ['ditunda', 'Ditunda']]} />
       {err ? <div className="notice bad">{err}</div> : !d ? <Loading /> : <>

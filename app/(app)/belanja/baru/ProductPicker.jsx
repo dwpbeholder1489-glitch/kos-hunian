@@ -1,4 +1,5 @@
 'use client';
+import { useNavigationState } from '@/components/NavigationBack';
 import { useEffect, useMemo, useState } from 'react';
 import NavIcon from '@/components/NavIcon';
 import { ScanButton } from '@/components/BarcodeScan';
@@ -18,10 +19,10 @@ const validPrice = (price) => /\d/.test(String(price)) && !String(price).include
 
 export default function ProductPicker({ kosId, retail, version, supplier, d, initial, initialSearch, defaults, priceFor, onBack, onNew, onApply }) {
   const [selected, setSelected] = useState(initial || {});
-  const [query, setQuery] = useState(initialSearch || '');
-  const [category, setCategory] = useState('');
-  const [sort, setSort] = useState('asc');
-  const [limit, setLimit] = useState(PAGE);
+  const [query, setQuery] = useNavigationState('belanja/baru/ProductPicker.query', initialSearch || '');
+  const [category, setCategory] = useNavigationState('belanja/baru/ProductPicker.category', '');
+  const [sort, setSort] = useNavigationState('belanja/baru/ProductPicker.sort', 'asc');
+  const [limit, setLimit] = useNavigationState('belanja/baru/ProductPicker.limit', PAGE);
   const [allRec, setAllRec] = useState(false);
   const [focusSelected, setFocusSelected] = useState(false);
   const [guidance, setGuidance] = useState(null);

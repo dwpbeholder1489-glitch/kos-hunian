@@ -1,5 +1,5 @@
 'use client';
-import Link from 'next/link';
+import { BackLink } from '@/components/NavigationBack';
 import { useState } from 'react';
 import { AdmissionActions, AdmissionForm, EducationPanel, registrationNumber, useAdmissionForm } from '@/components/Education';
 import { compressImage } from '@/lib/image';
@@ -35,7 +35,7 @@ export default function OnlineAdmission({ slug,catalog,initialPackage,initialSes
     setResult(data);
   }, initialPackage, initialSession, ()=>photo?'':'Foto calon peserta wajib diisi.', preferences);
   return <main className={`${styles.portal} ${styles.screen}`}>
-    <Link href={`/b/${slug}`}>← {catalog.business}</Link>
+    <BackLink href={`/b/${slug}`}>← {catalog.business}</BackLink>
     <h1>Pendaftaran {form.participantLabel}</h1>
     {sessionUnavailable&&!result&&<p className="notice" role="status">Jadwal tersebut tidak tersedia. Anda dapat memilih sesi lain pada langkah Program & Paket.</p>}
     {initialSession&&!result&&<p>Permintaan booking {initialSession.name} akan ditinjau oleh pengelola.</p>}

@@ -1,4 +1,5 @@
 'use client';
+import { BackLink } from '@/components/NavigationBack';
 import {useEffect,useState} from 'react';
 import Link from 'next/link';
 import NavIcon from '@/components/NavIcon';
@@ -51,7 +52,7 @@ export function FinanceCashCapital({data,kos,kosId,branch,from,to,view,onView,on
     </button></li>)}</ul>:<p className={s.notice}>Belum ada sinyal dari indikator yang dapat dihitung. Jadwal yang belum tersedia bukan berarti tidak ada utang.</p>}
    </section>
   </>:<>
-   <div className={s.actions}><button type="button" onClick={()=>onView('home')}>‹ Cash & Working Capital</button></div>
+   <div className={s.actions}><BackLink className="btn" href="/finance?m=cash">‹ Kembali</BackLink></div>
    {['receivable','payable'].includes(view)&&!locked&&(aging?.receivables?.reason==='current_snapshot_only'||aging?.payables?.reason==='current_snapshot_only')&&onToday&&
      <div className={s.actions}><button type="button" onClick={onToday}>Lihat posisi hari ini</button></div>}
    {details.has(view)&&<FinanceCapitalViews view={view} data={data} metrics={working} aging={aging} kos={kos} onDetail={onDetail} onView={onView}/>}

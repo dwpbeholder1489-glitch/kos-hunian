@@ -1,6 +1,6 @@
 'use client';
+import { BackLink } from '@/components/NavigationBack';
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { useKos } from '@/components/KosProvider';
@@ -67,7 +67,7 @@ export default function CustomerDetail() {
 
   return (
     <div className="stack">
-      <Link href="/admin/pelanggan" className="small">← Semua pelanggan</Link>
+      <BackLink href="/admin/pelanggan" className="small">← Semua pelanggan</BackLink>
       <div className="row between"><h2>{TYPE_ICON[k.business_type]} {k.name}</h2>{h && <span className={'chip ' + h.tone}>{h.score != null ? `Skor ${h.score} · ${h.label}` : h.label}</span>}</div>
 
       {k.suspended_at && <div className="notice bad">Ditangguhkan sejak {tgl(String(k.suspended_at).slice(0, 10))}{k.suspend_reason ? ` — ${k.suspend_reason}` : ''}</div>}

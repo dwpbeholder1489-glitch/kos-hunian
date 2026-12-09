@@ -1,6 +1,6 @@
 'use client';
+import { BackLink } from '@/components/NavigationBack';
 import { useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import { useKos } from '@/components/KosProvider';
 import PageHelp from '@/components/PageHelp';
@@ -72,7 +72,7 @@ export default function Label() {
   return (
     <div className="stack">
       <div className="noprint stack">
-        <Link href="/barang" className="small">← Barang & stok</Link>
+        <BackLink href="/barang" className="small">← Barang & stok</BackLink>
         <PageHeader title="Cetak label barcode" help={<PageHelp page="label" />} desc={<>Untuk barang tanpa barcode pabrik: label memakai <b>kode barang</b>. Tempel di rak atau kemasan ulang, lalu scan di Kasir seperti barang biasa.</>} />
         {noCode.length > 0 && <div className="notice">{noCode.length} barang belum punya kode.<br /><button className="sm primary" style={{ marginTop: 6 }} onClick={auto}>Buat kode otomatis (B0001, B0002, …)</button></div>}
         <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari barang" aria-label="Cari barang" />

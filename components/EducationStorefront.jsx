@@ -1,6 +1,7 @@
 'use client';
 
 import {useEffect,useRef,useState} from 'react';
+import {useSearchParams} from 'next/navigation';
 import BusinessPortalPublic from '@/components/BusinessPortalPublic';
 
 const titles={
@@ -8,21 +9,11 @@ const titles={
   tentang:'Tentang Kami',program:'Detail Program',
 };
 
-function readScreen() {
-  const params=new URLSearchParams(window.location.search);
-  return {view:params.get('tampilan')||'beranda',id:params.get('id')};
-}
-
 export default function EducationStorefront({page,theme,catalog,view,programId,payments}) {
-  const [screen,setScreen]=useState({view:view||'beranda',id:programId});
+  const params=useSearchParams();
+  const screen={view:params ? params.get('tampilan') || 'beranda' : view || 'beranda',id:params ? params.get('id') : programId};
   const [offers,setOffers]=useState(catalog);
   const lastRead=useRef(Date.now());
-
-  useEffect(()=>{
-    const restore=()=>setScreen(readScreen());
-    window.addEventListener('popstate',restore);
-    return ()=>window.removeEventListener('popstate',restore);
-  },[]);
 
   useEffect(()=>{
     document.title=titles[screen.view]?titles[screen.view]+' · '+page.name:page.name;
@@ -47,7 +38,6 @@ export default function EducationStorefront({page,theme,catalog,view,programId,p
     else url.searchParams.delete('id');
     url.hash='';
     if(url.href!==window.location.href)window.history.pushState(null,'',url);
-    setScreen({view:next,id});
     window.scrollTo(0,0);
   };
 

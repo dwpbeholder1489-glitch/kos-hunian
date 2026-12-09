@@ -3,6 +3,7 @@
 // Layar pindai Kasir layar penuh (gambar acuan pemilik 5 Des 2026):
 // kamera besar + kartu "Produk ditemukan" (jumlah, satuan, harga, stok, + Keranjang) + "Terakhir dipindai" + total.
 // Kamera memakai mesin yang sama dengan lembar Pindai barcode (useBarcodeCamera).
+import { useBackLayer } from '@/components/NavigationBack';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import ListThumb from '@/components/media/ListThumb';
@@ -46,6 +47,7 @@ const round3 = (n) => Math.round(Number(n) * 1000) / 1000;
 export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unitsFor, priceOf, lookup, onAdd, previewAdd, onLine, onRemove, onClose, onOpenCart,
   canRegister = false, cats = [], onLinkBarcode, onCreateProduct, onFillPrice = null, initialMode='barcode',
   recentKeys, onRemember, summary, onVoice, onManualSearch, onVisualChange }) {
+  useBackLayer(() => leave(onClose));
   const [mode,setMode]=useState(initialMode==='visual'?'visual':'barcode');
   const modeRef=useRef(mode);
   modeRef.current=mode;

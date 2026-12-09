@@ -1,4 +1,5 @@
 'use client';
+import { BackLink } from '@/components/NavigationBack';
 import TransactionWhatsApp from '@/components/TransactionWhatsApp';
 // Dokumen penawaran proyek / perubahan scope: cetak (PDF), kirim WA, dan tindakan (ubah/revisi, tandai terkirim, keputusan klien, batal).
 // Data dari prj_quote_get (izin settings/finance di server).
@@ -44,7 +45,7 @@ export default function DokumenPenawaran() {
   return (
     <div className="stack" style={{ maxWidth: 760, margin: '0 auto' }}>
       <div className="row between noprint" style={{ flexWrap: 'wrap', gap: 8 }}>
-        <Link href={q.project_id ? `/proyek/${q.project_id}` : '/proyek?tab=penawaran'}><button className="ghost">← {q.project_id ? 'Proyek' : 'Penawaran'}</button></Link>
+        <BackLink href={q.project_id ? `/proyek/${q.project_id}` : '/proyek?tab=penawaran'} className="btn ghost">← {q.project_id ? 'Proyek' : 'Penawaran'}</BackLink>
         <div className="row" style={{ flexWrap: 'wrap' }}>
           {c?.phone && <TransactionWhatsApp kind="quote" id={id} phone={c.phone} text={msg} onOpen={() => { if (q.status === 'draf' && q.allowed) send(); }}>Kirim WA</TransactionWhatsApp>}
           <button className="primary" onClick={() => window.print()}>Cetak / PDF</button>

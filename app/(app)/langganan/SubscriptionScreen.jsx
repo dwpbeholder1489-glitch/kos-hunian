@@ -1,4 +1,5 @@
 'use client';
+import { BackLink } from '@/components/NavigationBack';
 import Link from 'next/link';
 import NavIcon from '@/components/NavIcon';
 import styles from './subscription.module.css';
@@ -118,7 +119,7 @@ function Subscription({view}) {
   if (catalogFailed) return <div className="notice bad">Konfigurasi paket belum bisa dimuat. <button onClick={() => location.reload()}>Muat ulang</button></div>;
   if (!plans || !reqs) return <Loading />;
 
-  if (invalidPackage || (!plans.length && checkout)) return <div className="notice">Paket belum tersedia. <Link href="/langganan">Kembali ke Langganan</Link></div>;
+  if (invalidPackage || (!plans.length && checkout)) return <div className="notice">Paket belum tersedia. <BackLink href="/langganan">Kembali ke Langganan</BackLink></div>;
 
   const sel = plans.find((x) => x.key === plan) || plans[0];
   const total = totalOf(sel, months);
@@ -181,7 +182,7 @@ function Subscription({view}) {
         </div>
         <nav className={styles.links}><Link href="/langganan/perbandingan">Bandingkan paket</Link><Link href="/langganan/riwayat">Riwayat tagihan</Link></nav>
       </> : <header className={styles.subhead}>
-        <Link href="/langganan" aria-label="Kembali ke Langganan"><NavIcon name="prev"/></Link>
+        <BackLink href="/langganan" aria-label="Kembali ke Langganan"><NavIcon name="prev"/></BackLink>
         <h1>{checkout ? `Detail Paket ${sel?.name || ''}` : history ? 'Riwayat tagihan' : 'Perbandingan paket'}</h1>
         {checkout && sel?.key === 'pro' && <span className={styles.badge}>Direkomendasikan</span>}
       </header>}

@@ -1,3 +1,4 @@
+import { BackLink } from '@/components/NavigationBack';
 // Halaman setelah pengunjung mengirim formulir di halaman bisnis: pendaftaran penghuni, booking, pesanan, pesanan meja,
 // permintaan, atau reservasi. Menjelaskan status ("menunggu konfirmasi"), langkah berikutnya, kontak pemilik, cara bayar
 // (bila diizinkan pemilik), dan info lokasi. Isi ringkasan diambil dari alamat (hanya tampilan di perangkat pengunjung);
@@ -134,7 +135,7 @@ export default async function Terkirim({ params, searchParams }) {
 
       {p.policy && <section className="panel"><span className="label">{daftar ? 'Ketentuan kos' : 'Ketentuan'}</span><p className="small" style={{ margin: 0, whiteSpace: 'pre-line' }}><Linkify text={p.policy} /></p></section>}
 
-      <a href={`/b/${slug}`} className="small" style={{ textAlign: 'center' }}>← Kembali ke halaman {p.name}</a>
+      <BackLink href={`/b/${slug}`} className="small" style={{ textAlign: 'center' }}>← Kembali ke halaman {p.name}</BackLink>
       <footer className="small muted" style={{ textAlign: 'center' }}>Halaman ini dikelola {p.name} dengan <a href="/">PRASARA</a></footer>
     </main>
   );

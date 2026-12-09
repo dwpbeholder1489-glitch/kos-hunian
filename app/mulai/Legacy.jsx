@@ -1,4 +1,5 @@
 'use client';
+import { useNavigationBack } from '@/components/NavigationBack';
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
@@ -11,6 +12,7 @@ import { PROFILE_Q, qFor, recommend } from '@/lib/modules';
 // Alur lama (cadangan bila database kategori belum siap): pilih jenis dulu, lalu isi data sesuai jenisnya
 export default function LegacyMulai() {
   const router = useRouter();
+  const back = useNavigationBack('/');
   const { session, list, loadKos, pickKos } = useKos();
   const [type, setType] = useState(null);
   const [name, setName] = useState('');
@@ -68,7 +70,7 @@ export default function LegacyMulai() {
             </button>
           ))}
         </div>
-        {!first && <button type="button" className="ghost" onClick={() => router.back()}>Batal</button>}
+        {!first && <button type="button" className="ghost" onClick={back}>Batal</button>}
       </div>
     );
   }

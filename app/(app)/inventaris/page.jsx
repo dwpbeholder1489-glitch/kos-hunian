@@ -2,6 +2,7 @@
 // Inventaris & pemeriksaan kamar/unit (modul p_inventaris, migrasi 20261128160000).
 // room_items = perlengkapan tiap kamar (tulis langsung, RLS area rent). room_inspections = pemeriksaan masuk/keluar/rutin lewat
 // room_inspection_save (salinan kondisi sebelum & sesudah; tidak bisa diubah). Kerusakan dipotong dari deposit lewat DepositBox (mesin deposit lama).
+import { useNavigationState } from '@/components/NavigationBack';
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -36,9 +37,9 @@ function Inventory({ kos, kosId, ver }) {
   const t = termsFor(kos);
   const [items, setItems] = useState(null);
   const [insp, setInsp] = useState([]);
-  const [q, setQ] = useState('');
+  const [q, setQ] = useNavigationState('inventaris.q', '');
   const [loc, setLoc] = useState('');
-  const [filter, setFilter] = useState('all');
+  const [filter, setFilter] = useNavigationState('inventaris.filter', 'all');
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [room, setRoom] = useState(sp.get('kamar'));
   const [sheet, setSheet] = useState(sp.get('periksa') === '1' ? { t: 'pick', mode: 'inspect' } : null);

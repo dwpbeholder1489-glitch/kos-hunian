@@ -1,6 +1,7 @@
 'use client';
 // SDM & gaji: absen sendiri (semua anggota yang ditautkan), absensi harian, jadwal shift, data karyawan, kasbon & penggajian.
 // Server: staff_me, attendance_clock, attendance_set, shift_plan_set, staff_save, staff_advance_*, payroll_*, attendance_summary.
+import { useNavigationState } from '@/components/NavigationBack';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
@@ -22,7 +23,7 @@ const LI = { background: 'none', border: 0, borderTop: '1px solid var(--line)', 
 export default function SDM() {
   const { kosId, kos, ver } = useKos();
   const admin = canArea(kos, 'team') || canArea(kos, 'finance');
-  const [tab, setTab] = useState('hari');
+  const [tab, setTab] = useNavigationState('sdm.tab', 'hari');
   const [payrollPeriod, setPayrollPeriod] = useState(null);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);

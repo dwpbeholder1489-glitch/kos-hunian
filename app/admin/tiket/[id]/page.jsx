@@ -1,4 +1,5 @@
 'use client';
+import { BackLink } from '@/components/NavigationBack';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -48,7 +49,7 @@ export default function TiketDetail() {
 
   return (
     <div className="stack">
-      <Link href="/admin/tiket" className="small">← Semua tiket</Link>
+      <BackLink href="/admin/tiket" className="small">← Semua tiket</BackLink>
       <h2>{t.subject}</h2>
       <span className="small muted">{t.number} · {CAT[t.category]} · dibuat {when(t.created_at)}{t.first_response_at ? ` · dibalas pertama ${when(t.first_response_at)}` : ''}</span>
       <section className="panel">

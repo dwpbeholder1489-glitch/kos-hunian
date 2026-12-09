@@ -1,4 +1,6 @@
 'use client';
+import { useNavigationState } from '@/components/NavigationBack';
+import { BackLink } from '@/components/NavigationBack';
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
@@ -52,7 +54,7 @@ export default function Catatan() {
   const [obj, setObj] = useState(null);
   const [rows, setRows] = useState(null);
   const [refs, setRefs] = useState(new Map()); // id → judul (semua jenis data yang dirujuk)
-  const [q, setQ] = useState('');
+  const [q, setQ] = useNavigationState('catatan.q', '');
   const [st, setSt] = useState('aktif');
   const [flt, setFlt] = useState({});
   const [reversed, setReversed] = useState(false);
@@ -135,8 +137,8 @@ export default function Catatan() {
       {peserta && rows && <ParticipantSummary rows={rows} cfg={cfg}/>}
       {education && participantKey && <ParticipantNav objects={objects} current={o.key} participantKey={participantKey}/>}
       {(!education || !participantKey) && objects.length > 1 && <div className="seg" style={{ overflowX: 'auto', flexWrap: 'nowrap' }}>{objects.map((x) => <button key={x.id} className={x.id === obj ? 'on' : ''} onClick={() => pick(x)} style={{ whiteSpace: 'nowrap' }}>{x.icon} {x.name}</button>)}</div>}
-      {education && relatedClass && <Link href={`/catatan/kelas?buka=${encodeURIComponent(relatedClass)}`}>← Kembali ke kelas</Link>}
-      {relatedParticipant && participantKey && <div className="row between"><span className="small">Catatan untuk {refs.get(relatedParticipant) || 'peserta terpilih'}</span><Link href={`/catatan/${participantKey}?buka=${encodeURIComponent(relatedParticipant)}`}>Kembali ke peserta</Link></div>}
+      {education && relatedClass && <BackLink href={`/catatan/kelas?buka=${encodeURIComponent(relatedClass)}`}>← Kembali ke kelas</BackLink>}
+      {relatedParticipant && participantKey && <div className="row between"><span className="small">Catatan untuk {refs.get(relatedParticipant) || 'peserta terpilih'}</span><BackLink href={`/catatan/${participantKey}?buka=${encodeURIComponent(relatedParticipant)}`}>Kembali ke peserta</BackLink></div>}
       {o.workflow && !archived && rows && <div className="seg" style={{ overflowX: 'auto', flexWrap: 'nowrap' }}>
         {[['aktif', `Belum selesai (${rows.filter((r) => !statusById(cfg, r.status_id)?.is_final).length})`], ...sts.map((s) => [s.id, `${s.label} (${cnt(s.id)})`]), ['semua', 'Semua']].map(([k, l]) => <button key={k} className={st === k ? 'on' : ''} onClick={() => setSt(k)} style={{ whiteSpace: 'nowrap' }}>{l}</button>)}
       </div>}

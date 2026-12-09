@@ -20,7 +20,7 @@ export default function Akun() {
   if (!kos) return null;
   const role = roleOf(kos);
   const p = planOf(kos);
-  const go = (k) => { pickKos(k.id); router.push(homeOf(k)); };
+  const go = (k) => { const switched = k.id !== kosId; pickKos(k.id); if (switched) router.replace(homeOf(k)); else router.push(homeOf(k)); };
   return (
     <div className="stack">
       <h2>Akun</h2>

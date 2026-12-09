@@ -1,7 +1,7 @@
 'use client';
+import { BackLink } from '@/components/NavigationBack';
 import TransactionWhatsApp from '@/components/TransactionWhatsApp';
 import { PrintReceiptButton } from '@/components/PrinterManager';
-import Link from 'next/link';
 import DocumentFile from '@/components/DocumentFile';
 import { LogoMark } from '@/components/Logo';
 import { useParams } from 'next/navigation';
@@ -48,7 +48,7 @@ export default function Kwitansi() {
   return (
     <div className="stack">
       <div className="row between noprint">
-        <Link href="/tagihan"><button className="ghost">← Tagihan</button></Link>
+        <BackLink href="/tagihan" className="btn ghost">← Tagihan</BackLink>
         <div className="row">
           {occ?.phone && <TransactionWhatsApp kind="payment" id={id} phone={occ.phone} text={msg}>Kirim ringkasan via WhatsApp</TransactionWhatsApp>}
           <PrintReceiptButton kosId={kos.id} renderText={() => kwitansiText(kos, p, inv, occ?.name || '—', d.roomCode(inv.room_id))}>Cetak via printer default</PrintReceiptButton>

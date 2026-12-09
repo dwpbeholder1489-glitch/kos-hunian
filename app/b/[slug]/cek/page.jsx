@@ -1,4 +1,5 @@
 'use client';
+import { BackLink } from '@/components/NavigationBack';
 // Pelanggan cek status pesanan: nomor pesanan + No. WhatsApp yang dipakai saat memesan. Tidak perlu akun.
 // Setelah ditemukan: tracking bertahap (lib/tracking svcTracking — menyesuaikan jemput/antar/kuliner) + chat dengan bisnis
 // (/api/publik/chat, kredensial yang sama diperiksa ulang di database setiap permintaan).
@@ -32,7 +33,7 @@ export default function Cek() {
   };
   return (
     <CustomerGuide business={slug} kind="status" help={CUSTOMER_HELP.status}><main className="wrap stack" style={{ maxWidth: 560, paddingTop: 20, paddingBottom: 40 }}>
-      <a href={`/b/${slug}`} className="small">← Kembali ke halaman</a>
+      <BackLink href={`/b/${slug}`} className="small">← Kembali ke halaman</BackLink>
       <h1 style={{ margin: 0, fontSize: 24 }}>Cek status pesanan</h1>
       <form className="panel stack" onSubmit={go}>
         <label className="f">Nomor pesanan<input value={no} onChange={(e) => setNo(e.target.value.toUpperCase())} placeholder="mis. PSN-261107-001" autoCapitalize="characters" required /></label>

@@ -1,4 +1,6 @@
 'use client';
+import { useSearchParams } from 'next/navigation';
+import { useNavigationBack, useNavigationState } from '@/components/NavigationBack';
 // Chat pelanggan (pemilik & staf area kasir/operasional): kotak masuk semua percakapan dari portal toko (/b), portal grosir (/c)
 // dan cek pesanan jasa (/b/[slug]/cek). Data: cx_inbox / cx_thread (database memeriksa akses); setelan chat: cx_settings_set (settings).
 // HP: daftar → ketuk → percakapan. Laptop: daftar di kiri, percakapan di kanan (+ panel detail ≥1440px).
@@ -34,13 +36,16 @@ export default function ChatPage() {
 function CustomerChatPage() {
   const { kosId, kos } = useKos();
   const wide = useMedia('(min-width: 1024px)');
-  const [filter, setFilter] = useState('semua');
-  const [q, setQ] = useState('');
+  const [filter, setFilter] = useNavigationState('chat-inbox.filter', 'semua', { carry:true });
+  const [q, setQ] = useNavigationState('chat-inbox.q', '', { carry:true });
   const [d, setD] = useState(null);
   const [err, setErr] = useState('');
   const [sel, setSel] = useState(null);
   const [setup, setSetup] = useState(false);
-  useEffect(() => { try { const c = new URLSearchParams(window.location.search).get('c'); if (c) setSel(c); } catch {} }, []);
+  const back = useNavigationBack('/chat');
+  const params = useSearchParams();
+  const conversation = params.get('c');
+  useEffect(() => { setSel(conversation); }, [conversation]);
   const request = useRef(0);
   const load = useCallback(async () => {
     if (!kosId || !supabase) return;
@@ -80,7 +85,7 @@ function CustomerChatPage() {
   const pick = (id) => {
     setSel(id);
     const url = new URL(window.location.href); if (id) url.searchParams.set('c', id); else url.searchParams.delete('c');
-    window.history.replaceState(null, '', url);
+    if (url.href !== window.location.href) window.history.pushState(null, '', url);
   };
   const settings = canArea(kos, 'settings');
 
@@ -112,8 +117,8 @@ function CustomerChatPage() {
     {setup && settings && <ChatSettings kosId={kosId} kos={kos} enabled={d.enabled} onSaved={() => { setSetup(false); load(); }} />}
     <div className={`${styles.layout} ${!wide && sel ? styles.single : ''}`}>
       {showList && list}
-      {sel ? <ChatThreadBoundary key={sel} onBack={() => pick(null)}>
-        <StaffChat convId={sel} kosId={kosId} fullscreen={!wide} onBack={wide ? null : () => pick(null)} onChanged={load} />
+      {sel ? <ChatThreadBoundary key={sel} onBack={back}>
+        <StaffChat convId={sel} kosId={kosId} fullscreen={!wide} onBack={wide ? null : back} onChanged={load} />
       </ChatThreadBoundary>
         : wide && <div className="panel muted" style={{ alignSelf: 'start' }}>Pilih percakapan di kiri untuk membalas.</div>}
     </div>

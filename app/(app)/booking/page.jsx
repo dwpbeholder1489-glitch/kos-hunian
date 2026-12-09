@@ -1,4 +1,5 @@
 'use client';
+import { useNavigationState } from '@/components/NavigationBack';
 import TransactionWhatsApp from '@/components/TransactionWhatsApp';
 import { useEffect, useState } from 'react';
 import { useBaru } from '@/lib/useBaru';
@@ -54,7 +55,7 @@ export default function Booking() {
   const d = useData({ fullRoomHistory: true, requireBookings: true });
   const { kos, kosId } = useKos();
   const [f, setF] = useState('aktif');
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useNavigationState('booking.search', '');
   const [arrival, setArrival] = useState('');
   const [schedule, setSchedule] = useState('');
   const [now, setNow] = useState(today);
