@@ -82,6 +82,7 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
   const [antre, setAntre] = useState(false);
   const [err, setErr] = useState(null);
   const [q, setQ] = useState('');
+  const searchInput = useRef(null);
   const searchBurst = useRef('');
   // Search rerenders as keys arrive. Allow a longer gap here because a burst must match a catalog code.
   const [searchWedge] = useState(() => createWedge((code) => { searchBurst.current = code; }, { maxGapMs: 150 }));
@@ -435,7 +436,19 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
           <button key={id || 'all'} role="tab" aria-selected={catF === id} className={catF === id ? 'on' : ''} onClick={() => setCatF(id)}>{nm}</button>
         ))}</div>}
       <div className={styles.search} data-guide-target="pos-search">
-        <label className="pos-q"><PosIcon n="search" /><input type="search" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={scanSearchKey} onBlur={searchWedge.reset} placeholder="Cari produk (nama, kode, atau barcode)…" aria-label="Cari barang" /></label>
+        <div className={styles.searchField} data-filled={q !== ''}>
+          <label className="pos-q"><PosIcon n="search" /><input ref={searchInput} type="search" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={scanSearchKey} onBlur={searchWedge.reset} placeholder="Cari produk (nama, kode, atau barcode)…" aria-label="Cari barang" /></label>
+          {q !== '' && <button type="button" className={styles.clearSearch} aria-label="Hapus teks pencarian"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => {
+              searchBurst.current = '';
+              searchWedge.reset();
+              setQ('');
+              searchInput.current?.focus();
+            }}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
+          </button>}
+        </div>
         <div className="pos-scan-actions">
           <button type="button" className={styles.scan} aria-label="Pindai barcode" onClick={() => { prepareScanSound(); setScanOpen(true); }}><NavIcon name="barcode" /></button>
           {canAddProduct && <button type="button" className={styles.scan} aria-label="Tambah barang baru" title="+ Barang baru" data-guide-target="pos-new-product" onClick={() => openQuickNew('')}><NavIcon name="plus" /></button>}
