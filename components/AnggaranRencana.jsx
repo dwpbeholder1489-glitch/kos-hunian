@@ -70,10 +70,18 @@ export function PlanSummary({ sum, compact }) {
   </div>;
 }
 
-export default function BudgetPlan({ kosId, month, ver, onChanged }) {
+export default function BudgetPlan({ kosId, month, ver, onChanged, versioned = false }) {
   const [st, reload] = useBudgetSummary(kosId, month, ver);
   const [sheet, setSheet] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [history, setHistory] = useState(null);
+  useEffect(() => {
+    if (!versioned) return;
+    const controller = new AbortController();
+    supabase.rpc('finance_budget_workflow', { p_kos: kosId, p_month: month }).abortSignal(controller.signal)
+      .then(({data,error})=>{ if (!controller.signal.aborted) setHistory({kosId,month,versions:data?.versions,error:!!error}); });
+    return () => controller.abort();
+  }, [versioned,kosId,month,ver]);
   if (!st) return <Loading rows={2} />;
   if (st.error) return <p className="notice bad">{/budget_summary/.test(errMsg(st.error)) ? 'Database sedang diperbarui. Coba lagi beberapa menit lagi.' : errMsg(st.error)}</p>;
   const sum = st.data;
@@ -85,9 +93,13 @@ export default function BudgetPlan({ kosId, month, ver, onChanged }) {
   const act = async (fn, args, ok) => {
     if (busy) return false;
     setBusy(true);
-    const { error } = await supabase.rpc(fn, { p_kos: kosId, p_month: month, ...args });
+    const review = versioned && ['budget_submit','budget_decide'].includes(fn);
+    const { error } = await supabase.rpc(review ? 'finance_budget_review_action' : fn, review
+      ? { p_kos:kosId,p_month:month,p_action:fn==='budget_submit'?'ajukan':args.p_decision,p_note:args.p_note,
+          p_expected_updated_at:plan?.updated_at || null }
+      : { p_kos:kosId,p_month:month,...args });
     setBusy(false);
-    if (error) { toast(errMsg(error)); return false; }
+    if (error) { toast(errMsg(error)); if (error.code === '40001') { setSheet(null); await reload(); onChanged?.(); } return false; }
     toast(ok); setSheet(null); await reload(); onChanged?.();
     return true;
   };
@@ -110,6 +122,18 @@ export default function BudgetPlan({ kosId, month, ver, onChanged }) {
     {status === 'disetujui' && !sum.terkunci && <p className={s.note}>Mengubah anggaran yang sudah disetujui membuatnya kembali Draf (revisi tercatat) dan perlu disetujui ulang.</p>}
     {plan?.log?.length > 0 && <details className={s.log}><summary>Riwayat persetujuan ({plan.log.length})</summary>
       <ul>{[...plan.log].reverse().map((l, i) => <li key={i}><b>{EV[l.ev] || l.ev}</b> · {l.by || 'Sistem'} · {tgl(String(l.at).slice(0, 10))}{l.apa ? ` · ${l.apa}` : ''}{l.catatan ? ` — ${l.catatan}` : ''}</li>)}</ul></details>}
+
+    {versioned && history?.kosId === kosId && history.month === month && (history.error ?
+      <p className={s.note}>Riwayat nominal tidak dapat dimuat.</p> : history.versions?.length ?
+      <details className={s.log}><summary>Riwayat versi nominal ({history.versions.length}{history.versions.length===50?'+':''})</summary>
+        {history.versions.map(v=><details className={s.log} key={v.id}>
+          <summary><b>{EV[v.status] || v.status}</b> · Revisi {v.revision} · {tgl(String(v.captured_at).slice(0,10))} · {v.actor || 'Sistem'}</summary>
+          <p>Target: {v.revenue_target==null?'—':rp(v.revenue_target)} · Anggaran biaya: {rp(v.expense_total)}</p>
+          {v.plan_note&&<p>Catatan rencana: {v.plan_note}</p>}
+          {v.review_note&&<p>Catatan keputusan: {v.review_note}</p>}
+          {v.categories?.length>0&&<ul>{v.categories.map(row=><li key={row.id}>{row.name} · {rp(row.amount)}</li>)}</ul>}
+        </details>)}
+      </details> : <p className={s.note}>Belum ada versi nominal yang direkam. Perubahan lama tetap tersedia di riwayat persetujuan.</p>)}
 
     {sheet === 'target' && <TargetSheet plan={plan} busy={busy} onClose={() => !busy && setSheet(null)}
       onSave={(target, note) => act('budget_target_save', { p_target: target, p_note: note }, target ? 'Target pendapatan disimpan' : 'Target pendapatan dihapus')} />}

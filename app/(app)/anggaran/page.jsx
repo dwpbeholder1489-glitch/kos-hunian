@@ -25,6 +25,7 @@ const KIND = { operasional: 'Operasional', modal: 'Modal/aset', non_operasional:
 export default function Anggaran() {
   const { kos, kosId, ver } = useKos();
   if (!kos || !kosId) return <Loading />;
+  if (kos.locs?.locked && !canArea(kos, 'team')) return <Empty title="Anggaran tingkat bisnis" text="Akses cabang terkunci tidak membuka rencana dan persetujuan anggaran bisnis." />;
   return <BudgetWorkspace key={kosId} {...{ kos, kosId, ver }} />;
 }
 
@@ -34,7 +35,7 @@ function BudgetWorkspace({ kos, kosId, ver }) {
   const [d, setD] = useState(null);
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [tab, setTab] = useState('category');
+  const [tab, setTab] = useState(() => params.get('tab') === 'rencana' ? 'rencana' : 'category');
   const [kind, setKind] = useState('');
   const [sheet, setSheet] = useState(null);
   const request = useRef(0);
@@ -123,7 +124,6 @@ function BudgetWorkspace({ kos, kosId, ver }) {
       </div>
       {err ? <p className="notice bad">{/budget_report/.test(err) ? 'Database sedang diperbarui. Coba lagi beberapa menit lagi.' : err}</p> : !d ? <Loading /> : <>
         {!d.aktif && <FiturUpgrade kosId={kosId} owner={owner} event="BUDGET.CREATE_REQUESTED" title="Anggaran & realisasi tersedia mulai Paket Bisnis" text="Pengeluaran per kategori tetap tersedia di paket Anda." />}
-        {d.aktif && <BudgetPlan kosId={kosId} month={ym + '-01'} ver={d} onChanged={muat} />}
         <div className={styles.metrics}>
           {d.aktif && <>
             <BudgetMetric icon="/anggaran" label="Anggaran" value={rp(total)} note={`${angka(budgeted.length)} kategori`} />
@@ -132,13 +132,14 @@ function BudgetWorkspace({ kos, kosId, ver }) {
           </>}
           <BudgetMetric icon="info" label={d.aktif ? 'Di Luar Anggaran' : 'Total Pengeluaran'} value={rp(d.aktif ? outside : spent + outside)} note={d.aktif ? kind ? 'Kategori tanpa anggaran' : 'Tanpa anggaran atau tanpa kategori' : bulan(ym)} />
         </div>
-        <div className={styles.tabs} aria-label="Tampilan anggaran">{[['category', 'Per Kategori'], ['actual', 'Realisasi'], ['compare', 'Perbandingan'], ['history', 'Riwayat']].map(([key, label]) => (
+        <div className={styles.tabs} aria-label="Tampilan anggaran">{[['category', 'Per Kategori'], ...(d.aktif ? [['rencana', 'Rencana & Persetujuan']] : []), ['actual', 'Realisasi'], ['compare', 'Perbandingan'], ['history', 'Riwayat']].map(([key, label]) => (
           <button key={key} aria-pressed={tab === key} onClick={() => setTab(key)}>{label}</button>
         ))}</div>
-        {tab !== 'history' && <div className={styles.filters} aria-label="Jenis kategori">{[['', 'Semua'], ...Object.entries(KIND)].map(([key, label]) => (
+        {tab === 'rencana' && d.aktif && <BudgetPlan key={ym} kosId={kosId} month={ym + '-01'} ver={d} onChanged={muat} versioned />}
+        {tab !== 'history' && tab !== 'rencana' && <div className={styles.filters} aria-label="Jenis kategori">{[['', 'Semua'], ...Object.entries(KIND)].map(([key, label]) => (
           <button key={key} aria-pressed={kind === key} onClick={() => setKind(key)}>{label}</button>
         ))}</div>}
-        {tab !== 'history' && d.aktif && (warning.length > 0 || reached.length > 0) && <aside className={styles.alert}>
+        {tab !== 'history' && tab !== 'rencana' && d.aktif && (warning.length > 0 || reached.length > 0) && <aside className={styles.alert}>
           <NavIcon name="info" /><span>{[warning.length > 0 && `${angka(warning.length)} kategori mencapai 80%`, reached.length > 0 && `${angka(reached.length)} kategori mencapai atau melampaui 100%`].filter(Boolean).join(' · ')}</span>
         </aside>}
         {tab === 'category' && <div className={styles.categories}>
@@ -171,10 +172,10 @@ function BudgetWorkspace({ kos, kosId, ver }) {
         </section>}
         {tab === 'compare' && <BudgetComparison kosId={kosId} ym={ym} rows={shown} active={d.aktif} />}
         {tab === 'history' && <BudgetHistory kosId={kosId} allowed={canSettings} version={d} />}
-        {tab !== 'history' && noCategory !== 0 && <button onClick={() => setSheet({ type: 'expense', row: null })}>Lihat transaksi tanpa kategori · {rp(noCategory)}</button>}
+        {tab !== 'history' && tab !== 'rencana' && noCategory !== 0 && <button onClick={() => setSheet({ type: 'expense', row: null })}>Lihat transaksi tanpa kategori · {rp(noCategory)}</button>}
         {tab === 'category' && canSettings && <button className={styles.addCategory} onClick={() => setSheet({ type: 'category' })}><NavIcon name="plus" />Tambah Kategori Anggaran</button>}
       </>}
-      <aside className={styles.notice}><NavIcon name="info" /><p><b>Tips.</b> Pantau realisasi secara berkala. Anggaran modal/aset ditampilkan terpisah dari operasional. <Link href={expenseHref}>Buka catatan pengeluaran</Link>.</p></aside>
+      <aside className={styles.notice}><NavIcon name="info" /><p><b>Batas anggaran bersifat peringatan.</b> Pengeluaran tetap dapat dicatat meskipun melewati batas. Pantau realisasi secara berkala. Anggaran modal/aset ditampilkan terpisah dari operasional. <Link href={expenseHref}>Buka catatan pengeluaran</Link>.</p></aside>
 
       {sheet?.type === 'period' && <Sheet title="Pilih Periode" onClose={() => setSheet(null)}><Field label="Bulan"><input type="month" value={ym} onChange={(event) => changeMonth(event.target.value)} /></Field></Sheet>}
       {sheet?.type === 'more' && <Sheet title="Lainnya" onClose={() => setSheet(null)}>
