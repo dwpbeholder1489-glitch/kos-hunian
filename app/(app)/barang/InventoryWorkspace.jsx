@@ -1,6 +1,7 @@
 'use client';
 import { useBackLayer, useNavigationState } from '@/components/NavigationBack';
 import { BackLink } from '@/components/NavigationBack';
+import { createRevisitCache } from '@/lib/navigation-revisit.mjs';
 import IsianTambahan from '@/components/IsianTambahan';
 import { useBaru } from '@/lib/useBaru';
 import { withApproval } from '@/lib/approval';
@@ -47,8 +48,11 @@ async function readCatalog(makeQuery, signal) {
 }
 
 // Muat barang + satuan untuk bisnis aktif
+const catalogRevisit = createRevisitCache(15000);
 function useProducts(kosId, ver, multi) {
-  const [d, setD] = useState(null);
+  const { user } = useKos();
+  const cacheKey = user?.id ? [user.id, kosId, ver, !!multi].join(':') : null;
+  const [d, setD] = useState(() => catalogRevisit.read(cacheKey));
   const [err, setErr] = useState(null);
   const load = useCallback(async (signal = new AbortController().signal, { background = false } = {}) => {
     const [p, u, l, c, g, b, av, br, bc, kt] = await Promise.all([
@@ -69,10 +73,12 @@ function useProducts(kosId, ver, multi) {
       return false;
     }
     setErr(null);
-    setD({ products: p.data, units: u.data, levels: l.data || [], cats: c.data || [], groups: g.data || [], breaks: b.data || [], avail: av.data || { products: [], levels: [] },
-      brands: br.data || [], codes: bc.data || [], kits: kt.error ? [] : kt.data || [] });
+    const data = { products: p.data, units: u.data, levels: l.data || [], cats: c.data || [], groups: g.data || [], breaks: b.data || [], avail: av.data || { products: [], levels: [] },
+      brands: br.data || [], codes: bc.data || [], kits: kt.error ? [] : kt.data || [] };
+    catalogRevisit.write(cacheKey, data);
+    setD(data);
     return true;
-  }, [kosId, multi]);
+  }, [kosId, multi, cacheKey]);
   useEffect(() => { const controller = new AbortController(); load(controller.signal); return () => controller.abort(); }, [load, ver]);
   return { d, err, reload: load };
 }
