@@ -1,0 +1,15 @@
+# PRASARA Finance — Modul 3 Accounting Center
+
+Buka `/finance?m=accounting`. Sembilan pintasan mengikuti susunan mobile pada referensi. Banner, navigasi utama, filter tanggal/unit bisnis/cabang, dan pencatatan native tidak berubah.
+
+## Satu jurnal, bukan mesin pembukuan kedua
+- Jurnal Umum membaca jurnal terposting dan menelusuri baris akun serta transaksi asal yang diizinkan. Buku Besar menunjukkan saldo awal, mutasi, saldo berjalan, dan saldo akhir per akun. Neraca Saldo memakai saldo akun pada tanggal akhir. Tampilan sebelum penyesuaian mengeluarkan penyusutan serta draf berlabel Penyesuaian yang sudah terposting (dan pembalik yang terkait); jurnal manual lama tanpa penanda tidak ditebak kategorinya. Jika jurnal tidak dapat dipetakan ke cabang, saldo lengkap/validasi tidak dinyatakan.
+- Draf manual/penyesuaian berbeda dari jurnal terposting. Pembuat mengajukan; pemilik yang berwenang menyetujui atau mengembalikan. Jurnal hanya diposting sekali melalui RPC native. Peninjauan perubahan versi, periode terkunci, keseimbangan dua sisi, akun aktif bisnis, dan pengecualian pemilik tunggal diaudit. Jurnal manual diperbaiki dengan jurnal pembalik baru. Koreksi pencatatan otomatis dilakukan di transaksi sumber. Alur persetujuan berlaku di Accounting Center; akses native lama tidak diubah. Jurnal manual mengikuti paket native dan tidak dibuat pada cakupan cabang karena tidak memiliki penanda cabang.
+- Draf lama bisa disalin untuk periode berikutnya. Belum ada penjadwalan jurnal berulang otomatis. Saldo awal dapat diajukan lewat akun awal yang sesuai pada chart, lalu diverifikasi; fitur tidak otomatis mengisi saldo awal.
+- Bank, aset, penyusutan, serta penguncian/pembukaan periode memakai modul native. Jurnal Penutup memperlihatkan konteks laba berjalan serta arah Tutup Buku; penguncian sistem lama tidak memposting jurnal penutup tersendiri. Tidak ada jurnal simulasi yang dipresentasikan seolah terposting.
+- Panel Mapping Akun membaca akun aktif dan aturan posting bawaan yang bisa dicocokkan ke chart. Pengaturan ulang mapping produksi belum tersedia. Integrasi otomatis bergantung pada sumber transaksi yang telah dipetakan oleh Pembukuan, bukan janji bahwa setiap modul/jenis transaksi menghasilkan jurnal.
+- Diagnostik hanya menghitung bukti yang tersedia: antara lain anomali jurnal ganda/tidak seimbang, penjualan POS dengan kewajiban jurnal yang belum dipenuhi, harga pokok nol, serta selisih bank jika ada bukti. Tidak menggunakan fungsi yang menyinkronkan atau memposting diam-diam. Hak akses dan batas cakupan tetap berlaku.
+- PDF/Excel memakai eksportir dan kuota native. Jika jumlah baris melebihi batas ekspor lengkap, pilih rentang lebih singkat. Rincian debit/kredit per akun tetap dapat dibuka dari Jurnal Umum.
+
+## Rilis
+Tes PostgreSQL terisolasi mencakup pembuktian aritmetika akun, saldo berjalan, sebelum/sesudah, periode, batas bisnis/cabang, diagnostik, posting tunggal dan pembalikan. Uji produksi awal sebaiknya baca-saja; jangan memakai jurnal bisnis pengguna untuk menguji posting nyata. Draf perubahan tidak menerapkan migrasi produksi.
