@@ -44,9 +44,15 @@ html[data-keyboard-open] [data-keyboard-scroll] .row:last-child:has(> button:is(
   background: var(--surface);
 }
 
-@media (any-pointer: coarse) {
-  /* Keep iOS from zooming controls whose module styles use smaller type. */
-  :is(dialog[data-smart-sheet], [data-keyboard-screen]) :is(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=hidden]), textarea, select, [contenteditable]:not([contenteditable=false])) {
+/* iOS Safari can zoom on focus below 16px. Apply to page controls as well
+   as sheets; the viewport still allows user pinch-to-zoom. */
+@media (pointer: coarse), (hover: none) and (any-pointer: coarse), (max-width: 767px) and (any-pointer: coarse) {
+  :where(
+    input:not([type=button], [type=checkbox], [type=color], [type=file],
+      [type=hidden], [type=image], [type=radio], [type=range], [type=reset], [type=submit]),
+    textarea, select, [contenteditable]:not([contenteditable=false i])
+  ) {
+    /* Module layouts (e.g. Finance date filters) can set smaller type. */
     font-size: max(16px, 1em) !important;
   }
 }
