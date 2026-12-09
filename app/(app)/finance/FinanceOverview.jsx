@@ -235,14 +235,14 @@ function Health({health,onNavigate}) {
   const checks=(Array.isArray(health?.checks)?health.checks:[]).filter(check=>typeof check?.label==='string').slice(0,8);
   return <Card className={s.health} title="Kesehatan Keuangan" subtitle="Skor kondisi keuangan bisnis secara keseluruhan." onAction={()=>onNavigate?.('risk')}>
     <div className={s.healthInner}>
-      <div className={s.gauge} role="img" aria-label={score===null?'Skor kesehatan belum tersedia':`Skor ${nf.format(score)} dari 100${label?', '+label:''}`}>
+      <div className={s.gaugeGroup}><div className={s.gauge} role="img" aria-label={score===null?'Skor kesehatan belum tersedia':`Skor ${nf.format(score)} dari 100${label?', '+label:''}`}>
         <svg viewBox="0 0 112 112" aria-hidden="true">
           <defs><linearGradient id={id} x1="0" x2="1" y1="1" y2="0"><stop offset="0" stopColor="#078333"/><stop offset="1" stopColor="#65c47a"/></linearGradient></defs>
           <circle cx="56" cy="56" r={radius} className={s.gaugeTrack} />
           {score!==null&&<circle cx="56" cy="56" r={radius} className={s.gaugeTrack} stroke={'url(#'+id+')'} transform="rotate(-90 56 56)" strokeDasharray={`${safeScore/100*circumference} ${circumference}`} strokeLinecap="round" />}
         </svg>
-        <div><strong>{score===null?'—':nf.format(score)}</strong>{score!==null&&<small>/100</small>}<b>{label|| (score===null?'Belum dinilai':'Skor')}</b></div>
-      </div>
+        <div><strong>{score===null?'—':nf.format(score)}</strong>{score!==null&&<small>/100</small>}</div>
+      </div><b className={s.gaugeLabel} aria-hidden="true">{label || (score===null?'Belum dinilai':'Skor')}</b></div>
       {checks.length?<ul className={s.checks}>{checks.map((check,i)=>{
         const tone=statusTone(check.status);
         const status=checkStatus(check.status);
