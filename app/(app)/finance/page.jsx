@@ -8,7 +8,7 @@ import {Loading,Sheet,toast} from '@/components/ui';
 import NavIcon from '@/components/NavIcon';
 import {supabase} from '@/lib/supabase';
 import {canArea,pathAllowed} from '@/lib/business';
-import {bulan,monthEnd,today,tgl} from '@/lib/format';
+import {bulan,monthEnd,reportMonth,today,tgl} from '@/lib/format';
 import {SRC,srcHref} from '@/lib/journalSource';
 import {FINANCE_SECTIONS,FINANCE_METRICS,METRIC_RATIO_KEYS,deriveFinance,knownNumber,budgetRows,buildFinanceIntelligence,formatFinanceNumber,financeExport} from '@/lib/finance-workspace.mjs';
 import {FinanceOverview} from './FinanceOverview';
@@ -75,19 +75,19 @@ export default function FinancePage(){
   const search=useSearchParams();
   if(!kos||!kosId)return <Loading/>;
   if(!pathAllowed(kos,'/finance'))return <div className="empty"><h2>Keuangan tidak tersedia</h2><p>Hubungi pemilik bisnis untuk akses Pembukuan.</p></div>;
-  return <FinanceWorkspace key={kosId} {...{kos,kosId,list,pickKos,ver}} initial={search.get('m')} initialView={search.get('view')} initialStatement={search.get('report')} initialAccounting={search.get('accounting')} initialCapital={search.get('capital')} initialPerformance={search.get('performance')} initialBudget={search.get('budget')} initialRisk={search.get('risk')} initialIntelligence={search.get('intelligence')} userId={user?.id}/>;
+  return <FinanceWorkspace key={kosId} {...{kos,kosId,list,pickKos,ver}} initial={search.get('m')} initialMonth={search.get('bulan')} initialView={search.get('view')} initialStatement={search.get('report')} initialAccounting={search.get('accounting')} initialCapital={search.get('capital')} initialPerformance={search.get('performance')} initialBudget={search.get('budget')} initialRisk={search.get('risk')} initialIntelligence={search.get('intelligence')} userId={user?.id}/>;
 }
-function FinanceWorkspace({kos,kosId,list,pickKos,ver,initial,initialView,initialStatement,initialAccounting,initialCapital,initialPerformance,initialBudget,initialRisk,initialIntelligence,userId}){
+function FinanceWorkspace({kos,kosId,list,pickKos,ver,initial,initialMonth,initialView,initialStatement,initialAccounting,initialCapital,initialPerformance,initialBudget,initialRisk,initialIntelligence,userId}){
   const router=useRouter();
   const section=FINANCE_SECTIONS.some(([k])=>k===initial)?initial:'overview';
-  const [month,setMonth]=useNavigationState('finance.month', ()=>today().slice(0,7), { carry:true });
+  const [month,setMonth]=useNavigationState('finance.month', ()=>reportMonth(initialMonth), { carry:true });
   const [period,setPeriod]=useNavigationState('finance.period', 'month', { carry:true });
   const intelligenceView=intelligenceViews.has(initialIntelligence)?initialIntelligence:'home';
   const riskView=RISK_VIEWS.some(([k])=>k===initialRisk)?initialRisk:'home';
   const budgetView=BUDGET_VIEWS.some(([k])=>k===initialBudget)?initialBudget:'home';
   const performanceView=PERFORMANCE_VIEWS.some(([k])=>k===initialPerformance)?initialPerformance:'home';
   const capitalView=CASH_VIEWS.some(([k])=>k===initialCapital)?initialCapital:'home';
-  const accountingView=ACCOUNTING_VIEWS.some(([k])=>k===initialAccounting)?initialAccounting:'home';
+  const accountingView=ACCOUNTING_VIEWS.some(([k])=>k===initialAccounting)||['workflow','inventory','subledger','tax'].includes(initialAccounting)?initialAccounting:'home';
   const statementView=isStatementView(initialStatement)?initialStatement:'home';
   const [share,setShare]=useState(null);
   const statementFocus=useRef(null);
@@ -298,7 +298,7 @@ function FinanceWorkspace({kos,kosId,list,pickKos,ver,initial,initialView,initia
           <button type="button" onClick={()=>handleExport('pdf')} disabled={!data||Boolean(busy)||section==='statements'&&reviewState.loading||section==='cash'&&cashState.loading||section==='performance'&&perf.performance.loading||section==='budget'&&plan.budget.loading||section==='risk'&&(risk.health.loading||risk.register.loading)||isIntel&&intelligence.loading} aria-busy={busy==='pdf'}><NavIcon name="credit" size={16}/>PDF</button>
           <button type="button" onClick={()=>handleExport('xlsx')} disabled={!data||Boolean(busy)||section==='statements'&&reviewState.loading||section==='cash'&&cashState.loading||section==='performance'&&perf.performance.loading||section==='budget'&&plan.budget.loading||section==='risk'&&(risk.health.loading||risk.register.loading)||isIntel&&intelligence.loading} aria-busy={busy==='xlsx'}><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M5 3h11l3 3v15H5zM16 3v4h3M9 11l6 6m0-6-6 6"/></svg>Excel</button>
         </div>
-        <div className={styles.heroCopy}><h1 ref={focus} tabIndex={-1}>{section==='overview'?'Dashboard Keuangan':activeName}</h1><p>Ringkasan kinerja, kesehatan, dan arah keuangan bisnis Anda.</p></div>
+        <div className={styles.heroCopy}><h1 ref={focus} tabIndex={-1}>{section==='overview'?'Dashboard Keuangan':section==='accounting'?'Pembukuan Perusahaan':activeName}</h1><p>{section==='accounting'?'Jurnal, laporan, dan pengendalian periode dari satu sumber pembukuan.':'Ringkasan kinerja, kesehatan, dan arah keuangan bisnis Anda.'}</p></div>
         <div className={styles.heroArt} aria-hidden="true"/>
       </header>
       <div className={styles.filters} aria-label="Filter laporan">
@@ -345,7 +345,7 @@ function FinanceWorkspace({kos,kosId,list,pickKos,ver,initial,initialView,initia
             {statementView!=='home'&&<FinanceStatementsViews key={statementView} view={statementView} data={data} onDetail={onDetail} onView={openStatement} validation={reviewState.validation}/>}
             <FinanceStatementHub kos={kos} kosId={kosId} from={from} to={to} month={effectiveMonth} branch={appliedBranch} view={statementView} onView={openStatement} report={data} reviewState={reviewState}
              prepared={share?.key===shareKey?share:null} onPrepare={()=>handleExport('prepare')} onClear={()=>setShare(null)} preparing={Boolean(busy)||reviewState.loading}/>
-          </>:section==='accounting'?<FinanceAccountingCenter {...{kos,kosId,from,to,data,onDetail}} branch={appliedBranch} view={accountingView} onView={k=>pushNavigationQuery({m:'accounting',accounting:k})} revision={requestKey} onPosted={()=>setLoadKey(x=>x+1)}/>:
+          </>:section==='accounting'?<FinanceAccountingCenter {...{kos,kosId,from,to,data,onDetail}} branch={appliedBranch} view={accountingView} onView={k=>{pushNavigationQuery({m:'accounting',accounting:k});setDetail(null);}} onStatement={openStatement} onIntelligence={()=>openIntelligence('home')} onFinanceView={(m,key,value)=>{pushNavigationQuery({m,[key]:value});setDetail(null);}} revision={requestKey} onPosted={()=>setLoadKey(x=>x+1)}/>:
            section==='cash'?<FinanceCashCapital {...{data,kos,kosId,from,to,onDetail,cashState}} branch={appliedBranch} view={capitalView} onView={k=>pushNavigationQuery({m:'cash',capital:k})} onToday={()=>{setAnchor(today());setPeriod('day');setDetail(null);}}/>:
            section==='performance'?<FinancePerformance {...{data,kos,from,to}} {...perf} comparison={perf.performance.comparison} branch={appliedBranch} view={performanceView} onView={openPerformance} onDetail={performanceDetail}/>:
            section==='budget'?<FinanceBudgetPlanning {...{data,kos,from,to}} {...plan} branch={appliedBranch} view={budgetView} onView={k=>{if(BUDGET_VIEWS.some(([key])=>key===k)){pushNavigationQuery({m:'budget',budget:k});setDetail(null);}}} onDetail={budgetDetail}/>:
