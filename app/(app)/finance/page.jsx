@@ -12,11 +12,24 @@ import {SRC,srcHref} from '@/lib/journalSource';
 import {FINANCE_SECTIONS,FINANCE_METRICS,METRIC_RATIO_KEYS,deriveFinance,knownNumber,budgetRows,buildFinanceIntelligence,formatFinanceNumber,financeExport} from '@/lib/finance-workspace.mjs';
 import {FinanceOverview} from './FinanceOverview';
 import {FinanceSections} from './FinanceSections';
+import {FinanceOverviewViews} from './FinanceOverviewViews';
+import {FinanceRevenue} from './FinanceRevenue';
+import {FinanceFollowUps} from './FinanceFollowUps';
+import {financePeriod,FINANCE_PERIODS} from '@/lib/finance-overview-period.mjs';
 import styles from './finance.module.css';
 
 const shortcut='journal';
-const SOURCE_METRICS=new Set('journal revenue gross_profit net_income ebit ebitda cogs operating_expense other_income other_expense depreciation amortization interest tax operating_profit cash assets liabilities equity current_assets current_liabilities working_capital operating_cash capex fcf investing_cash financing_cash cash_in cash_out'.split(' '));
-const SOURCE_COMPONENTS={gross_margin:['gross_profit','revenue'],ebitda_margin:['ebitda','revenue'],net_margin:['net_income','revenue'],current_ratio:['current_assets','current_liabilities'],debt_to_assets:['liabilities','assets'],pretax_income:['net_income','tax'],opening_equity:['equity']};
+const OVERVIEW_VIEWS=[
+  ['dashboard','Dashboard Kinerja'],['summary','Ringkasan Keuangan'],['cash','Arus Kas'],
+  ['quality','Kualitas Laba'],['ratios','Rasio Keuangan'],['compare','Perbandingan Kinerja'],
+  ['revenue','Detail Pendapatan'],['followup','Tindak Lanjut'],
+];
+const isOverviewView=value=>OVERVIEW_VIEWS.some(([k])=>k===value);
+const SOURCE_METRICS=new Set('journal revenue gross_profit net_income ebit ebitda cogs operating_expense other_income other_expense depreciation amortization interest tax operating_profit cash assets opening_assets liabilities equity current_assets current_liabilities working_capital operating_cash capex fcf investing_cash financing_cash cash_in cash_out'.split(' '));
+const SOURCE_COMPONENTS={net_cash_change:['operating_cash','investing_cash','financing_cash'],operating_margin:['operating_profit','revenue'],
+  roa:['net_income','opening_assets','assets'],roe:['net_income','opening_equity','equity'],asset_turnover:['revenue','opening_assets','assets'],
+  opex_ratio:['operating_expense','revenue'],cash_ratio:['cash','current_liabilities'],cash_conversion:['operating_cash','net_income'],
+  debt_to_equity:['liabilities','equity'],gross_margin:['gross_profit','revenue'],ebitda_margin:['ebitda','revenue'],net_margin:['net_income','revenue'],current_ratio:['current_assets','current_liabilities'],debt_to_assets:['liabilities','assets'],pretax_income:['net_income','tax'],opening_equity:['equity']};
 const noteList=(value)=>value&&typeof value==='object'?Object.values(value).filter(x=>typeof x==='string'):[];
 const pageSize=25;
 const rangeName=(a,b)=>{
@@ -39,32 +52,36 @@ export default function FinancePage(){
   const search=useSearchParams();
   if(!kos||!kosId)return <Loading/>;
   if(!pathAllowed(kos,'/finance'))return <div className="empty"><h2>Keuangan tidak tersedia</h2><p>Hubungi pemilik bisnis untuk akses Pembukuan.</p></div>;
-  return <FinanceWorkspace key={kosId} {...{kos,kosId,list,pickKos,ver}} initial={search.get('m')}/>;
+  return <FinanceWorkspace key={kosId} {...{kos,kosId,list,pickKos,ver}} initial={search.get('m')} initialView={search.get('view')}/>;
 }
-function FinanceWorkspace({kos,kosId,list,pickKos,ver,initial}){
+function FinanceWorkspace({kos,kosId,list,pickKos,ver,initial,initialView}){
   const [section,setSection]=useState(()=>FINANCE_SECTIONS.some(([k])=>k===initial)?initial:'overview');
   const [month,setMonth]=useState(()=>today().slice(0,7));
   const [period,setPeriod]=useState('month');
+  const [view,setView]=useState(()=>isOverviewView(initialView)?initialView:'dashboard');
+  const [anchor,setAnchor]=useState(today);
+  const [customFrom,setCustomFrom]=useState(()=>today().slice(0,7)+'-01');
+  const [customTo,setCustomTo]=useState(today);
   const loc=kos.locs??{};
   const [savedBranch,setSavedBranch]=useState('');
   const branch=loc.locked?(loc.current??''):savedBranch;
   const dateNow=today();
   const upperMonth=dateNow.slice(0,7);
-  const effectiveMonth=month>upperMonth?upperMonth:month;
+  const {from,to,compareMode,ym:effectiveMonth,error:rangeError}=financePeriod({
+    mode:period,month,date:anchor,customFrom,customTo,today:dateNow,
+  });
+  const datePicker=period==='day'||period==='week';
   const [loadKey,setLoadKey]=useState(0);
   const [state,setState]=useState(null);
   const [detail,setDetail]=useState(null);
   const [busy,setBusy]=useState('');
   const exportLock=useRef(false);
   const focus=useRef(null);
-  const [year,monthNo]=effectiveMonth.split('-').map(Number);
-  const from=period==='year'?year+'-01-01':period==='quarter'?year+'-'+String(Math.floor((monthNo-1)/3)*3+1).padStart(2,'0')+'-01':effectiveMonth+'-01';
-  const to=effectiveMonth===upperMonth?dateNow:monthEnd(effectiveMonth);
-  const requestKey=[kosId,branch,from,to,ver,loadKey].join(':');
+  const requestKey=[kosId,branch,period,from,to,compareMode,ver,loadKey].join(':');
   useEffect(()=>{
     let active=true;
-    if(loc.locked&&!branch)return;
-    const request=supabase.rpc('finance_workspace',{p_kos:kosId,p_from:from,p_to:to,p_branch:branch||null});
+    if(rangeError||loc.locked&&!branch)return;
+    const request=supabase.rpc('finance_workspace_overview',{p_kos:kosId,p_from:from,p_to:to,p_branch:branch||null,p_compare_mode:compareMode});
     request.then(async r=>{
       // Do not even request all-business budgets when the server narrowed the scope.
       const b=!r.error&&r.data?.current&&!r.data.branch_id&&!branch&&period==='month'
@@ -105,7 +122,7 @@ function FinanceWorkspace({kos,kosId,list,pickKos,ver,initial}){
       }});
     }).catch(()=>{if(active)setState({key:requestKey,error:{message:'Tidak dapat terhubung ke PRASARA.'}})});
     return()=>{active=false;};
-  },[requestKey,kosId,branch,from,to,period,effectiveMonth,loc.locked]);
+  },[requestKey,kosId,branch,from,to,period,effectiveMonth,loc.locked,rangeError,compareMode]);
   const data=state?.key===requestKey?state.data:null;
   const error=state?.key===requestKey?state.error:null;
   const model=useMemo(()=>buildFinanceIntelligence(data?.current,data?.prior,data?.budget),[data]);
@@ -113,14 +130,19 @@ function FinanceWorkspace({kos,kosId,list,pickKos,ver,initial}){
   const appliedBranch=data?.branch_id??branch;
   const branchLabel=loc.list?.find(x=>x.id===appliedBranch)?.name??(appliedBranch?'Cabang aktif':'Semua cabang');
   const navigate=(s)=>{if(!FINANCE_SECTIONS.some(([key])=>key===s))return;setSection(s);setDetail(null);requestAnimationFrame(()=>{focus.current?.scrollIntoView({block:'start'});focus.current?.focus({preventScroll:true});});};
-  const onDetail=(metric,trendDate)=>{
+  const viewFocus=useRef(null);
+  const onView=(key)=>{if(!isOverviewView(key))return;setSection('overview');setView(key);setDetail(null);requestAnimationFrame(()=>{viewFocus.current?.scrollIntoView({block:'nearest'});viewFocus.current?.focus({preventScroll:true});});};
+  const onDetail=(metric,trendDate,options)=>{
     if (!data) return;
+    if(options?.daily||options?.range){
+      const a=options.daily?trendDate:options.range.from,b=options.daily?trendDate:options.range.to;
+      if(![a,b].every(d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d))||a<from||b>to||a>b)return;
+      setDetail({metric,from:a,to:b,value:knownNumber(options.value),openKey:requestKey});return;
+    }
     const pick=typeof trendDate==='string'?(data.series??[]).find(x=>(x.month??'').slice(0,7)===trendDate.slice(0,7)):null;
     const info=pick??data.current;
     const budgetRow=section==='budget'?(data.budget??[]).find(x=>x.key===metric):null;
-    const equityDate=new Date((pick?.from??from)+'T00:00:00Z');equityDate.setUTCDate(equityDate.getUTCDate()-1);
-    const end=metric==='opening_equity'?equityDate.toISOString().slice(0,10):pick?.to??to;
-    setDetail({metric,from:metric==='opening_equity'?end:pick?.from??from,to:end,value:budgetRow?.actual??info?.[metric],budgetRow,openKey:requestKey});
+    setDetail({metric,from:pick?.from??from,to:pick?.to??to,value:budgetRow?.actual??info?.[metric],budgetRow,openKey:requestKey});
   };
   const handleExport=async(format)=>{
     if(!data||exportLock.current)return;
@@ -150,25 +172,41 @@ function FinanceWorkspace({kos,kosId,list,pickKos,ver,initial}){
         <div className={styles.heroArt} aria-hidden="true"/>
       </header>
       <div className={styles.filters} aria-label="Filter laporan">
-        <label className={styles.business}><span>Bisnis</span><span className={styles.filterIcon}><NavIcon name="/layanan" size={18}/></span><select aria-label="Bisnis" value={kosId} onChange={e=>pickKos(e.target.value)}>
+        <label className={styles.business}><span>Unit bisnis</span><span className={styles.filterIcon}><NavIcon name="/layanan" size={18}/></span><select aria-label="Unit bisnis" value={kosId} onChange={e=>pickKos(e.target.value)}>
           {(list??[kos]).filter(x=>x.id===kosId||(!x.closed_at&&!x.suspended_at&&canArea(x,'finance')&&pathAllowed(x,'/finance'))).map(x=><option key={x.id} value={x.id}>{x.name}</option>)}
         </select></label>
-        <label><span>Periode akhir</span><span className={styles.filterIcon}><NavIcon name="calendar" size={18}/></span><input aria-label="Periode akhir" type="month" value={effectiveMonth} max={upperMonth} onChange={e=>{if(e.target.validity.valid&&/^\d{4}-(0[1-9]|1[0-2])$/.test(e.target.value)){setMonth(e.target.value);setDetail(null);}}}/></label>
-        <label><span>Rentang</span><span className={styles.filterIcon}><NavIcon name="/tutup-hari" size={18}/></span><select value={period} onChange={e=>{setPeriod(e.target.value);setDetail(null);}}><option value="month">Bulanan</option><option value="quarter">Kuartal berjalan</option><option value="year">Sejak awal tahun</option></select></label>
+        {period!=='custom'&&<label><span>{datePicker?(period==='week'?'Tanggal acuan':'Tanggal'):'Periode akhir'}</span><span className={styles.filterIcon}><NavIcon name="calendar" size={18}/></span>{datePicker?
+          <input aria-label={period==='week'?'Tanggal acuan':'Tanggal'} type="date" min="1900-01-08" max={dateNow} value={anchor} onChange={e=>{if(e.target.value&&e.target.validity.valid){setAnchor(e.target.value);setDetail(null);}}}/>:
+          <input aria-label="Periode akhir" type="month" min="1900-01" value={effectiveMonth??upperMonth} max={upperMonth} onChange={e=>{if(e.target.validity.valid&&e.target.value){setMonth(e.target.value);setDetail(null);}}}/>}
+        </label>}
+        <label><span>Rentang</span><span className={styles.filterIcon}><NavIcon name="/tutup-hari" size={18}/></span><select value={period} onChange={e=>{setPeriod(e.target.value);setDetail(null);}}>{FINANCE_PERIODS.map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
         {(loc.list?.length>0||loc.locked)&&<label><span>Cabang</span><span className={styles.filterIcon}><NavIcon name="/alur" size={18}/></span><select value={branch} disabled={Boolean(loc.locked)} onChange={e=>{setSavedBranch(e.target.value);setDetail(null);}}>
           {!loc.locked&&<option value="">Semua cabang</option>}{(loc.list??[]).map(b=><option key={b.id} value={b.id}>{b.name}</option>)}
         </select></label>}
+        {period==='custom'&&<>
+          <label><span>Tanggal awal</span><span className={styles.filterIcon}><NavIcon name="calendar" size={18}/></span><input type="date" min="1900-01-01" max={dateNow} value={customFrom} onChange={e=>{setCustomFrom(e.target.value);setDetail(null);}}/></label>
+          <label><span>Tanggal akhir</span><span className={styles.filterIcon}><NavIcon name="calendar" size={18}/></span><input type="date" min="1900-01-01" max={dateNow} value={customTo} onChange={e=>{setCustomTo(e.target.value);setDetail(null);}}/></label>
+        </>}
         <label className={styles.mobileMenu}><span>Submodul Finance</span><span className={styles.filterIcon}><NavIcon name="/layers" size={18}/></span><select aria-label="Submodul Finance" value={section} onChange={e=>navigate(e.target.value)}>
           {FINANCE_SECTIONS.map(([k,title])=><option key={k} value={k}>{title}</option>)}
         </select></label>
       </div>
       </div>
-      <div className={styles.scope}><span>{tgl(from)} – {tgl(to)} · {branchLabel}</span>{data?.priorTitle&&<span>Pembanding: {data.priorTitle}</span>}</div>
-      {loc.locked&&!branch ? <div className={styles.notice}>Lokasi kerja belum tersedia. Laporan tidak dibuka di luar cabang yang ditetapkan.</div>:
+      {!rangeError&&<div className={styles.scope}><span>{tgl(from)} – {tgl(to)} · {branchLabel}</span>{data?.priorTitle&&<span>Pembanding: {data.priorTitle}</span>}</div>}
+      {section==='overview'&&<div className={styles.overviewArea}>
+        <h2 ref={viewFocus} tabIndex={-1}>{OVERVIEW_VIEWS.find(([k])=>k===view)?.[1]}</h2>
+        <div className={styles.viewNav} role="group" aria-label="Tampilan Financial Overview">
+          {OVERVIEW_VIEWS.map(([key,title])=><button key={key} type="button" aria-pressed={view===key} onClick={()=>onView(key)}>{title}</button>)}
+        </div>
+      </div>}
+      {rangeError?<div className={styles.notice} role="alert">{rangeError}</div>:loc.locked&&!branch ? <div className={styles.notice}>Lokasi kerja belum tersedia. Laporan tidak dibuka di luar cabang yang ditetapkan.</div>:
       error?<div className={styles.notice} role="alert"><strong>Laporan belum dapat dimuat</strong><p>{String(error.message??'').includes('finance_workspace')?'Modul Finance belum terhubung ke basis data. Hubungi pengelola.':error.message}</p><button type="button" onClick={()=>setLoadKey(x=>x+1)}>Coba lagi</button></div>:
       !data?<div className={styles.loading}><Loading/></div>:<>
         {data.current.journal_count===0&&<p className={styles.notice}>Belum ada jurnal terposting pada periode ini. Saldo awal yang tersedia tetap dapat dibuka dari Neraca.</p>}
-        {section==='overview'?<FinanceOverview data={data} {...model} onDetail={onDetail} onNavigate={navigate}/>:<FinanceSections section={section} data={data} {...model} onDetail={onDetail} onNavigate={navigate}/>}
+        {section==='overview'?(view==='dashboard'?<FinanceOverview data={data} {...model} onDetail={onDetail} onNavigate={navigate} onView={onView}/>:
+          view==='revenue'?<FinanceRevenue kos={kos} kosId={kosId} branch={appliedBranch} from={from} to={to} data={data} onDetail={onDetail}/>:
+          view==='followup'?<FinanceFollowUps kos={kos} kosId={kosId} data={data} insights={model.insights} onNavigate={navigate} onDetail={onDetail}/>:
+          <FinanceOverviewViews key={view} view={view} data={data} onDetail={onDetail} onView={onView}/>):<FinanceSections section={section} data={data} {...model} onDetail={onDetail} onNavigate={navigate}/>}
       </>}
     </div>
     {data&&detail?.openKey===requestKey&&<FinanceDetail key={detail.metric+':'+detail.from+':'+detail.to} {...{detail,kosId,branch:appliedBranch,kos}} onClose={()=>setDetail(null)}/>}

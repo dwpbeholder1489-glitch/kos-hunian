@@ -1,0 +1,44 @@
+.panel,.panel * { box-sizing: border-box }
+.panel { --ink:#133e2d; --muted:#52685b; --green:#086a42; --surface:#fff; --rule:#dfebe1; min-width:0; border:1px solid var(--rule); background:var(--surface); border-radius:18px; padding:16px; color:var(--ink) }
+.header { display:grid; align-items:center; grid-template-columns:42px minmax(0,1fr) auto; gap:10px; padding-bottom:12px }
+.icon,.cardIcon { display:inline-grid; place-items:center; flex:none; width:42px; height:42px; border-radius:12px; background:#e9f5ec; color:var(--green) }
+.header h2 { margin:0; color:var(--ink); font-size:1.08rem; font-weight:800; line-height:1.1 }
+.header p { margin:4px 0 0; color:var(--muted); font-size:.78rem; line-height:1.35 }
+.center,.sources a { display:inline-flex; align-items:center; justify-content:space-between; gap:4px; padding:7px 9px; font-size:.75rem; font-weight:730; color:var(--green); text-decoration:none; border-radius:9px; border:1px solid var(--rule); min-height:34px }
+.center:focus-visible,.sources a:focus-visible,.filters button:focus-visible,.action:focus-visible { outline:2px solid #168b57; outline-offset:2px }
+.center:hover,.sources a:hover,.action:hover { background:#e7f4eb; color:#124c37 }
+.filters { display:flex; gap:5px; width:max-content; max-width:100%; padding:3px; border-radius:11px; background:#edf5ef; margin:0 0 11px }
+.filters button { appearance:none; border:0; border-radius:8px; background:transparent; min-height:35px; display:inline-flex; align-items:center; gap:6px; padding:5px 11px; white-space:nowrap; font:inherit; font-size:.79rem; font-weight:720; color:var(--ink); cursor:pointer }
+.filters button[aria-pressed="true"] { background:var(--green); color:#fff; box-shadow:0 2px 3px #10423122 }
+.filters button span { display:inline-grid; place-items:center; background:#dceee0; color:#18583e; font-size:.65rem; min-width:19px; border-radius:9px; padding:2px 4px; line-height:1.15 }
+.filters button[aria-pressed="true"] span { background:#ffffff24; color:#fff }
+.cards { list-style:none; margin:0; padding:0; display:grid; gap:7px }
+.card { min-width:0; display:grid; align-items:flex-start; grid-template-columns:38px minmax(0,1fr) auto; gap:9px; padding:9px; border:1px solid #e2ebe4; border-radius:12px; background:#fbfdfb; overflow-wrap:anywhere }
+.card[data-tone="warning"] { background:#fffbf1; border-color:#f2e4c5 }
+.card[data-tone="warning"] .cardIcon { background:#ffedca; color:#805018 }
+.card[data-tone="high"] { background:#fff7f4; border-color:#f1d9d0 }
+.card[data-tone="high"] .cardIcon { background:#fae5df; color:#94382c }
+.cardIcon { width:38px; height:38px; border-radius:10px }
+.cardCopy { display:grid; gap:3px }
+.cardCopy small { font-size:.67rem; color:var(--muted); line-height:1.2 }
+.cardCopy strong { font-size:.88rem; font-weight:770; color:var(--ink); line-height:1.3 }
+.cardCopy p { margin:0; color:#40594b; font-size:.76rem; line-height:1.4 }
+.action { align-self:center; display:inline-flex; align-items:center; justify-content:space-between; gap:5px; min-height:37px; border:1px solid #d9e7da; background:#fff; border-radius:9px; color:#185941; cursor:pointer; text-decoration:none; text-align:left; padding:5px 8px; font:inherit; font-size:.72rem; font-weight:730 }
+.recommend { display:flex; align-items:flex-start; gap:8px; padding:10px; margin-top:10px; border-radius:11px; color:#175e43; background:#edf8f0; border:1px solid #d9eddf }
+.recommend svg { flex:none }
+.recommend strong { font-size:.77rem }
+.recommend p,.sources p,.empty { margin:4px 0 0; color:#476154; font-size:.76rem; line-height:1.4 }
+.empty { margin:0; border:1px dashed var(--rule); border-radius:10px; padding:11px }
+.sources { margin-top:12px }
+.sources>div { display:flex; flex-wrap:wrap; gap:5px; margin-top:6px }
+.sources a { min-height:35px; border-color:#dce9df }
+@media(max-width:510px) {
+  .panel { padding:12px }
+  .header { grid-template-columns:38px minmax(0,1fr) }
+  .header .icon { width:38px; height:38px }
+  .center { grid-column:2; justify-self:start; align-self:start }
+  .card { grid-template-columns:34px minmax(0,1fr) }
+  .cardIcon { width:34px; height:34px }
+  .action { grid-column:2; justify-self:start; min-height:44px }
+  .filters button,.sources a,.center { min-height:44px }
+}
