@@ -73,7 +73,7 @@ export function useHealthRisk({enabled,kosId,branch,from,to,revision,data}){
  const list=(regData?.risks??[]).map(r=>({...r,owner_id:r.owner_user,owner_name:r.owner_label,
   history:r.history??r.log??r.events??r.logs??[],priority:riskPriority(r.likelihood,r.impact).priority,priorityLabel:riskPriority(r.likelihood,r.impact).label}));
  const amountHealth=useMemo(()=>({...buildRiskHealth({data,...(rawValue??{}),config,from,to}),loading:enabled&&!rawValue,
-  asOf:rawValue?.aging?.as_of??null}),[data,rawValue,config,from,to,enabled]);
+  diagnostics:rawValue?.diagnostics??null,asOf:rawValue?.aging?.as_of??null}),[data,rawValue,config,from,to,enabled]);
  const results=useMemo(()=>stressRisk({data,health:amountHealth,stress,from,to}),[data,amountHealth,stress,from,to]);
  const health=results.active&&knownNumber(results.cash)<0?{...amountHealth,warnings:[...amountHealth.warnings,{
    key:'stress_cash_shortfall',title:'Saldo kas negatif dalam uji ketahanan',detail:'Ini berasal dari asumsi skenario. Uji ulang penjualan, biaya, dan keterlambatan pembayaran atau siapkan cadangan.',impact:-results.cash,severity:'high',href:'/finance?m=risk&risk=resilience',basis:'projected',
