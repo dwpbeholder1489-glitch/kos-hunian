@@ -13,9 +13,14 @@ const KEY = 'prasara.kos';
 const OLD_KEY = 'koshunian.kos'; // nama lama, dibaca sekali agar bisnis terakhir yang dipilih tetap diingat
 const PUBLIC = ['/', '/masuk', '/panduan', '/tentang', '/privasi', '/syarat', '/assistant-connect'];
 
+function usesWorkspace(path) {
+  return !['/transaksi/pelanggan','/p','/c','/k','/berhenti','/b'].some(base => path === base || path.startsWith(base + '/'));
+}
+
 export default function KosProvider({ children }) {
   const router = useRouter();
   const path = usePathname();
+  const workspace = usesWorkspace(path);
   const [session, setSession] = useState(undefined); // undefined = sedang dicek
   const [list, setList] = useState(null);
   const [kosId, setKosId] = useState(null);
@@ -34,7 +39,9 @@ export default function KosProvider({ children }) {
     return () => data.subscription.unsubscribe();
   }, []);
 
-  const accepted = useRef(false);
+  const accepted = useRef(null);
+  const pendingKos = useRef(null);
+  const kosRequestId = useRef(0);
   const uidRef = useRef(null);
   uidRef.current = session?.user?.id || null;
   const pickFrom = (data) => {
@@ -43,16 +50,23 @@ export default function KosProvider({ children }) {
     const pick = data.find((k) => k.id === saved) || data[0] || null;
     setKosId(pick?.id || null);
   };
-  const loadKos = useCallback(async () => {
+  const loadKos = useCallback(({ dedupe = false } = {}) => {
+    const uid = uidRef.current;
+    if (!uid) return Promise.resolve([]);
+    if (dedupe && pendingKos.current?.uid === uid) return pendingKos.current.request;
+    const requestId = ++kosRequestId.current;
+    const current = () => uidRef.current === uid && kosRequestId.current === requestId;
+    const request = (async () => {
     // undangan karyawan untuk email ini otomatis diterima saat masuk
-    if (!accepted.current) { accepted.current = true; await supabase.rpc('accept_invites').then(() => {}, () => {}); }
+    if (accepted.current !== uid) { accepted.current = uid; await supabase.rpc('accept_invites').then(() => {}, () => {}); }
     // coba kolom terlengkap dulu; kalau database belum diperbarui, turun ke kolom yang lebih sedikit
     const COLS = ['id,name,address,owner_id,plan,trial_until,paid_until,effective_plan,owner_is_admin,contact_phone,payment_info,house_rules,notify_email,daily_digest,wa_reminder_tpl,wa_portal_tpl,onboarding_emails,weekly_summary,monthly_summary,business_type,suspended_at,suspend_reason,receipt_footer,business_groups,profile,legal_entity_id,closed_at,close_reason,last_export_at,setup_status,category_code,activated_at,template_code,subcategory_code', 'id,name,address,owner_id,plan,trial_until,paid_until,effective_plan,owner_is_admin,contact_phone,payment_info,house_rules,notify_email,daily_digest,wa_reminder_tpl,wa_portal_tpl,onboarding_emails,weekly_summary,monthly_summary,business_type,suspended_at,suspend_reason,receipt_footer,business_groups,profile,legal_entity_id,closed_at,close_reason,last_export_at,setup_status,category_code,activated_at,template_code', 'id,name,address,owner_id,plan,trial_until,paid_until,effective_plan,owner_is_admin,contact_phone,payment_info,house_rules,notify_email,daily_digest,wa_reminder_tpl,wa_portal_tpl,onboarding_emails,weekly_summary,monthly_summary,business_type,suspended_at,suspend_reason,receipt_footer,business_groups,profile,legal_entity_id,closed_at,close_reason,last_export_at', 'id,name,address,owner_id,plan,trial_until,paid_until,effective_plan,owner_is_admin,contact_phone,payment_info,house_rules,notify_email,daily_digest,wa_reminder_tpl,wa_portal_tpl,onboarding_emails,weekly_summary,monthly_summary,business_type,suspended_at,suspend_reason,receipt_footer,business_groups,profile,legal_entity_id', 'id,name,address,owner_id,plan,trial_until,paid_until,effective_plan,owner_is_admin,contact_phone,payment_info,house_rules,notify_email,daily_digest,wa_reminder_tpl,wa_portal_tpl,onboarding_emails,weekly_summary,monthly_summary,business_type,suspended_at,suspend_reason,receipt_footer', 'id,name,address,owner_id,plan,trial_until,paid_until,effective_plan,owner_is_admin,contact_phone,payment_info,house_rules,notify_email,daily_digest,wa_reminder_tpl,wa_portal_tpl,onboarding_emails,weekly_summary,monthly_summary,business_type', 'id,name,address,owner_id,plan,trial_until,paid_until,effective_plan,owner_is_admin,contact_phone,payment_info,house_rules,notify_email,daily_digest,wa_reminder_tpl,wa_portal_tpl,onboarding_emails,weekly_summary,monthly_summary', 'id,name,address,owner_id,plan,trial_until,paid_until,effective_plan,owner_is_admin,contact_phone,payment_info,house_rules,notify_email,daily_digest,wa_reminder_tpl,wa_portal_tpl,onboarding_emails', 'id,name,address,owner_id,plan,trial_until,paid_until,effective_plan,owner_is_admin,contact_phone,payment_info,house_rules,notify_email,daily_digest,wa_reminder_tpl,wa_portal_tpl', 'id,name,address,owner_id,plan,trial_until,paid_until,effective_plan,owner_is_admin,contact_phone,payment_info,house_rules,notify_email,daily_digest', 'id,name,address,owner_id,plan,trial_until,paid_until,effective_plan,owner_is_admin,contact_phone,payment_info,house_rules,notify_email', 'id,name,address,owner_id,plan,trial_until,paid_until,effective_plan,owner_is_admin,contact_phone,payment_info,house_rules', 'id,name,address,owner_id,plan,trial_until,paid_until,effective_plan,owner_is_admin', 'id,name,address,owner_id,plan,trial_until,paid_until', 'id,name,address,owner_id'];
     let data = null, error = null;
     for (const c of COLS) { ({ data, error } = await supabase.from('kos').select(c).order('created_at')); if (!error || isNetErr(error)) break; }
     if (error) {
       // Offline: daftar bisnis terakhir yang tersimpan di HP ini (Kasir offline)
-      const cached = isNetErr(error) && uidRef.current ? cachedKosList(uidRef.current) : null;
+      if (!current()) return [];
+      const cached = isNetErr(error) ? cachedKosList(uid) : null;
       if (cached?.length) { setList(cached.map((k) => ({ ...k, offline: true }))); pickFrom(cached); return cached; }
       setList([]); return [];
     }
@@ -81,21 +95,43 @@ export default function KosProvider({ children }) {
     data = data.map((k) => ({ ...k, my_role: roles[k.id] || 'pemilik', ent: ents[k.id] || null, modules: mods && mods[k.id] ? mods[k.id] : null, locs: locs[k.id] || null,
       my_areas: acc[k.id]?.areas || null, my_approver: Boolean(acc[k.id]?.approver), my_risks: acc[k.id]?.risks || 0, bb: bb[k.id] || null,
       dna: exp[k.id]?.dna || null, dna_stored: Boolean(exp[k.id]?.dna_stored), exp: exp[k.id]?.cfg || { nav: {}, quick: {}, dash: {}, version: 0 } }));
+    if (!current()) return [];
     setList(data);
-    if (uidRef.current) cacheKosList(uidRef.current, data);
+    cacheKosList(uid, data);
     pickFrom(data);
     return data;
+    })().finally(() => { if (pendingKos.current?.request === request) pendingKos.current = null; });
+    pendingKos.current = { uid, request };
+    return request;
   }, []);
 
+  const userId = session?.user?.id;
   useEffect(() => {
-    if (session === undefined) return;
-    if (path === '/transaksi/pelanggan' || path.startsWith('/transaksi/pelanggan/') || path.startsWith('/p/') || path.startsWith('/c/') || path.startsWith('/k/') || path.startsWith('/berhenti/') || path.startsWith('/b/')) return; // portal penghuni & pelanggan (/c), tautan berhenti email, dan halaman bisnis publik tidak memakai akun
-    if (!session) { setList(null); if (!PUBLIC.includes(path) && path !== '/transaksi/staf') router.replace('/masuk'); return; }
-    loadKos();
-  }, [session, loadKos, path, router]);
+    if (session !== null) return;
+    setList(null);
+    setKosId(null);
+    if (workspace && !PUBLIC.includes(path) && path !== '/transaksi/staf') router.replace('/masuk');
+  }, [session === null, workspace, path, router]);
+
+  // Resolve membership once per signed-in workspace, not on every Back, Link
+  // or submodule. Explicit reload and periodic access checks stay available.
+  useEffect(() => {
+    if (!userId || !workspace) return;
+    const refresh = () => loadKos({ dedupe:true }).catch(() => {});
+    refresh();
+    const onVisible = () => { if (!document.hidden) refresh(); };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('online', refresh);
+    const timer = window.setInterval(onVisible, 120000);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('online', refresh);
+    };
+  }, [userId, workspace, loadKos]);
 
   useEffect(() => {
-    if (!session || !kosId || path.startsWith('/api/')) return;
+    if (!userId || !kosId || !workspace) return;
     let active = true;
     let lastPlan;
     let loading = false;
@@ -121,7 +157,7 @@ export default function KosProvider({ children }) {
       document.removeEventListener('visibilitychange', refresh);
       window.removeEventListener('online', refresh);
     };
-  }, [session, kosId, path, loadKos]);
+  }, [userId, kosId, workspace, loadKos]);
 
   // Staf PRASARA (Super Admin, Support, dll.): peran & izin dari database
   const [adminMe, setAdminMe] = useState(undefined); // undefined = sedang dicek
@@ -165,7 +201,7 @@ export default function KosProvider({ children }) {
     });
     refresh();
     return () => { active = false; };
-  }, [eduScope, kosId, ver, path]);
+  }, [eduScope, kosId, ver]);
   const setEducationSettings = (id, settings) => {
     if (!eduScope || id !== kosId) return;
     eduRequest.current++;

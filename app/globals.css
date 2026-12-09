@@ -37,7 +37,8 @@
   color-scheme:dark}}
 
 *{box-sizing:border-box}
-html,body{margin:0}
+html,body{margin:0;background:var(--bg,#F7FAF8)}
+.prasara-route-pending{min-height:12rem;padding-block:14px;color:var(--muted);background:var(--bg)}
 body{background:var(--bg);color:var(--fg);font-family:var(--font);font-size:15px;line-height:1.5;font-variant-numeric:tabular-nums}
 :where(a){color:var(--info);text-underline-offset:2px}
 .wrap{max-width:1040px;margin:0 auto;padding-inline:16px}

@@ -27,18 +27,31 @@ export default function Label() {
   useEffect(() => { load(); }, [kosId, ver]);
 
   // Satu baris per satuan: barcode pabrik bila ada; satuan terkecil tanpa barcode memakai kode barang
+  const unitIndex = useMemo(() => {
+    const index = new Map();
+    for (const unit of d?.units ?? []) {
+      let list = index.get(unit.product_id);
+      if (!list) index.set(unit.product_id, list = []);
+      list.push(unit);
+    }
+    return index;
+  }, [d]);
   const rows = useMemo(() => {
     if (!d) return [];
-    return d.products.flatMap((p) => unitsOf(p, d.units).map((u, i) => ({
+    return d.products.flatMap((p) => unitsOf(p, unitIndex.get(p.id) || []).map((u, i) => ({
       key: p.id + '|' + u.name, name: p.name, unit: u.name, price: Number(u.price_retail) || 0,
       code: u.barcode || (i === 0 ? p.sku : null), factory: !!u.barcode, pid: p.id,
     })));
-  }, [d]);
-  if (err) return <div className="notice bad">{err}</div>;
-  if (!d) return <Loading />;
+  }, [d, unitIndex]);
+  const heading = <>
+    <BackLink href="/barang" className="small">← Barang & stok</BackLink>
+    <PageHeader title="Cetak label barcode" help={<PageHelp page="label" />} desc={<>Untuk barang tanpa barcode pabrik: label memakai <b>kode barang</b>. Tempel di rak atau kemasan ulang, lalu scan di Kasir seperti barang biasa.</>} />
+  </>;
+  if (err) return <div className="stack">{heading}<div className="notice bad">{err}</div></div>;
+  if (!d) return <div className="stack">{heading}<Loading /></div>;
   const w = q.trim().toLowerCase();
   const shown = rows.filter((r) => !w || r.name.toLowerCase().includes(w));
-  const noCode = d.products.filter((p) => !p.sku && !d.units.some((u) => u.product_id === p.id && u.barcode));
+  const noCode = d.products.filter((p) => !p.sku && !(unitIndex.get(p.id) || []).some(u => u.barcode));
   const labels = rows.flatMap((r) => Array.from({ length: pick[r.key] || 0 }, (_, i) => ({ ...r, i })));
   const setN = (k, n) => setPick({ ...pick, [k]: Math.max(0, Math.min(99, n)) });
   const auto = async () => { if (await run(() => supabase.rpc('product_auto_codes', { p_kos: kosId }), 'Kode otomatis dibuat', errMsg)) load(); };
@@ -72,8 +85,7 @@ export default function Label() {
   return (
     <div className="stack">
       <div className="noprint stack">
-        <BackLink href="/barang" className="small">← Barang & stok</BackLink>
-        <PageHeader title="Cetak label barcode" help={<PageHelp page="label" />} desc={<>Untuk barang tanpa barcode pabrik: label memakai <b>kode barang</b>. Tempel di rak atau kemasan ulang, lalu scan di Kasir seperti barang biasa.</>} />
+        {heading}
         {noCode.length > 0 && <div className="notice">{noCode.length} barang belum punya kode.<br /><button className="sm primary" style={{ marginTop: 6 }} onClick={auto}>Buat kode otomatis (B0001, B0002, …)</button></div>}
         <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari barang" aria-label="Cari barang" />
         <section className="panel"><div className="list">{shown.map((r) => (
