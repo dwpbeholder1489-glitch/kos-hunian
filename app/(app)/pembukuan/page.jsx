@@ -10,7 +10,7 @@ import AccountingDashboard, { AccountingHeading, AccountingMenu } from '@/compon
 import layout from '@/components/AccountingDashboard.module.css';
 import { Field, Loading, Empty, Tile, toast, run } from '@/components/ui';
 import { reportMonth, rp, tgl, errMsg, bulan, today, monthEnd, addMonthsYm, parseRp } from '@/lib/format';
-import { canArea } from '@/lib/business';
+import { canArea, pathAllowed } from '@/lib/business';
 import { hasFeature } from '@/lib/plan';
 import BusinessValuation from '@/components/BusinessValuation';
 import InvestmentSimulation from '@/components/InvestmentSimulation';
@@ -80,6 +80,10 @@ export default function Pembukuan() {
   return (
     <div className={layout.workspace}>
       <AccountingHeading canWrite={owner} onWrite={() => setTab('manual')} help={<PageHelp page="pembukuan" label="Panduan Pembukuan" />} />
+      {pathAllowed(kos, '/finance') && <div className={layout.enterpriseEntry}>
+        <div><strong>Pembukuan Perusahaan</strong><p>Ringkasan jurnal terposting, laporan, dan pengendalian periode per unit bisnis.</p></div>
+        <Link href={'/finance?m=accounting' + (!entity && !ytd ? '&bulan=' + ym : '')}>Buka Accounting Center</Link>
+      </div>}
       <div className={layout.filters}>
         <label className={layout.month}><input type="month" aria-label="Periode pembukuan" value={ym} max={today().slice(0, 7)}
           onChange={(e) => { if (e.target.validity.valid && /^\d{4}-\d{2}$/.test(e.target.value)) setYm(e.target.value); }} /></label>
@@ -99,7 +103,7 @@ export default function Pembukuan() {
         {active === 'valuation' && <BusinessValuation key={kosId} kosId={kosId} ver={ver} closedMonths={d.closed} onOpenCash={() => setTab('laporan')} />}
         {active === 'investment' && <InvestmentSimulation key={kosId} kosId={kosId} ver={ver} category={kos?.business_type} />}
         {active === 'forecast' && toko && !entity && <CashForecast key={kosId} kosId={kosId} ver={ver} onAging={() => setTab('umur')} />}
-        {active === 'manual' && owner && <Manual d={d} kosId={kosId} onDone={load} />}
+        {active === 'manual' && owner && <ManualWorkflow kosId={kosId} ym={ym} />}
         {tab === 'pusat' && !entity && !ytd && <MonthlyReportCenter key={JSON.stringify([kosId, ym])} kosId={kosId} ym={ym} periodClosed={d.closed?.includes(ym)} owner={owner} onClosePeriod={() => setTab('periode')} onAccount={!d.ringkas ? openAccount : undefined} />}
         {tab === 'draf' && visibleDraft && <MonthlyDraft draft={visibleDraft} kosId={kosId} owner={owner} onAccount={!d.ringkas ? openAccount : undefined} />}
         {tab === 'laporan' && <Laporan d={d} period={period} kosId={kosId} owner={owner} onAccount={!d.ringkas ? openAccount : undefined} />}
@@ -408,52 +412,20 @@ function Periode({ d, kosId, ym, onDone }) {
           {closed.has(m) ? <span className="row"><span className="chip void">Ditutup</span><button className="sm ghost" onClick={() => setP(m, false)}>Buka</button></span> : <button className="sm" onClick={() => setP(m, true)}>Tutup</button>}</div>
       ))}</div>
     </section>
-    <Manual d={d} kosId={kosId} onDone={onDone} />
+    <ManualWorkflow kosId={kosId} ym={ym} />
   </>;
 }
 
-function Manual({ d, kosId, onDone }) {
+function ManualWorkflow({ kosId, ym }) {
   const { kos } = useKos();
-  const codes = [...new Map(d.accounts.map((a) => [a.code, a])).values()].sort((a, b) => a.code.localeCompare(b.code));
-  const blank = () => ({ code: codes[0]?.code || '', debit: '', credit: '', memo: '' });
-  const [date, setDate] = useState(today());
-  const [desc, setDesc] = useState('');
-  const [lines, setLines] = useState([blank(), blank()]);
-  const [busy, setBusy] = useState(false);
-  const D = sum(lines, (x) => parseRp(x.debit) || 0), K = sum(lines, (x) => parseRp(x.credit) || 0);
-  const set = (i, k, v) => setLines(lines.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
-  const save = async () => {
-    if (D !== K || D === 0) return toast('Total debit harus sama dengan total kredit');
-    if (!window.confirm(`Simpan jurnal manual ${rp(D)}?\nJurnal tidak bisa dihapus; kesalahan diperbaiki dengan jurnal kebalikannya.`)) return;
-    setBusy(true);
-    const { data, error } = await supabase.rpc('acct_manual', { p_kos: kosId, p_date: date, p_description: desc, p_lines: lines.map((x) => ({ code: x.code, debit: parseRp(x.debit) || 0, credit: parseRp(x.credit) || 0, memo: x.memo })) });
-    setBusy(false);
-    if (error) return toast(errMsg(error));
-    toast(`Jurnal ${data} disimpan`); setDesc(''); setLines([blank(), blank()]); onDone();
-  };
-  // Jurnal manual mulai Paket Bisnis (bisnis lama tetap memakai); diperiksa juga di server (acct_manual)
-  if (!hasFeature(kos, 'jurnal_manual')) return <FiturUpgrade kosId={kosId} event="FINANCE.MANUAL_JOURNAL_REQUESTED" title="Jurnal manual tersedia mulai Paket Bisnis" text="Catat saldo awal, penyesuaian persediaan, atau penyusutan sendiri. Jurnal otomatis dari transaksi tetap berjalan di semua paket." />;
-  return (
-    <section className="panel">
-      <h3>Jurnal manual</h3>
-      <span className="small muted">Untuk penyesuaian (mis. saldo awal kas/bank, menyamakan nilai persediaan, penyusutan). Hanya pemilik; berlaku untuk bisnis ini saja.</span>
-      <div className="row"><Field label="Tanggal"><input type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} /></Field></div>
-      <Field label="Keterangan"><input value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="mis. Saldo awal rekening bank" /></Field>
-      {lines.map((x, i) => (
-        <div key={i} className="stack" style={{ gap: 6, borderTop: '1px solid var(--line)', paddingTop: 8 }}>
-          <select value={x.code} onChange={(e) => set(i, 'code', e.target.value)}>{codes.map((a) => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select>
-          <div className="row" style={{ flexWrap: 'nowrap' }}>
-            <input inputMode="numeric" placeholder="Debit" value={x.debit} onChange={(e) => set(i, 'debit', e.target.value)} disabled={Boolean(x.credit)} />
-            <input inputMode="numeric" placeholder="Kredit" value={x.credit} onChange={(e) => set(i, 'credit', e.target.value)} disabled={Boolean(x.debit)} />
-            {lines.length > 2 && <button className="sm ghost" onClick={() => setLines(lines.filter((_, j) => j !== i))}>✕</button>}
-          </div>
-        </div>
-      ))}
-      <button className="sm ghost" onClick={() => setLines([...lines, blank()])}>+ Baris</button>
-      <div className="li"><span className="small">Debit {rp(D)} · Kredit {rp(K)}</span>{D === K && D > 0 ? <span className="chip good">Seimbang</span> : <span className="chip gold">Belum seimbang</span>}</div>
-      <button className="primary" disabled={busy || D !== K || D === 0 || desc.trim().length < 5} onClick={save}>{busy ? 'Menyimpan…' : 'Simpan jurnal'}</button>
-    </section>
-  );
+  if (!hasFeature(kos, 'jurnal_manual')) return <FiturUpgrade kosId={kosId} event="FINANCE.MANUAL_JOURNAL_REQUESTED" title="Jurnal manual tersedia mulai Paket Bisnis" text="Ajukan saldo awal, penyesuaian persediaan, atau penyusutan. Jurnal otomatis dari transaksi tetap berjalan di semua paket." />;
+  return <section className="panel">
+    <h3>Jurnal manual</h3>
+    <p className="small muted">Buat draf, periksa keseimbangan, lalu ajukan untuk persetujuan. Jurnal terposting tidak dapat diubah atau dihapus.</p>
+    {pathAllowed(kos,'/finance')&&!kos?.locs?.locked
+      ? <Link className="btn" href={'/finance?m=accounting&accounting=workflow&bulan='+ym}>Buka Pengajuan Jurnal</Link>
+      : <p className="small muted">Pengajuan jurnal membutuhkan akses Keuangan untuk seluruh unit bisnis.</p>}
+  </section>;
 }
 
 // Rekonsiliasi bank (Paket Bisnis): cocokkan baris jurnal akun Bank dengan rekening koran akhir bulan.

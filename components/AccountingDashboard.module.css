@@ -147,3 +147,4 @@
 .planning { grid-area: planning; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 8px; }
 .planning a, .planning button { display: grid; gap: 2px; text-align: left; padding: 9px 12px; color: var(--fg); border: 1px solid var(--book-line); background: var(--book-panel); border-radius: 10px; box-shadow: var(--book-shadow); }
 .planning small { color: var(--muted); }
+.enterpriseEntry{display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap;border:1px solid var(--book-line);border-radius:.75rem;padding:.6rem .75rem;background:var(--book-panel);font-size:.8rem}.enterpriseEntry p{margin:.18rem 0 0;color:var(--muted);font-size:.74rem}.enterpriseEntry a{display:inline-flex;align-items:center;min-height:40px;border-radius:.55rem;background:#087349;color:#fff;padding:.3rem .6rem;font-weight:700;text-decoration:none}
