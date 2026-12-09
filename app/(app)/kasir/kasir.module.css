@@ -22,6 +22,12 @@
 .search { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px; }
 .search input { min-width:0; min-height:44px; padding-left:35px; font-size:16px; }
 .search :global(.pos-q svg) { left:9px; }
+.searchField { position:relative; min-width:0; }
+.searchField[data-filled="true"] input { padding-right:44px; }
+.searchField input::-webkit-search-cancel-button { appearance:none; -webkit-appearance:none; }
+.searchField .clearSearch { position:absolute; inset:0 0 0 auto; width:44px; min-height:44px; display:grid; place-items:center; padding:0; border:0; background:transparent; color:var(--muted); box-shadow:none; }
+.searchField .clearSearch:hover { color:var(--fg); background:transparent; }
+.searchField .clearSearch:focus-visible { outline:2px solid var(--brand); outline-offset:-3px; }
 .scan { width:44px; min-height:44px; padding:0; display:grid; place-items:center; color:var(--gold); border-color:var(--line); }
 .filters { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,auto) auto; align-items:center; gap:6px; min-width:0; font-size:.83rem; }
 .filters select { min-height:44px; min-width:0; width:100%; padding:3px; font-size:16px; }
