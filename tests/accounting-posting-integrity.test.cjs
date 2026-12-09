@@ -7,7 +7,7 @@ const {join}=require('node:path');
 const migrations=join(__dirname,'..','supabase','migrations');
 const readMigration=suffix=>readFileSync(join(migrations,readdirSync(migrations).find(n=>n.endsWith(suffix))),'utf8');
 const legacy=readMigration('_pembukuan.sql');
-const hardened=readMigration('_accounting_posting_integrity.sql');
+const hardened=readFileSync(join(__dirname,'..','supabase','proposals','accounting_posting_integrity.sql'),'utf8');
 const k='00000000-0000-0000-0000-000000000001';
 const source='00000000-0000-0000-0000-000000000011';
 

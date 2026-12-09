@@ -1,6 +1,8 @@
 # Pembukuan Perusahaan PRASARA
 
-## Tahap 1 — dashboard dan pengaman posting (draf, tidak aktif di produksi)
+## Tahap 1 — dashboard dan alur pengajuan
+
+Rilis ini tidak membawa migrasi database aktif. Kandidat SQL berada di `supabase/proposals/accounting_posting_integrity.sql` untuk uji tambahan; jalur tersebut tidak diambil oleh runner migrasi.
 
 Workspace utama: `/finance?m=accounting`; ada pintasan dari `/pembukuan`. Kontrol tanggal, unit bisnis, dan cabang adalah kontrol Finance yang sama dengan Financial Overview dan Financial Statements. Ketiga modul memakai `finance_workspace_overview` dan jurnal terposting; tidak ada buku jurnal kedua. Grafik menunjukkan hingga enam bulan yang benar-benar tersedia, dengan titik bulan terakhir sampai tanggal akhir yang dipilih. Detail angka membuka sumber jurnal, bukan halaman contoh. Perpindahan submodul merupakan entri navigasi sehingga tombol Kembali dapat memulihkan konteks.
 
@@ -15,7 +17,7 @@ Workspace utama: `/finance?m=accounting`; ada pintasan dari `/pembukuan`. Kontro
 
 Ledger native `acct_entries` dan `acct_lines` bersifat tidak dapat diedit. `acct_desired` memproyeksikan dokumen sumber dan `acct_sync_internal` memposting delta berdasarkan dokumen dan akun untuk idempotensi. Migrasi sumber memperluas pemetaan POS/retur, pembelian/retur supplier, kas/biaya/stok, piutang/utang, properti/booking/deposit, jasa/laundry, aset, pembayaran campuran/PPN, konsinyasi, tagihan proyek, pinjaman/bunga, PPh final dan tagihan pendidikan. Pemetaan yang ada tidak membuktikan setiap skenario, terutama koreksi, pembatalan, dan pemisahan cabang. Native `acct_report` dan rekonsiliasi bank dapat memanggil sinkronisasi; jangan gunakan keduanya sebagai uji baca-saja atas data pengguna. Dashboard Finance tidak memanggil sinkronisasi.
 
-Migrasi tahap 1 menserialkan posting manual, sinkronisasi, dan penguncian dengan kunci yang sama per bisnis. Periode diperiksa setelah kunci diperoleh. Nilai di luar ketelitian dua desimal, baris posting hilang, jurnal kosong atau tidak seimbang, dan tujuan posting terkunci ditolak. Koreksi ke periode berjalan tetap mengikuti kebijakan native. Jangan mengubah kebijakan tanggal koreksi tanpa persetujuan akuntansi.
+Kandidat pengaman posting menserialkan posting manual, sinkronisasi, dan penguncian dengan kunci yang sama per bisnis. Periode diperiksa setelah kunci diperoleh. Nilai di luar ketelitian dua desimal, baris posting hilang, jurnal kosong atau tidak seimbang, dan tujuan posting terkunci ditolak. Koreksi ke periode berjalan tetap mengikuti kebijakan native. Jangan mengubah kebijakan tanggal koreksi tanpa persetujuan akuntansi.
 
 ## Simulasi referensi, bukan angka produksi
 
