@@ -1,0 +1,16 @@
+# PRASARA Finance · Modul 7
+Rute: `/finance?m=risk`. Sembilan pintasan mempertahankan shell PRASARA dan memakai konteks bisnis, periode, dan cabang dari Finance.
+
+## Yang menjadi bukti
+- Skor internal 0–100 memakai enam komponen yang dinormalisasi menurut ambang dan bobot: rasio lancar, kewajiban terhadap aset, margin bersih, porsi OPEX, kualitas melalui piutang, dan margin kas operasi. Satu komponen hilang menahan skor gabungan; tidak ada pengisian nol maupun penormalan ulang yang menyembunyikan data hilang. Ambang dapat disesuaikan dan profil tersimpan di peramban per cakupan bisnis/cabang, bukan kebijakan bersama ataupun peringkat resmi. Tren skor historis tetap kosong ketika snapshot piutang dan indikator lainnya tidak dapat direkonstruksi.
+- Current/Quick/Cash Ratio memakai basis Modal Kerja yang sama. DER menggunakan total kewajiban, dipisahkan dari saldo pembiayaan berbunga. Interest Coverage membutuhkan EBIT valid dan bunga tercatat. DSCR ditahan karena sistem pinjaman belum menyimpan jadwal kontraktual pokok dan bunga per periode; pembayaran aktual tidak disamakan dengan jadwal. Cash Runway memakai arus kas operasi negatif selama minimal 28 hari. Cadangan terhadap OPEX dicatat terpisah dari runway.
+- Umur piutang/utang memakai snapshot terkini yang tervalidasi. Piutang tanpa tanggal tempo yang terverifikasi dapat menahan indikator skor. Nilai stok tidak bergerak hanya untuk stok bisnis ritel terkini yang terhubung ke jejak stok dan dasar nilai; tidak menilai semua barang sebagai rusak. Cadangan kerugian tidak ditaksir dari umur piutang. Konsentrasi hanya dihitung ketika identitas sumber dan denominator dapat direkonsiliasi.
+- Pemeriksaan dari Accounting Center, anggaran resmi yang sebanding, aging, dan jurnal memicu daftar peringatan saat layar dibuka. Dampak terukur ditampilkan bila ada. Temuan, potensi defisit terjadwal, dan skenario dipisahkan. Ini bukan layanan notifikasi yang berjalan terus-menerus. Status kepatuhan resmi pajak/regulasi tidak diklaim; yang ditampilkan adalah bukti kontrol pembukuan.
+
+## Penilaian dan tindak lanjut
+- Matriks 5×5 hanya dari penilaian kemungkinan × dampak yang tersimpan. Risk Register memperluas data native `/risiko`; mencatat PIC, tenggat, status, efektivitas, skor sisa, dan riwayat. Izin native serta cakupan cabang tetap dipakai. Saran tidak otomatis menjadi catatan.
+- Tautkan register ke tipe Tindak Lanjut native yang terverifikasi dan berada dalam cakupan; tautan tidak membuat atau menyelesaikan tindakan dan tidak mencatat transaksi.
+- Stress test menggabungkan penurunan pendapatan, hilangnya pelanggan yang teridentifikasi penuh, gangguan hari operasi, kenaikan HPP/OPEX, dan penerimaan tertunda secara berurutan. Saldo uji memakai saldo pembukaan yang dimasukkan pengguna, bukan memulai ulang dengan saldo akhir historis. Perubahan FCF memakai pendekatan kas dan bukan proyeksi arus bank atau gagal bayar.
+- PDF/Excel memberi label simultan pada indikator aktual, peringatan, risiko yang dicatat, dan skenario. Jurnal sumber tetap terpisah dari asumsi.
+
+Uji: `node --test tests/finance-risk.test.mjs`, `supabase/tests/finance_risk_evidence.sql`, `supabase/tests/finance_risk_register_v7.sql`. Sebelum rilis, validasi baca produksi, cakupan cabang, kondisi skor kosong dan hak akses.
