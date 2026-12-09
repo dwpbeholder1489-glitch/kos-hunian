@@ -12,6 +12,9 @@ import {SRC,srcHref} from '@/lib/journalSource';
 import {FINANCE_SECTIONS,FINANCE_METRICS,METRIC_RATIO_KEYS,deriveFinance,knownNumber,budgetRows,buildFinanceIntelligence,formatFinanceNumber,financeExport} from '@/lib/finance-workspace.mjs';
 import {FinanceOverview} from './FinanceOverview';
 import {FinanceSections} from './FinanceSections';
+import {useRouter} from 'next/navigation';
+import {FinanceIntelligence} from './FinanceIntelligence';
+import {useIntelligence,intelligenceExport} from './useIntelligence';
 import {FinanceHealthRisk} from './FinanceHealthRisk';
 import {useHealthRisk} from './useHealthRisk';
 import {RISK_VIEWS,RISK_METRICS,formatRiskMetric,financeRiskExport} from '@/lib/finance-risk.mjs';
@@ -40,6 +43,7 @@ const OVERVIEW_VIEWS=[
   ['quality','Kualitas Laba'],['ratios','Rasio Keuangan'],['compare','Perbandingan Kinerja'],
   ['revenue','Detail Pendapatan'],['followup','Tindak Lanjut'],
 ];
+const intelligenceViews=new Set(['home','executive','deep','prediction','opportunities','recommendations','benchmark','scorecard','alerts','reports']);
 const isOverviewView=value=>OVERVIEW_VIEWS.some(([k])=>k===value);
 const isStatementView=value=>value==='home'||STATEMENT_VIEWS.some(([k])=>k===value);
 const stmtSpecial=new Set(['noncurrent_assets','noncurrent_liabilities','opening_cash','opening_cash_entries']);
@@ -66,16 +70,18 @@ const sourceHref=(row,kos)=>{
   return path && pathAllowed(kos,path.split('?')[0]) ? path : null;
 };
 export default function FinancePage(){
-  const {kos,kosId,list,pickKos,ver}=useKos();
+  const {kos,kosId,list,pickKos,ver,user}=useKos();
   const search=useSearchParams();
   if(!kos||!kosId)return <Loading/>;
   if(!pathAllowed(kos,'/finance'))return <div className="empty"><h2>Keuangan tidak tersedia</h2><p>Hubungi pemilik bisnis untuk akses Pembukuan.</p></div>;
-  return <FinanceWorkspace key={kosId} {...{kos,kosId,list,pickKos,ver}} initial={search.get('m')} initialView={search.get('view')} initialStatement={search.get('report')} initialAccounting={search.get('accounting')} initialCapital={search.get('capital')} initialPerformance={search.get('performance')} initialBudget={search.get('budget')} initialRisk={search.get('risk')}/>;
+  return <FinanceWorkspace key={kosId} {...{kos,kosId,list,pickKos,ver}} initial={search.get('m')} initialView={search.get('view')} initialStatement={search.get('report')} initialAccounting={search.get('accounting')} initialCapital={search.get('capital')} initialPerformance={search.get('performance')} initialBudget={search.get('budget')} initialRisk={search.get('risk')} initialIntelligence={search.get('intelligence')} userId={user?.id}/>;
 }
-function FinanceWorkspace({kos,kosId,list,pickKos,ver,initial,initialView,initialStatement,initialAccounting,initialCapital,initialPerformance,initialBudget,initialRisk}){
+function FinanceWorkspace({kos,kosId,list,pickKos,ver,initial,initialView,initialStatement,initialAccounting,initialCapital,initialPerformance,initialBudget,initialRisk,initialIntelligence,userId}){
+  const router=useRouter();
   const [section,setSection]=useState(()=>FINANCE_SECTIONS.some(([k])=>k===initial)?initial:'overview');
   const [month,setMonth]=useState(()=>today().slice(0,7));
   const [period,setPeriod]=useState('month');
+  const [intelligenceView,setIntelligenceView]=useState(()=>intelligenceViews.has(initialIntelligence)?initialIntelligence:'home');
   const [riskView,setRiskView]=useState(()=>RISK_VIEWS.some(([k])=>k===initialRisk)?initialRisk:'home');
   const [budgetView,setBudgetView]=useState(()=>BUDGET_VIEWS.some(([k])=>k===initialBudget)?initialBudget:'home');
   const [performanceView,setPerformanceView]=useState(()=>PERFORMANCE_VIEWS.some(([k])=>k===initialPerformance)?initialPerformance:'home');
@@ -100,18 +106,20 @@ function FinanceWorkspace({kos,kosId,list,pickKos,ver,initial,initialView,initia
   const [loadKey,setLoadKey]=useState(0);
   useEffect(()=>{
     if(initial&&FINANCE_SECTIONS.some(([k])=>k===initial))setSection(initial);
+    if(initial==='intelligence')setIntelligenceView(intelligenceViews.has(initialIntelligence)?initialIntelligence:'home');
     if(initial==='risk')setRiskView(RISK_VIEWS.some(([k])=>k===initialRisk)?initialRisk:'home');
     if(initial==='budget')setBudgetView(BUDGET_VIEWS.some(([k])=>k===initialBudget)?initialBudget:'home');
     if(initial==='cash'&&CASH_VIEWS.some(([k])=>k===initialCapital))setCapitalView(initialCapital);
     if(initial==='performance')setPerformanceView(PERFORMANCE_VIEWS.some(([k])=>k===initialPerformance)?initialPerformance:'home');
     if(initial==='accounting'&&ACCOUNTING_VIEWS.some(([k])=>k===initialAccounting))setAccountingView(initialAccounting);
-  },[initial,initialPerformance,initialAccounting,initialBudget,initialCapital,initialRisk]);
+  },[initial,initialPerformance,initialAccounting,initialBudget,initialCapital,initialRisk,initialIntelligence]);
   const [state,setState]=useState(null);
   const [detail,setDetail]=useState(null);
   const [busy,setBusy]=useState('');
   const exportLock=useRef(false);
   const focus=useRef(null);
-  const legacyBudget=section!=='budget';
+  const isIntel=section==='intelligence';
+  const legacyBudget=section!=='budget'&&!isIntel;
   const requestKey=[kosId,branch,period,from,to,compareMode,ver,loadKey,legacyBudget].join(':');
   useEffect(()=>{
     let active=true;
@@ -164,10 +172,20 @@ function FinanceWorkspace({kos,kosId,list,pickKos,ver,initial,initialView,initia
   const activeName=FINANCE_SECTIONS.find(([k])=>k===section)?.[1]??'Financial Overview';
   const appliedBranch=data?.branch_id??branch;
   const branchLabel=loc.list?.find(x=>x.id===appliedBranch)?.name??(appliedBranch?'Cabang aktif':'Semua cabang');
-  const cashState=useCashCapital({enabled:section==='cash'&&Boolean(data),kosId,from,to,branch:appliedBranch,priorFrom:data?.prior?.from,priorTo:data?.prior?.to,revision:requestKey});
-  const risk=useHealthRisk({enabled:section==='risk'&&Boolean(data),data,kosId,branch:appliedBranch,from,to,revision:requestKey});
-  const plan=useBudgetPlanning({enabled:section==='budget'&&Boolean(data),data,kosId,branch:appliedBranch,from,to,revision:requestKey});
-  const perf=usePerformance({enabled:section==='performance'&&Boolean(data),data,view:performanceView,kosId,branch:appliedBranch,from,to,period,revision:requestKey});
+  const cashState=useCashCapital({enabled:(section==='cash'||isIntel)&&Boolean(data),kosId,from,to,branch:appliedBranch,priorFrom:data?.prior?.from,priorTo:data?.prior?.to,revision:requestKey});
+  const risk=useHealthRisk({enabled:(section==='risk'||isIntel)&&Boolean(data),data,kosId,branch:appliedBranch,from,to,revision:requestKey});
+  const plan=useBudgetPlanning({enabled:(section==='budget'||isIntel)&&Boolean(data),data,kosId,branch:appliedBranch,from,to,revision:requestKey});
+  const perf=usePerformance({enabled:(section==='performance'||isIntel)&&Boolean(data),data,view:isIntel?null:performanceView,kosId,branch:appliedBranch,from,to,period,revision:requestKey});
+  const intelligence=useIntelligence({enabled:isIntel&&Boolean(data),data,kos,kosId,userId,branch:appliedBranch,from,to,compareMode,revision:requestKey,cashState,plan,risk,perf,view:intelligenceView});
+  const openIntelligence=k=>{
+    if(!intelligenceViews.has(k))return;setIntelligenceView(k);setDetail(null);
+    requestAnimationFrame(()=>focus.current?.scrollIntoView({block:'start',behavior:'instant'}));
+  };
+  const intelligenceNavigate=href=>{
+    if(typeof href!=='string'||!/^\/(?!\/)[a-z-]+(?:\/[a-z-]+)*(?:[?][a-z0-9_%=&-]*)?$/i.test(href))return;
+    const path=href.split('?')[0];
+    if(pathAllowed(kos,path)||path==='/tindak-lanjut/keuangan'&&pathAllowed(kos,'/tindak-lanjut'))router.push(href);
+  };
   const openPerformance=k=>{if(PERFORMANCE_VIEWS.some(([key])=>key===k)){setPerformanceView(k);setDetail(null);}};
   const reviewState=useStatementReview({enabled:section==='statements'&&Boolean(data),kosId,from,to,branch:appliedBranch,ver});
   const shareKey=[requestKey,reviewState.review?.fingerprint??'',reviewState.review?.status??''].join(':');
@@ -247,7 +265,7 @@ function FinanceWorkspace({kos,kosId,list,pickKos,ver,initial,initialView,initia
       performanceBasis:perf.performance.basis[metric],performanceReason:trend?null:perf.performance.reasons[metric],openKey:requestKey});
   };
   const handleExport=async(format)=>{
-    if(!data||exportLock.current||section==='statements'&&reviewState.loading||section==='cash'&&cashState.loading||section==='performance'&&perf.performance.loading||section==='budget'&&plan.budget.loading||section==='risk'&&(risk.health.loading||risk.register.loading))return;
+    if(!data||exportLock.current||section==='statements'&&reviewState.loading||section==='cash'&&cashState.loading||section==='performance'&&perf.performance.loading||section==='budget'&&plan.budget.loading||section==='risk'&&(risk.health.loading||risk.register.loading)||isIntel&&intelligence.loading)return;
     exportLock.current=true;setBusy(format);
     try{
       const isStatement=section==='statements',isAccounting=section==='accounting',isCapital=section==='cash';
@@ -263,13 +281,14 @@ function FinanceWorkspace({kos,kosId,list,pickKos,ver,initial,initialView,initia
         report=capitalExport(data,{from,to,business:kos.name,branch:branchLabel,working,aging,projection:projectedCash(data.current.cash,to,aging)});
       }else if(section==='performance')report=performanceExport(perf.performance,data,perf.segments,perf.targets,{from,to},kos.name,branchLabel);
       else if(section==='budget')report=budgetingExport(plan.budget,plan.forecast,{from,to,business:kos.name,branch:branchLabel});
+      else if(isIntel)report=intelligenceExport(data,intelligence.model,plan.forecast,{from,to,business:kos.name,branch:branchLabel});
       else if(section==='risk')report=financeRiskExport(risk.health,risk.register,risk.results,{from,to,business:kos.name,branch:branchLabel});
       else report=isStatement?statementExport(data,{from,to,business:kos.name,branch:branchLabel,review:reviewState.review,validation:reviewState.validation}):financeExport(data,{from,to},kos.name,branchLabel);
       const ext=format==='xlsx'?'xlsx':'pdf';
       const file=ext==='pdf'?await (await import('@/lib/pdfExport')).makePdf(report):(await import('@/lib/xlsx')).makeXlsx(report.sheets);
-      const {error:limit}=await supabase.rpc('export_take',{p_kos:kosId,p_kind:(isStatement?'prasara_statements_':isAccounting?'prasara_accounting_':isCapital?'prasara_cash_capital_':section==='performance'?'prasara_performance_':section==='budget'?'prasara_budgeting_':section==='risk'?'prasara_finance_risk_':'prasara_finance_')+ext});
+      const {error:limit}=await supabase.rpc('export_take',{p_kos:kosId,p_kind:(isStatement?'prasara_statements_':isAccounting?'prasara_accounting_':isCapital?'prasara_cash_capital_':section==='performance'?'prasara_performance_':section==='budget'?'prasara_budgeting_':section==='risk'?'prasara_finance_risk_':isIntel?'prasara_finance_intelligence_':'prasara_finance_')+ext});
       if(limit)throw limit;
-      const name=(isStatement?'PRASARA-Statements-':isAccounting?'PRASARA-Accounting-':isCapital?'PRASARA-Cash-Capital-':section==='performance'?'PRASARA-Performance-':section==='budget'?'PRASARA-Budgeting-':section==='risk'?'PRASARA-Risk-':'PRASARA-Finance-')+from+'_'+to+'.'+ext;
+      const name=(isStatement?'PRASARA-Statements-':isAccounting?'PRASARA-Accounting-':isCapital?'PRASARA-Cash-Capital-':section==='performance'?'PRASARA-Performance-':section==='budget'?'PRASARA-Budgeting-':section==='risk'?'PRASARA-Risk-':isIntel?'PRASARA-Intelligence-':'PRASARA-Finance-')+from+'_'+to+'.'+ext;
       if(format==='prepare')setShare({name,blob:file,url:URL.createObjectURL(file),key:shareKey});
       else (await import('@/lib/zip')).download(file,name);
     }catch(e){toast(e?.message||'Ekspor gagal. Coba kembali.');}finally{exportLock.current=false;setBusy('');}
@@ -284,8 +303,8 @@ function FinanceWorkspace({kos,kosId,list,pickKos,ver,initial,initialView,initia
       <header className={styles.heading}>
         <span className={styles.heroTag}>PRASARA Finance</span>
         <div className={styles.export} role="group" aria-label="Ekspor laporan">
-          <button type="button" onClick={()=>handleExport('pdf')} disabled={!data||Boolean(busy)||section==='statements'&&reviewState.loading||section==='cash'&&cashState.loading||section==='performance'&&perf.performance.loading||section==='budget'&&plan.budget.loading||section==='risk'&&(risk.health.loading||risk.register.loading)} aria-busy={busy==='pdf'}><NavIcon name="credit" size={16}/>PDF</button>
-          <button type="button" onClick={()=>handleExport('xlsx')} disabled={!data||Boolean(busy)||section==='statements'&&reviewState.loading||section==='cash'&&cashState.loading||section==='performance'&&perf.performance.loading||section==='budget'&&plan.budget.loading||section==='risk'&&(risk.health.loading||risk.register.loading)} aria-busy={busy==='xlsx'}><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M5 3h11l3 3v15H5zM16 3v4h3M9 11l6 6m0-6-6 6"/></svg>Excel</button>
+          <button type="button" onClick={()=>handleExport('pdf')} disabled={!data||Boolean(busy)||section==='statements'&&reviewState.loading||section==='cash'&&cashState.loading||section==='performance'&&perf.performance.loading||section==='budget'&&plan.budget.loading||section==='risk'&&(risk.health.loading||risk.register.loading)||isIntel&&intelligence.loading} aria-busy={busy==='pdf'}><NavIcon name="credit" size={16}/>PDF</button>
+          <button type="button" onClick={()=>handleExport('xlsx')} disabled={!data||Boolean(busy)||section==='statements'&&reviewState.loading||section==='cash'&&cashState.loading||section==='performance'&&perf.performance.loading||section==='budget'&&plan.budget.loading||section==='risk'&&(risk.health.loading||risk.register.loading)||isIntel&&intelligence.loading} aria-busy={busy==='xlsx'}><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M5 3h11l3 3v15H5zM16 3v4h3M9 11l6 6m0-6-6 6"/></svg>Excel</button>
         </div>
         <div className={styles.heroCopy}><h1 ref={focus} tabIndex={-1}>{section==='overview'?'Dashboard Keuangan':activeName}</h1><p>Ringkasan kinerja, kesehatan, dan arah keuangan bisnis Anda.</p></div>
         <div className={styles.heroArt} aria-hidden="true"/>
@@ -339,6 +358,9 @@ function FinanceWorkspace({kos,kosId,list,pickKos,ver,initial,initialView,initia
            section==='performance'?<FinancePerformance {...{data,kos,from,to}} {...perf} comparison={perf.performance.comparison} branch={appliedBranch} view={performanceView} onView={openPerformance} onDetail={performanceDetail}/>:
            section==='budget'?<FinanceBudgetPlanning {...{data,kos,from,to}} {...plan} branch={appliedBranch} view={budgetView} onView={k=>{if(BUDGET_VIEWS.some(([key])=>key===k)){setBudgetView(k);setDetail(null);}}} onDetail={budgetDetail}/>:
            section==='risk'?<FinanceHealthRisk {...{data,kos,from,to}} {...risk} branch={appliedBranch} view={riskView} onView={k=>{if(RISK_VIEWS.some(([key])=>key===k)){setRiskView(k);setDetail(null);}}} onDetail={riskDetail}/>:
+           isIntel?<FinanceIntelligence {...{data,kos,from,to,plan}} {...intelligence} branch={appliedBranch} forecast={plan.forecast} view={intelligenceView} onView={openIntelligence}
+             onNavigate={intelligenceNavigate} onDetail={(metric,date)=>{if(metric==='opex')metric='operating_expense';if(metric==='customer_concentration'||metric==='current_ratio'){riskDetail(metric);return;}if(SOURCE_METRICS.has(metric)||Object.hasOwn(SOURCE_COMPONENTS,metric))onDetail(metric,date);}}
+             onExport={handleExport} onReportPeriod={next=>{if(FINANCE_PERIODS.some(([key])=>key===next)){setPeriod(next);setDetail(null);}}} reportPeriod={period}/>:
            <FinanceSections section={section} data={data} {...model} onDetail={onDetail} onNavigate={navigate}/>}
       </>}
     </div>

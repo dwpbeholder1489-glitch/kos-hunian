@@ -8,6 +8,7 @@ import NavIcon from '@/components/NavIcon';
 import { Loading, Empty } from '@/components/ui';
 import { ModulePage, ModuleHero, ModuleTabs, ModuleNote } from '@/components/ModulePage';
 import { useFollowups, FollowupItem, fuStyles as s } from '@/components/Followup';
+import { canArea } from '@/lib/business';
 import { filterFollowups, sortFollowups } from '@/lib/followup';
 
 export default function PusatTindakLanjut() {
@@ -22,6 +23,7 @@ export default function PusatTindakLanjut() {
   return (
     <ModulePage>
       <ModuleHero title="Pusat Tindak Lanjut" desc="Rekomendasi otomatis dari data bisnis Anda untuk segera ditindaklanjuti." help="tindak-lanjut">
+        {canArea(kos,'finance')&&<Link href="/tindak-lanjut/keuangan" className="chip" style={{background:'#fff',color:'var(--brand)',textDecoration:'none'}}><NavIcon name="/finance" size={15}/> Tugas Keuangan</Link>}
         <Link href="/tindak-lanjut/riwayat" className="chip" style={{ background: '#fff', color: 'var(--brand)', textDecoration: 'none' }}><NavIcon name="/aktivitas" size={15} /> Riwayat tindak lanjut</Link>
       </ModuleHero>
       <ModuleTabs label="Saring tindak lanjut" value={tab} onChange={setTab}
