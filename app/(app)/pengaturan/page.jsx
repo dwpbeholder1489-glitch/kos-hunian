@@ -33,12 +33,22 @@ export default function Pengaturan() {
   const [cName, setCName] = useState('');
   const [cKind, setCKind] = useState('operasional');
   const [footer, setFooter] = useState(kos?.receipt_footer || '');
+  const [educationGeneral, setEducationGeneral] = useState(false);
   useEffect(() => {
-    const id = window.location.hash.slice(1);
-    if (!d.ready || !['cara-bayar','pendidikan'].includes(id)) return;
+    function routeHash() {
+      setEducationGeneral(['#profil-usaha','#profil-lembaga','#cara-bayar','#pesan'].includes(window.location.hash));
+    }
+    routeHash();
+    window.addEventListener('hashchange', routeHash);
+    return () => window.removeEventListener('hashchange', routeHash);
+  }, [kos?.id]);
+  useEffect(() => {
+    const hashId = window.location.hash.slice(1);
+    const id = hashId === 'profil-lembaga' ? 'profil-usaha' : hashId;
+    if (!d.ready || !['cara-bayar','profil-usaha'].includes(id)) return;
     const scroll = setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' }), 200);
     return () => clearTimeout(scroll);
-  }, [d.ready, kos?.id]);
+  }, [d.ready, kos?.id, educationGeneral]);
   if (!d.ready || !kos) return <Loading />;
   const isOwner = kos.owner_id === user?.id;
   const canEdit = canArea(kos, 'settings'); // pemilik & pengelola
@@ -74,8 +84,16 @@ export default function Pengaturan() {
   }
   async function logout() { await notifSignOut(); await supabase.auth.signOut(); router.replace('/masuk'); }
 
+  if (isEducation(kos) && !educationGeneral) {
+    return <ModulePage>
+      <EducationSettings key={kos.id} kosId={kos.id} kos={kos}
+        onSaved={settings => { setEducationSettings?.(kos.id,settings); loadKos(); bump(); }} />
+    </ModulePage>;
+  }
+
   return (
     <ModulePage>
+      {isEducation(kos) && <a href="#pendidikan" className="btn ghost">← Pengaturan Pendidikan</a>}
       <ModuleHero title="Pengaturan" art="pengaturan" help="pengaturan"
         desc={`Profil ${noun}, cara bayar, struk & pesan, jenis biaya, serta akun Anda.`}>
         <span className={moduleStyles.heroBtn}><PrinterManager kosId={kos.id} /></span>
@@ -86,8 +104,7 @@ export default function Pengaturan() {
         canArea(kos, 'settings') && { key: 'exp', label: 'Pusat Pengalaman', icon: '/pengalaman', href: '/pengalaman' },
         { key: 'akun', label: 'Akun & tampilan', icon: '/akun', href: '/akun' },
       ]} />
-      {isEducation(kos) && <EducationSettings key={kos.id} kosId={kos.id} onSaved={settings => { setEducationSettings?.(kos.id,settings); loadKos(); bump(); }} />}
-      <ModuleSection icon="/toko" title={<>Profil {noun}</>}>
+      <ModuleSection icon="/toko" title={<>Profil {noun}</>} id="profil-usaha">
         <Field label={`Nama ${noun}`}><input value={name} onChange={(e) => setName(e.target.value)} disabled={!canEdit} /></Field>
         <Field label="Alamat"><input value={addr} onChange={(e) => setAddr(e.target.value)} disabled={!canEdit} /></Field>
         {retail && <>

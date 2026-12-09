@@ -6,16 +6,31 @@ import NavIcon from '@/components/NavIcon';
 import { Field, toast } from '@/components/ui';
 import { supabase } from '@/lib/supabase';
 import { EDU_DEFAULTS, EDU_PRESETS, EDU_MODULES, mergeEducationSettings, applyEducationPreset } from '@/lib/education-settings.mjs';
+import { EducationAcademicPanel } from './EducationAcademicPanels';
+import { EducationAccessPanel } from './EducationAccessPanel';
 import styles from './EducationSettings.module.css';
 
 const CLASS_MODES = ['Kelompok','Privat 1:1','Rombongan belajar','Batch','Angkatan','Tim olahraga','Kelas online'];
 const SCHEDULE_MODES = ['Tetap','Fleksibel','Intensif'];
-const TABS = [
-  ['configuration', 'Konfigurasi', '/konfigurasi'],
-  ['modules', 'Modul', '/pengalaman'],
-  ['operations', 'Aturan Operasional', '/alur'],
-  ['personalization', 'Personalisasi', '/akun'],
+const SCREENS = {
+  type:{title:'Tipe Pendidikan & Program',tabs:[['configuration','Tipe Pendidikan'],['programs','Program'],['packages','Paket']]},
+  academic:{title:'Kurikulum & Penilaian',tabs:[['curriculum','Kurikulum'],['assessment','Penilaian'],['graduation','Kelulusan']]},
+  access:{title:'Peran, Akses & Portal',tabs:[['roles','Peran & Akses'],['portal','Portal Peserta'],['notifications','Notifikasi']]},
+};
+const HUB_TILES = [
+  ['Profil Lembaga','/aset','green','profile'],
+  ['Tipe Pendidikan','edu-layers','blue','type','configuration'],
+  ['Program & Paket','/barang','gold','type','programs'],
+  ['Kurikulum','edu-book','blue','academic','curriculum'],
+  ['Kriteria Kelulusan','edu-certificate','gold','academic','graduation'],
+  ['Tipe Penilaian','edu-attendance','blue','academic','assessment'],
+  ['Peran & Akses','edu-students','green','access','roles'],
+  ['Portal Peserta','/kasir','green','access','portal'],
+  ['Integrasi & Notifikasi','bell','gold','access','notifications'],
 ];
+const EMBEDDED_ACADEMIC = new Set(['programs','packages','curriculum','graduation']);
+const EMBEDDED_ACCESS = new Set(['roles','portal']);
+const PRESET_ICONS = { bimbel:'edu-book',privat:'/akun',renang:'edu-cap',bahasa:'message',musik:'play',olahraga:'trophy',kerja:'/bisnis',online:'/kasir',kustom:'/konfigurasi' };
 const LABELS = {
   participants:'Peserta', admissions:'Pendaftaran', programs:'Program & Paket', classes:'Kelas & Kelompok', schedule:'Jadwal & Sesi',
   instructors:'Pengajar', attendance:'Absensi', materials:'Materi Pembelajaran', evaluation:'Evaluasi & Progres',
@@ -26,7 +41,6 @@ const WEIGHTS = { attendance:'Kehadiran', assignments:'Tugas', exams:'Ujian', pr
 const TYPES = [
   ['text','Teks'], ['number','Angka'], ['date','Tanggal'], ['boolean','Ya / Tidak'],
 ];
-const PORTAL = { guardian:'Akses orang tua / wali', materials:'Tampilkan materi & tugas', grades:'Tampilkan nilai & progres', certificates:'Tampilkan sertifikat' };
 const DESCRIPTIONS = {
   participants:'Profil, status, dan riwayat peserta.', admissions:'Pendaftaran baru dan penempatan peserta.',
   programs:'Program pembelajaran, harga, dan paket.', classes:'Kapasitas, kelas privat, kelompok, dan angkatan.',
@@ -47,11 +61,6 @@ const DETAILS = [
   ['/catatan/sertifikat', 'Sertifikat & Kelulusan', 'Syarat dan desain sertifikat per program.', '/dokumen'],
   ['/pengajar', 'Pengajar & Honor', 'Tarif dan pengaturan honor masing-masing pengajar.', '/karyawan'],
   ['/catatan/tagihan', 'Tagihan & Pembayaran', 'Ketentuan penagihan yang sedang berjalan.', 'wallet'],
-];
-const ACCESS = [
-  ['/sdm', 'Peran & Akses', 'Kelola pengguna dan hak akses yang berlaku.', '/karyawan'],
-  ['/halaman', 'Portal & Branding', 'Atur identitas, logo, publikasi, dan tautan portal.', '/halaman'],
-  ['/chat', 'Komunikasi & Notifikasi', 'Kelola pengumuman dan percakapan.', 'message'],
 ];
 
 function entryValue(entry) {
@@ -79,9 +88,9 @@ function errorMessage(error) {
   return message || 'Tidak dapat terhubung. Coba lagi.';
 }
 
-function Panel({ title, children, hint }) {
+function Panel({ title, children, hint, icon }) {
   return <section className={styles.card}>
-    <h3>{title}</h3>
+    <h3>{icon && <NavIcon name={icon} size={22} />}{title}</h3>
     {hint && <p className={styles.hint}>{hint}</p>}
     {children}
   </section>;
@@ -115,12 +124,19 @@ function RouteLinks({ routes }) {
   </div>;
 }
 
-export default function EducationSettings({ kosId, onSaved }) {
+export default function EducationSettings({ kosId, kos, onSaved, onScreenChange }) {
   const prefix = useId();
   const request = useRef(0);
   const editingScope = useRef(kosId);
   const tabRefs = useRef([]);
-  const [selected, setSelected] = useState(TABS[0][0]);
+  const headingRef = useRef(null);
+  const hubTileRefs = useRef({});
+  const lastTileRef = useRef(null);
+  const navigateFocus = useRef(false);
+  const [screen, setScreen] = useState('hub');
+  const [selected, setSelected] = useState('configuration');
+  const [programCount, setProgramCount] = useState(null);
+  const [morePresets, setMorePresets] = useState(false);
   const [saved, setSaved] = useState(null);
   const [draft, setDraft] = useState(null);
   const [revision, setRevision] = useState(0);
@@ -154,6 +170,32 @@ export default function EducationSettings({ kosId, onSaved }) {
     return () => { ++request.current; };
   }, [kosId]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  useEffect(() => {
+    if (screen !== 'hub' || !kosId) return;
+    let active = true;
+    setProgramCount(null);
+    supabase.rpc('edu_catalog', {p_kos:kosId}).then(({data,error}) => {
+      if (active) setProgramCount(!error && Array.isArray(data?.programs) ? data.programs.length : null);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [screen,kosId]);
+
+  useEffect(() => {
+    if (!navigateFocus.current) return;
+    navigateFocus.current = false;
+    const node = screen === 'hub' ? (hubTileRefs.current[lastTileRef.current] ?? headingRef.current) : headingRef.current;
+    node?.focus({preventScroll:true});
+    document.getElementById('pendidikan')?.scrollIntoView({block:'start'});
+  }, [screen]);
+
+  function go(view, tab, from) {
+    if (from) lastTileRef.current = from;
+    navigateFocus.current = true;
+    if (tab) setSelected(tab);
+    setScreen(view);
+    onScreenChange?.(view);
+  }
+
   function edit(key, value) {
     setInfo(''); setProblem('');
     setDraft(prev => ({ ...prev, [key]: value }));
@@ -167,12 +209,12 @@ export default function EducationSettings({ kosId, onSaved }) {
     e.preventDefault();
     if (!dirty || !canEdit || saving || loading) return;
     if (totalWeight !== 0 && totalWeight !== 100) {
-      setSelected('operations');
+      go('academic','assessment');
       setProblem('Total bobot penilaian harus 100%, atau biarkan semua 0 jika tidak memakai bobot.');
       return;
     }
     if (draft.extra_fields?.some(field => (field.label?.trim()?.length ?? 0) < 2)) {
-      setSelected('personalization');
+      go('type','configuration');
       setProblem('Isi nama kolom tambahan minimal 2 karakter, atau hapus kolom kosong.');
       return;
     }
@@ -199,11 +241,11 @@ export default function EducationSettings({ kosId, onSaved }) {
 
   const dirty = draft && saved && JSON.stringify(draft) !== JSON.stringify(saved);
   const disabled = !canEdit || saving || loading;
-  const active = Object.entries(draft?.modules ?? {}).filter(([key, enabled]) => key !== 'inventory' && enabled).length;
+  const tabs = SCREENS[screen]?.tabs ?? [];
   const totalWeight = Object.values(draft?.weighting ?? {}).reduce((sum, n) => sum + Number(n), 0);
   const presets = toEntries(EDU_PRESETS, {});
   const features = toEntries(EDU_MODULES, LABELS);
-  const presetTitle = entryLabel(presets.find(([key]) => key === draft?.preset)?.[1], draft?.preset) || 'Kustom';
+  const visiblePresets = morePresets ? presets : presets.filter(([key],index) => index < 6 || key === draft?.preset);
 
   function previewPreset(value) {
     setProblem('');
@@ -230,13 +272,13 @@ export default function EducationSettings({ kosId, onSaved }) {
   }
 
   function chooseTab(index, e) {
-    const last = TABS.length - 1;
-    const next = e.key === 'ArrowRight' ? (index + 1) % TABS.length
-      : e.key === 'ArrowLeft' ? (index + last) % TABS.length
+    const last = tabs.length - 1;
+    const next = e.key === 'ArrowRight' ? (index + 1) % tabs.length
+      : e.key === 'ArrowLeft' ? (index + last) % tabs.length
         : e.key === 'Home' ? 0 : e.key === 'End' ? last : null;
     if (next === null) return;
     e.preventDefault();
-    setSelected(TABS[next][0]);
+    setSelected(tabs[next][0]);
     tabRefs.current[next]?.focus();
   }
 
@@ -248,47 +290,88 @@ export default function EducationSettings({ kosId, onSaved }) {
     <Field label={label} hint={hint}><input type="number" inputMode="numeric" value={draft[key] ?? ''} min={min} max={max}
       onChange={e => edit(key, e.target.value === '' ? '' : Number(e.target.value))} /></Field>;
 
-  return <section className={styles.section} id="pendidikan" aria-labelledby={prefix+'-title'}>
-    <header className={styles.hero}>
-      <div className={styles.heroIcon}><NavIcon name="/pengaturan" size={25} /></div>
-      <div><p>PRASARA · Pendidikan &amp; Pelatihan</p><h2 id={prefix+'-title'}>Pengaturan Pendidikan</h2>
-        <span>Sesuaikan cara belajar, modul, dan portal dengan jenis lembaga Anda.</span></div>
-    </header>
+  const hub = screen === 'hub';
+  const savedModules = saved?.modules ?? {};
+  const summary = [
+    ['Profil Lembaga',kos?.name && kos?.address ? 'Lengkap' : 'Perlu dilengkapi',Boolean(kos?.name && kos?.address)],
+    ['Program & Paket',savedModules.programs === false ? 'Nonaktif' : programCount === null ? '—' : `${programCount} program`,savedModules.programs !== false],
+    ['Kurikulum & Materi',savedModules.materials !== false ? 'Aktif' : 'Nonaktif',savedModules.materials !== false],
+    ['Penilaian & Kelulusan',savedModules.evaluation !== false && savedModules.certificates !== false ? 'Aktif' : savedModules.evaluation === false && savedModules.certificates === false ? 'Nonaktif' : 'Sebagian aktif',savedModules.evaluation !== false],
+    ['Portal Peserta',savedModules.participant_portal !== false ? 'Aktif' : 'Nonaktif',savedModules.participant_portal !== false],
+  ];
+  const panelProps = { kosId,kos,canEdit:canEdit && !saving && !loading };
+  const sectionId = prefix+'-title';
 
-    {loading && <p className={styles.info} role="status">Memuat pengaturan pendidikan…</p>}
+  return <section className={styles.section} id="pendidikan" aria-labelledby={sectionId}>
+    {hub ? <header className={styles.hero} data-preset={draft?.preset}>
+      <div className={styles.heroIcon}><NavIcon name="/pengaturan" size={31} /></div>
+      <div className={styles.heroText}>
+        <h2 id={sectionId} ref={headingRef} tabIndex={-1}>Pengaturan Pendidikan</h2>
+        <span>Konfigurasi pembelajaran, program, penilaian, sertifikat, dan portal peserta.</span>
+      </div>
+      <div className={styles.heroArt} aria-hidden="true" />
+    </header> : <header className={styles.subheader}>
+      <button type="button" aria-label="Kembali ke Pengaturan Pendidikan" onClick={() => go('hub')}><NavIcon name="prev" size={22} /></button>
+      <h2 id={sectionId} ref={headingRef} tabIndex={-1}>{SCREENS[screen].title}</h2>
+    </header>}
+
+    {loading && !draft && <p className={styles.info} role="status">Memuat pengaturan pendidikan…</p>}
     {!loading && !draft && <div className={styles.issue} role="alert">
       <span>{problem}</span><button type="button" onClick={load}>Coba lagi</button>
     </div>}
-    {draft && <>
-      <dl className={styles.summary}>
-        <div><dt>Preset</dt><dd>{presetTitle}</dd></div>
-        <div><dt>Modul dinyalakan</dt><dd>{active} modul</dd></div>
-        <div><dt>Metode belajar</dt><dd>{draft.methods?.join(', ') || 'Belum diatur'}</dd></div>
-      </dl>
+    {draft && hub && <>
+      <nav className={styles.hubTiles} aria-label="Pengaturan pendidikan">
+        {HUB_TILES.map(([label,icon,color,view,tab]) => view === 'profile'
+          ? <Link key={label} href="/pengaturan#profil-lembaga" data-color={color}><NavIcon name={icon} size={27} /><span>{label}</span></Link>
+          : <button key={label} type="button" data-color={color} ref={el => { hubTileRefs.current[label] = el; }} onClick={() => go(view,tab,label)}>
+            <NavIcon name={icon} size={27} /><span>{label}</span>
+          </button>)}
+      </nav>
+      <Panel title="Ringkasan Konfigurasi" icon="/konfigurasi">
+        <dl className={styles.summaryRows}>
+          {summary.map(([label,value,ok]) => <div key={label}>
+            <dt><span className={styles.summaryIcon} data-ok={ok}><NavIcon name={ok ? 'done' : 'info'} size={17} /></span>{label}</dt>
+            <dd><span data-ok={ok}>{value}</span></dd>
+          </div>)}
+        </dl>
+      </Panel>
+      {dirty && <div className={styles.issue}><span>Ada perubahan pengaturan yang belum disimpan.</span>
+        <button className="sm" type="button" onClick={() => go('type','configuration')}>Tinjau</button></div>}
+      <p className={styles.universal}>
+        <NavIcon name="info" size={25} /><span>Pengaturan ini bersifat universal untuk bimbel, kursus, pelatihan, akademi olahraga, workshop, dan pendidikan lainnya.</span>
+      </p>
       {!canEdit && <p className={styles.info}>Anda dapat melihat konfigurasi. Hanya pemilik bisnis yang dapat menyimpannya.</p>}
-      <div role="tablist" aria-label="Bagian pengaturan pendidikan" className={styles.tabs}>
-        {TABS.map(([id, label, icon], index) => <button type="button" key={id}
-          id={prefix+'-tab-'+id} role="tab" aria-selected={id === selected} aria-controls={prefix+'-panel-'+id}
-          tabIndex={id === selected ? 0 : -1} ref={el => { tabRefs.current[index] = el; }}
-          onClick={() => setSelected(id)} onKeyDown={e => chooseTab(index,e)}>
-          <NavIcon name={icon} size={17}/><span>{label}</span>
-        </button>)}
+    </>}
+
+    {draft && !hub && <>
+      {!canEdit && <p className={styles.info}>Hanya pemilik bisnis yang dapat menyimpan pengaturan.</p>}
+      <div role="tablist" aria-label={SCREENS[screen].title} className={styles.tabs}>
+        {tabs.map(([id,label],index) => <button type="button" key={id} id={prefix+'-tab-'+id} role="tab"
+          aria-selected={id === selected} aria-controls={prefix+'-panel-'+id} tabIndex={id === selected ? 0 : -1}
+          ref={el => { tabRefs.current[index] = el; }} onClick={() => setSelected(id)} onKeyDown={e => chooseTab(index,e)}>{label}</button>)}
       </div>
-      <form onSubmit={save} className={styles.form}>
-        <fieldset className={styles.fields} disabled={disabled}>
-          {TABS.map(([id]) => <div key={id} role="tabpanel" id={prefix+'-panel-'+id} aria-labelledby={prefix+'-tab-'+id} hidden={id !== selected}>
-            {id === selected && <div className={styles.panels}>
-              {id === 'configuration' && <>
-                <Panel title="Tipe Pendidikan & Preset" hint="Preset mengisi usulan pengaturan untuk lembaga ini; tidak mengubah transaksi dan riwayat belajar.">
+      <div role="tabpanel" id={prefix+'-panel-'+selected} aria-labelledby={prefix+'-tab-'+selected} className={styles.panels}>
+        {EMBEDDED_ACADEMIC.has(selected) && <EducationAcademicPanel key={selected} view={selected} {...panelProps} />}
+        {EMBEDDED_ACCESS.has(selected) && <EducationAccessPanel key={selected} view={selected} {...panelProps} draft={draft} edit={edit} toggleModule={toggleModule} />}
+        {selected === 'roles' && <EducationAccessPanel key="portal-under-roles" view="portal" {...panelProps} draft={draft} edit={edit} toggleModule={toggleModule} />}
+        <form onSubmit={save} className={styles.form}>
+          <fieldset className={styles.fields} disabled={disabled}>
+            <div className={styles.panels}>
+              {selected === 'configuration' && <>
+                <Panel title="Pilih Jenis Pendidikan" icon="edu-cap" hint="Tentukan model pembelajaran utama lembaga Anda tanpa mengubah riwayat belajar.">
                   <fieldset className={styles.nested}><legend className={styles.sr}>Pilih preset</legend>
-                    <div className={styles.presets}>{presets.map(([key, meta]) =>
+                    <div className={styles.presets} id={prefix+'-presets'}>{visiblePresets.map(([key, meta]) =>
                       <label className={styles.preset} key={key} data-active={draft.preset === key}>
+                        <NavIcon name={PRESET_ICONS[key] || 'edu-cap'} size={23} />
                         <input name={prefix+'-preset'} type="radio" checked={draft.preset === key} onChange={() => previewPreset(key)} />
                         <span><b>{entryLabel(meta, key)}</b>{meta?.description && <small>{meta.description}</small>}</span>
                       </label>)}</div>
                   </fieldset>
+                  <button type="button" className={styles.more} aria-expanded={morePresets} aria-controls={prefix+'-presets'} onClick={() => setMorePresets(value => !value)}>
+                    {morePresets ? 'Tampilkan lebih sedikit' : 'Lihat preset lainnya'}<NavIcon name="down" size={15} />
+                  </button>
                 </Panel>
-                <Panel title="Pengaturan Umum Pembelajaran" hint="Berlaku sebagai pengaturan awal; data program dan kelas yang sudah ada tidak diubah.">
+                <Panel title="Pengaturan Umum Pembelajaran" icon="/pengaturan" hint="Berlaku sebagai pengaturan awal; data program dan kelas yang sudah ada tidak diubah.">
                   <div className={styles.grid}>
                     {field('academic_period','Periode akademik',60,'Contoh: 2026/2027 · Semester 1')}
                     {select('learning_unit','Satuan pembelajaran',['Sesi','Pertemuan','Jam','Modul'])}
@@ -299,19 +382,7 @@ export default function EducationSettings({ kosId, onSaved }) {
                     <Options values={['Luring','Daring','Hybrid']} selected={draft.methods} onChange={value => edit('methods',value)} minSelected={1} />
                   </fieldset>
                 </Panel>
-              </>}
-
-              {id === 'modules' && <Panel title="Aktivasi Modul" hint="Menonaktifkan modul tidak menghapus data. Beberapa modul memerlukan data dari modul lain dan tetap mengikuti hak akses serta paket bisnis.">
-                <div className={styles.switches}>{features.map(([key, meta]) => {
-                  const unavailable = key === 'inventory' || meta?.available === false;
-                  return <Switch key={key} label={entryLabel(meta, LABELS[key] ?? key)} hint={DESCRIPTIONS[key]}
-                    checked={!unavailable && draft.modules?.[key] !== false} disabled={unavailable}
-                    onChange={enabled => toggleModule(key,enabled)} />;
-                })}</div>
-              </Panel>}
-
-              {id === 'operations' && <>
-                <Panel title="Pembayaran, Sesi & Pengajar" hint="Pilihan awal untuk pengaturan baru. Tarif, tagihan, dan jadwal lama tetap memakai data masing-masing.">
+                <Panel title="Pembayaran, Sesi & Pengajar" icon="wallet" hint="Pilihan awal untuk pengaturan baru. Tarif, tagihan, dan jadwal lama tetap memakai data masing-masing.">
                   <fieldset className={styles.nested}><legend>Metode pembayaran</legend>
                     <Options values={['Tunai',draft.payment_methods?.includes('Transfer Bank') ? 'Transfer Bank' : 'Transfer bank','QRIS','E-wallet','Lainnya']} selected={draft.payment_methods} onChange={value => edit('payment_methods',value)} minSelected={1} />
                   </fieldset>
@@ -323,27 +394,7 @@ export default function EducationSettings({ kosId, onSaved }) {
                   <Switch label="Izinkan sesi pengganti" hint="Berlaku untuk alur penjadwalan sesi baru." checked={draft.replacement_sessions}
                     onChange={value => edit('replacement_sessions',value)} />
                 </Panel>
-                <Panel title="Kurikulum & Penilaian" hint="Simpan preferensi lembaga di sini. Kelola materi, rubrik, dan syarat kelulusan per program melalui halaman terkait.">
-                  <div className={styles.grid}>
-                    {select('assessment_mode','Metode penilaian',['Angka','Rubrik','Kombinasi'])}
-                    {select('grading_scale','Skala nilai',['0–100','0–10','Huruf','Kompeten / Belum Kompeten'])}
-                  </div>
-                  <Switch label="Gunakan rubrik penilaian" checked={draft.rubric_enabled} onChange={value => edit('rubric_enabled',value)} />
-                  <fieldset className={styles.nested}><legend>Bobot penilaian (%)</legend>
-                    <div className={styles.grid}>{Object.entries(WEIGHTS).map(([key,label]) => <Field label={label} key={key}>
-                      <input type="number" inputMode="numeric" min="0" max="100" step="1" value={draft.weighting?.[key] ?? ''}
-                        onChange={e => edit('weighting',{ ...draft.weighting, [key]: e.target.value === '' ? '' : Number(e.target.value) })} />
-                    </Field>)}</div>
-                    <small className={totalWeight === 100 ? styles.good : styles.bad}>Total bobot: {totalWeight}% · {totalWeight === 0 ? 'belum digunakan' : 'harus 100%'}</small>
-                  </fieldset>
-                </Panel>
-                <Panel title="Atur Operasional yang Sedang Berjalan" hint="Tautan ini membuka modul utama PRASARA, tanpa menyalin datanya.">
-                  <RouteLinks routes={[['/catatan/materi_tugas','Kurikulum & Materi','Kelola level, bab, materi, dan tugas.', '/layanan'], ...DETAILS]} />
-                </Panel>
-              </>}
-
-              {id === 'personalization' && <>
-                <Panel title="Istilah & Formulir" hint="Gunakan istilah yang familiar bagi lembaga Anda. Perubahan tidak mengganti nama atau identitas peserta.">
+                <Panel title="Istilah & Formulir" icon="edu-registration" hint="Gunakan istilah yang familiar bagi lembaga Anda. Perubahan tidak mengganti nama atau identitas peserta.">
                   <div className={styles.grid}>
                     {field('participant_label','Sebutan peserta',32,'Contoh: Siswa')}
                     {field('instructor_label','Sebutan pengajar',32,'Contoh: Tutor')}
@@ -368,29 +419,64 @@ export default function EducationSettings({ kosId, onSaved }) {
                   <button type="button" className="sm" disabled={(draft.extra_fields?.length ?? 0) >= 12}
                     onClick={() => edit('extra_fields',[...(draft.extra_fields ?? []), {key:'kolom_'+(globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36)+Math.random().toString(36).slice(2)).replaceAll('-','').slice(0,12), label:'', kind:'text', required:false}])}>+ Tambah Kolom</button>
                 </Panel>
-                <Panel title="Peran, Akses & Portal">
-                  <RouteLinks routes={ACCESS} />
-                  <div className={styles.switches}>{Object.entries(PORTAL).map(([key,label]) => <Switch key={key} label={label}
-                    checked={draft.portal?.[key] !== false} onChange={enabled => edit('portal',{ ...draft.portal, [key]:enabled })} />)}</div>
-                  <Switch label="Notifikasi pendidikan" hint="Jeda pengingat sesi dan notifikasi pengumuman internal; jangan ubah pesan manual." checked={draft.notifications}
-                    onChange={enabled => edit('notifications', enabled)} />
+              </>}
+              {['curriculum','assessment'].includes(selected) && <>
+                <Panel title="Pengaturan Penilaian" icon="edu-attendance" hint="Gunakan pengaturan bawaan lembaga. Penilaian yang sudah tersimpan tidak berubah.">
+                  <div className={styles.grid}>
+                    {select('assessment_mode','Metode penilaian',['Angka','Rubrik','Kombinasi'])}
+                    {select('grading_scale','Skala nilai',['0–100','0–10','Huruf','Kompeten / Belum Kompeten'])}
+                  </div>
+                  <Switch label="Gunakan rubrik penilaian" checked={draft.rubric_enabled} onChange={value => edit('rubric_enabled',value)} />
+                  <fieldset className={styles.nested}><legend>Bobot penilaian (%)</legend>
+                    <div className={styles.grid}>{Object.entries(WEIGHTS).map(([key,label]) => <Field label={label} key={key}>
+                      <input type="number" inputMode="numeric" min="0" max="100" step="1" value={draft.weighting?.[key] ?? ''}
+                        onChange={e => edit('weighting',{ ...draft.weighting, [key]: e.target.value === '' ? '' : Number(e.target.value) })} />
+                    </Field>)}</div>
+                    <small className={totalWeight === 100 ? styles.good : styles.bad}>Total bobot: {totalWeight}% · {totalWeight === 0 ? 'belum digunakan' : 'harus 100%'}</small>
+                  </fieldset>
+                </Panel>
+                <Panel title="Evaluasi per Program" icon="edu-progress">
+                  <RouteLinks routes={[DETAILS[3] || ['/catatan/evaluasi','Evaluasi & Progres','Kelola penilaian peserta.','edu-progress']]} />
                 </Panel>
               </>}
-            </div>}
-          </div>)}
-        </fieldset>
+              {selected === 'roles' && <details className={styles.moduleDrawer}>
+                <summary><NavIcon name="/pengalaman" size={22} /> <b>Aktivasi Modul</b><NavIcon name="down" size={16} /></summary>
+                <p className={styles.hint}>Menonaktifkan modul tidak menghapus data. Beberapa modul memerlukan data dari modul lain dan tetap mengikuti hak akses serta paket bisnis.</p>
+                <div className={styles.switches}>{features.map(([key, meta]) => {
+                  const unavailable = key === 'inventory' || meta?.available === false;
+                  return <Switch key={key} label={entryLabel(meta, LABELS[key] ?? key)} hint={DESCRIPTIONS[key]}
+                    checked={!unavailable && draft.modules?.[key] !== false} disabled={unavailable}
+                    onChange={enabled => toggleModule(key,enabled)} />;
+                })}</div>
+              </details>}
+              {selected === 'notifications' && <>
+                <Panel title="Pengaturan Notifikasi" icon="bell" hint="Pilih apakah pengingat pendidikan dan pengumuman internal dapat dikirim dari sistem.">
+                  <Switch label="Notifikasi pendidikan" hint="Jeda pengingat sesi dan notifikasi pengumuman internal; tidak mengubah pesan manual."
+                    checked={draft.notifications} onChange={enabled => edit('notifications',enabled)} />
+                </Panel>
+                <Panel title="Integrasi & Komunikasi" icon="/integrasi">
+                  <RouteLinks routes={[
+                    ['/chat','Pengumuman Pendidikan','Kelola pesan dan pengumuman untuk peserta.', 'message'],
+                    ['/catatan/sesi','Jadwal & Pengingat','Atur pengingat sesi yang akan datang.', 'calendar'],
+                    ['/integrasi','Integrasi Bisnis','Buka pengaturan integrasi PRASARA.', '/integrasi'],
+                  ]} />
+                </Panel>
+              </>}
+            </div>
+          </fieldset>
         {problem && <div className={styles.issue} role="alert"><span>{problem}</span>
           <button type="button" className="sm" disabled={saving || loading} onClick={() =>
             (!dirty || window.confirm('Muat ulang pengaturan dari server? Perubahan yang belum disimpan akan dibuang.')) && load()
           }>Muat ulang</button>
         </div>}
         {info && <p className={styles.info} role="status">{info}</p>}
-        {canEdit && <div className={styles.footer}>
-          <span>{dirty ? 'Ada perubahan belum disimpan.' : 'Tidak ada perubahan.'}</span>
+        {canEdit && (dirty || ['configuration','curriculum','assessment','roles','portal','notifications'].includes(selected)) && <div className={styles.footer}>
+          {dirty && <span>Ada perubahan belum disimpan.</span>}
           <div>{dirty && <button type="button" className="ghost" disabled={disabled} onClick={resetDraft}>Batal</button>}
             <button type="submit" className="primary" disabled={disabled || !dirty}>{saving ? 'Menyimpan…' : 'Simpan Pengaturan'}</button></div>
         </div>}
-      </form>
+        </form>
+      </div>
     </>}
   </section>;
 }

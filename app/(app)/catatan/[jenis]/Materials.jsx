@@ -131,7 +131,7 @@ export default function Materials() {
   </ModulePage>;
 }
 
-function ChapterForm({initial,programs,onClose,onSave}) {
+export function ChapterForm({initial,programs,onClose,onSave}) {
   const {kosId}=useKos();
   const [data,setData]=useState({program_id:'',title:'',level:'',position:1,outcome:'',prerequisite:'',...initial});
   const [busy,setBusy]=useState(false);
@@ -156,7 +156,7 @@ function ChapterForm({initial,programs,onClose,onSave}) {
   </Sheet>;
 }
 
-function LessonForm({initial,catalog,onClose,onSave,permittedKinds=kinds}) {
+export function LessonForm({initial,catalog,onClose,onSave,permittedKinds=kinds}) {
   const {kosId,bump}=useKos();
   const [id,setId]=useState(initial.id||null);
   const [data,setData]=useState({...blank,...Object.fromEntries(Object.entries(initial).filter(([,v])=>v!=null))});

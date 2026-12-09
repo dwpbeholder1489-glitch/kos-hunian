@@ -106,8 +106,8 @@ begin
   end if;
 
   if jsonb_typeof(cfg->'portal') is distinct from 'object'
-     or exists(select 1 from jsonb_each(cfg->'portal') e where e.key not in ('guardian','materials','grades','certificates') or jsonb_typeof(e.value)<>'boolean')
-     or not ((cfg->'portal') ?& array['guardian','materials','grades','certificates']) then
+     or exists(select 1 from jsonb_each(cfg->'portal') e where e.key not in ('registration','guardian','materials','grades','certificates') or jsonb_typeof(e.value)<>'boolean')
+     or not ((cfg->'portal') ?& array['registration','guardian','materials','grades','certificates']) then
     raise exception 'Pengaturan akses portal tidak valid';
   end if;
   if jsonb_typeof(cfg->'weighting') is distinct from 'object'
@@ -182,7 +182,8 @@ language sql stable security definer set search_path='' as $$
   left join public.edu_settings s using(kos_id)
   where w.kos_id is not null
     and private.edu_setting_enabled(w.kos_id,'modules','public_portal')
-    and private.edu_setting_enabled(w.kos_id,'modules','admissions');
+    and private.edu_setting_enabled(w.kos_id,'modules','admissions')
+    and private.edu_setting_enabled(w.kos_id,'portal','registration');
 $$;
 revoke all on function public.edu_admission_settings(text) from public,anon,authenticated;
 grant execute on function public.edu_admission_settings(text) to anon,authenticated,service_role;

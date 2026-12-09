@@ -1,0 +1,31 @@
+.stack { display:grid; gap:12px; }
+.card { background:var(--card,#fff); color:var(--ink,#132920); border:1px solid var(--line,#dce6df); border-radius:16px; padding:0; overflow:hidden; }
+.card header { display:flex; gap:10px; align-items:flex-start; background:linear-gradient(110deg,#eef8ef,#f6faf7); color:#0e6133; padding:13px 15px; }
+.card header svg { flex:none; }
+.card h3 { font-size:.96rem; line-height:1.3; margin:0; color:#123522; }
+.card header p { color:#38604b; font-size:.78rem; margin:4px 0 0; }
+.roles { margin:0; padding:0; list-style:none; }
+.roles li + li { border-top:1px solid var(--line,#e3eae6); }
+.roleRow { padding:9px 14px; display:flex; align-items:center; min-height:56px; gap:10px; color:inherit; text-decoration:none; }
+a.roleRow:is(:hover,:focus-visible) { background:#eff8ef; }
+.roleIcon { width:30px; height:30px; display:grid; place-items:center; color:#17813c; background:#ebf7ed; border-radius:9px; flex:none; }
+.roleIcon[data-tone="blue"] { color:#116aaf; background:#edf5fe; }
+.roleIcon[data-tone="gold"] { color:#91640b; background:#fff7de; }
+.roleText { flex:1; min-width:0; overflow-wrap:anywhere; }
+.roleText b,.switchRow b { display:block; font-size:.85rem; }
+.roleText small,.switchRow small { display:block; margin-top:3px; font-size:.72rem; color:var(--muted,#506657); }
+.badge { background:#eaf6ec; border-radius:20px; padding:3px 8px; min-width:27px; font-size:.74rem; text-align:center; color:#175d2b; font-weight:700; }
+.switchRow { display:flex; align-items:center; gap:13px; justify-content:space-between; padding:10px 14px; min-height:48px; border-bottom:1px solid var(--line,#e3eae6); cursor:pointer; }
+.switchRow:has(input:disabled) { opacity:.78; cursor:not-allowed; }
+.switchRow input { appearance:none; flex:none; width:37px; height:22px; min-height:0; margin:0; padding:0; outline-offset:3px; border:1px solid #8a9c92; border-radius:999px; background:#a5b1a9; cursor:inherit; }
+.switchRow input::before { content:""; display:block; width:16px; height:16px; margin:2px; border-radius:50%; background:#fff; transition:transform .16s ease; }
+.switchRow input:checked { background:#0b762d; border-color:#0b762d; }
+.switchRow input:checked::before { transform:translateX(15px); }
+.message { margin:9px 14px 12px; color:var(--muted,#526657); font-size:.75rem; }
+.message button,.urlArea button { padding:5px 9px; min-height:34px; font-size:.75rem; }
+.urlArea { padding:10px 14px 14px; font-size:.78rem; }
+.urlArea .message { margin:0 0 7px; }
+.urlRow,.linkRow { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.urlRow input { flex:1 0 150px; min-width:0; font-size:inherit; min-height:38px; }
+.linkRow { margin-top:8px; }
+@media (prefers-reduced-motion:reduce) { .switchRow input::before { transition:none; } }

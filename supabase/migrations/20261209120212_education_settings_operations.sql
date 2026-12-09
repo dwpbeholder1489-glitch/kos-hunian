@@ -42,7 +42,7 @@ $body$;
 
   src:=pg_get_functiondef('public.edu_admission_photo_prepare(text,uuid,text,integer)'::regprocedure);
   if strpos(src,'if workspace is null or')=0 then raise exception 'Periksa pendaftaran foto'; end if;
-  execute replace(src,'if workspace is null or','if workspace is null or not private.edu_setting_enabled(workspace,''modules'',''admissions'') or');
+  execute replace(src,'if workspace is null or','if workspace is null or not private.edu_setting_enabled(workspace,''modules'',''admissions'') or not private.edu_setting_enabled(workspace,''portal'',''registration'') or');
 
   src:=pg_get_functiondef('public.edu_comm_dispatch()'::regprocedure);
   if strpos(src,'and edu_ready(kos_id)')=0 or strpos(src,'and edu_ready(e.kos_id)')=0 then
