@@ -12,6 +12,8 @@ import {SRC,srcHref} from '@/lib/journalSource';
 import {FINANCE_SECTIONS,FINANCE_METRICS,METRIC_RATIO_KEYS,deriveFinance,knownNumber,budgetRows,buildFinanceIntelligence,formatFinanceNumber,financeExport} from '@/lib/finance-workspace.mjs';
 import {FinanceOverview} from './FinanceOverview';
 import {FinanceSections} from './FinanceSections';
+import {ACCOUNTING_VIEWS,FinanceAccountingCenter} from './FinanceAccountingCenter';
+import {accountingExport,collectAccounting} from '@/lib/finance-accounting.mjs';
 import {FinanceStatementsViews} from './FinanceStatementsViews';
 import {FinanceStatementHub,useStatementReview} from './FinanceStatementHub';
 import {STATEMENT_VIEWS,statementDerived,statementExport} from '@/lib/finance-statements.mjs';
@@ -57,12 +59,13 @@ export default function FinancePage(){
   const search=useSearchParams();
   if(!kos||!kosId)return <Loading/>;
   if(!pathAllowed(kos,'/finance'))return <div className="empty"><h2>Keuangan tidak tersedia</h2><p>Hubungi pemilik bisnis untuk akses Pembukuan.</p></div>;
-  return <FinanceWorkspace key={kosId} {...{kos,kosId,list,pickKos,ver}} initial={search.get('m')} initialView={search.get('view')} initialStatement={search.get('report')}/>;
+  return <FinanceWorkspace key={kosId} {...{kos,kosId,list,pickKos,ver}} initial={search.get('m')} initialView={search.get('view')} initialStatement={search.get('report')} initialAccounting={search.get('accounting')}/>;
 }
-function FinanceWorkspace({kos,kosId,list,pickKos,ver,initial,initialView,initialStatement}){
+function FinanceWorkspace({kos,kosId,list,pickKos,ver,initial,initialView,initialStatement,initialAccounting}){
   const [section,setSection]=useState(()=>FINANCE_SECTIONS.some(([k])=>k===initial)?initial:'overview');
   const [month,setMonth]=useState(()=>today().slice(0,7));
   const [period,setPeriod]=useState('month');
+  const [accountingView,setAccountingView]=useState(()=>ACCOUNTING_VIEWS.some(([k])=>k===initialAccounting)?initialAccounting:'home');
   const [statementView,setStatementView]=useState(()=>isStatementView(initialStatement)?initialStatement:'home');
   const [share,setShare]=useState(null);
   const statementFocus=useRef(null);
@@ -167,13 +170,20 @@ function FinanceWorkspace({kos,kosId,list,pickKos,ver,initial,initialView,initia
     if(!data||exportLock.current||section==='statements'&&reviewState.loading)return;
     exportLock.current=true;setBusy(format);
     try{
-      const isStatement=section==='statements';
-      const report=isStatement?statementExport(data,{from,to,business:kos.name,branch:branchLabel,review:reviewState.review,validation:reviewState.validation}):financeExport(data,{from,to},kos.name,branchLabel);
+      const isStatement=section==='statements',isAccounting=section==='accounting';
+      let report;
+      if(isAccounting){
+        const args={p_kos:kosId,p_from:from,p_to:to,p_branch:appliedBranch||null};
+        const page=(kind,offset)=>supabase.rpc('finance_accounting_read',{...args,p_view:kind,p_filter:kind==='trial'?'after':'all',p_offset:offset});
+        const [journal,trial,diagnostics]=await Promise.all([collectAccounting(page,'journal'),
+          data.advanced?collectAccounting(page,'trial'):null,supabase.rpc('finance_accounting_diagnostics',args)]);
+        report=accountingExport({business:kos.name,branch:branchLabel,from,to,journal,trial,diagnostics:diagnostics.data});
+      }else report=isStatement?statementExport(data,{from,to,business:kos.name,branch:branchLabel,review:reviewState.review,validation:reviewState.validation}):financeExport(data,{from,to},kos.name,branchLabel);
       const ext=format==='xlsx'?'xlsx':'pdf';
       const file=ext==='pdf'?await (await import('@/lib/pdfExport')).makePdf(report):(await import('@/lib/xlsx')).makeXlsx(report.sheets);
-      const {error:limit}=await supabase.rpc('export_take',{p_kos:kosId,p_kind:(isStatement?'prasara_statements_':'prasara_finance_')+ext});
+      const {error:limit}=await supabase.rpc('export_take',{p_kos:kosId,p_kind:(isStatement?'prasara_statements_':isAccounting?'prasara_accounting_':'prasara_finance_')+ext});
       if(limit)throw limit;
-      const name=(isStatement?'PRASARA-Statements-':'PRASARA-Finance-')+from+'_'+to+'.'+ext;
+      const name=(isStatement?'PRASARA-Statements-':isAccounting?'PRASARA-Accounting-':'PRASARA-Finance-')+from+'_'+to+'.'+ext;
       if(format==='prepare')setShare({name,blob:file,url:URL.createObjectURL(file),key:shareKey});
       else (await import('@/lib/zip')).download(file,name);
     }catch(e){toast(e?.message||'Ekspor gagal. Coba kembali.');}finally{exportLock.current=false;setBusy('');}
@@ -238,7 +248,8 @@ function FinanceWorkspace({kos,kosId,list,pickKos,ver,initial,initialView,initia
             {statementView!=='home'&&<FinanceStatementsViews key={statementView} view={statementView} data={data} onDetail={onDetail} onView={openStatement} validation={reviewState.validation}/>}
             <FinanceStatementHub kos={kos} kosId={kosId} from={from} to={to} month={effectiveMonth} branch={appliedBranch} view={statementView} onView={openStatement} report={data} reviewState={reviewState}
              prepared={share?.key===shareKey?share:null} onPrepare={()=>handleExport('prepare')} onClear={()=>setShare(null)} preparing={Boolean(busy)||reviewState.loading}/>
-          </>:<FinanceSections section={section} data={data} {...model} onDetail={onDetail} onNavigate={navigate}/>}
+          </>:section==='accounting'?<FinanceAccountingCenter {...{kos,kosId,from,to,data,onDetail}} branch={appliedBranch} view={accountingView} onView={setAccountingView} revision={requestKey} onPosted={()=>setLoadKey(x=>x+1)}/>:
+           <FinanceSections section={section} data={data} {...model} onDetail={onDetail} onNavigate={navigate}/>}
       </>}
     </div>
     {data&&detail?.openKey===requestKey&&<FinanceDetail key={detail.metric+':'+detail.from+':'+detail.to+':'+(detail.account??'')+':'+(detail.statementScope??'')} {...{detail,kosId,branch:appliedBranch,kos}} onClose={()=>setDetail(null)}/>}
