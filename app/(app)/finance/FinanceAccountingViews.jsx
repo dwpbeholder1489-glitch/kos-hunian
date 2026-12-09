@@ -45,9 +45,10 @@ function Source({kos,row}){
  return href&&pathAllowed(kos,href.split('?')[0])?<Link className={s.trace} href={href}>Lihat sumber: {SRC[type]??'transaksi'} ↗</Link>:null;
 }
 function Table({head,type,children,footer,title}){
- return <div className={s.scroll}><table aria-label={title} className={s.table+' '+(s[type+'Table']??'')}>
-   <thead><tr>{head.map(([k,number])=><th className={number?s.number:undefined} scope="col" key={k}>{k}</th>)}</tr></thead>
-   <tbody>{children}</tbody>{footer&&<tfoot>{footer}</tfoot>}
+ const ledger=type==='ledger';
+ return <div className={s.scroll}><table aria-label={title} role={ledger?'table':undefined} className={s.table+' '+(s[type+'Table']??'')}>
+   <thead role={ledger?'rowgroup':undefined}><tr role={ledger?'row':undefined}>{head.map(([k,number])=><th role={ledger?'columnheader':undefined} className={number?s.number:undefined} scope="col" key={k}>{k}</th>)}</tr></thead>
+   <tbody role={ledger?'rowgroup':undefined}>{children}</tbody>{footer&&<tfoot>{footer}</tfoot>}
  </table></div>;
 }
 function Journal({rows,kos,onAuthor,onReverse,rpcArgs,onDetail}){
@@ -95,6 +96,22 @@ function Chart({rows,label,whole}){
  </section>;
 }
 
+function LedgerRow({day,description,journal,source,debit,credit,balance}){
+ return <tr role="row" className={s.ledgerRow}>
+  <td role="cell" className={s.ledgerDate}><time dateTime={day??undefined}>{date(day)}</time></td>
+  <td role="cell" className={s.ledgerDescription}>
+   <div>{description}</div>
+   {(journal||source)&&<div className={s.ledgerMeta}>
+    {journal&&journal!==description&&<small className={s.ref}>{journal}</small>}{source}
+   </div>}
+  </td>
+  {[['Debit',debit,true],['Kredit',credit,true],['Saldo',balance,false]].map(([label,value,zeroDash])=>
+   <td role="cell" key={label} className={s.number+' '+s.ledgerAmount+' '+(label==='Saldo'?(sig(value)??''):'')} data-amount={label}>
+    <span className={s.ledgerAmountLabel} aria-hidden="true">{label}</span>
+    <span className={s.ledgerAmountValue}>{money(value,zeroDash)}</span>
+   </td>)}
+ </tr>;
+}
 function Ledger({selected,accounts,rows,kos,from,to,model,offset,setCode}){
  const focus=accounts.find(a=>String(a.code)===String(selected))??model.account??{};
  const opening=one(model.opening,model.opening_balance);
@@ -113,10 +130,10 @@ function Ledger({selected,accounts,rows,kos,from,to,model,offset,setCode}){
   </div>
   <div className={s.columns}>
    <section className={s.panel}><Table title={'Mutasi buku besar '+name} head={[[ 'Tanggal' ],[ 'Uraian' ],['Debit',true],['Kredit',true],['Saldo',true]]} type="ledger">
-    {offset===0&&<tr><td>{date(from)}</td><td>Saldo Awal</td><td className={s.number}>{empty}</td><td className={s.number}>{empty}</td><td className={s.number}>{money(opening)}</td></tr>}
-    {rows.map((row,i)=><tr key={rowId(row,i)}><td>{date(points[i].date)}</td><td>
-      {row.description??row.memo??row.number??'Jurnal'}{row.number&&<small className={s.ref}>{row.number}</small>}<Source {...{row,kos}}/>
-     </td><td className={s.number}>{money(row.debit,true)}</td><td className={s.number}>{money(row.credit,true)}</td><td className={s.number+' '+(sig(points[i].balance)??'')}>{money(points[i].balance)}</td></tr>)}
+    {offset===0&&<LedgerRow day={from} description="Saldo Awal" debit={0} credit={0} balance={opening}/>}
+    {rows.map((row,i)=><LedgerRow key={rowId(row,i)} day={points[i].date}
+      description={row.description??row.memo??row.number??'Jurnal'} journal={row.number} source={row.source_id?<Source {...{row,kos}}/>:null}
+      debit={row.debit} credit={row.credit} balance={points[i].balance}/>)}
    </Table>{!rows.length&&<p className={s.helper}>Tidak ada mutasi pada cakupan ini.</p>}</section>
    <Chart label={name} rows={[...(offset===0&&n(opening)!=null?[{date:from,balance:opening}]:[]),...points]} whole={offset===0&&!model.has_more&&!model.next_offset}/>
   </div>
