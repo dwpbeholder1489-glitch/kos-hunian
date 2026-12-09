@@ -1,214 +1,203 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Sheet } from '@/components/ui';
-import { angka, rp } from '@/lib/format';
-import { parseVoiceSale, voiceSaleChoices, readVoiceResults, joinVoiceParts } from '@/lib/kasir-voice.mjs';
+import { rp, angka } from '@/lib/format';
+import { interpretSmartVoice, voiceAliasKey } from '@/lib/kasir-smart-match.mjs';
+import SmartVoicePanel from './SmartVoicePanel';
+import useSmartVoiceCapture from './useSmartVoiceCapture';
 import styles from './kasir.module.css';
 
-const errors = {
-  'not-allowed': 'Mikrofon tidak diizinkan. Izinkan di pengaturan browser atau ketik perintah.',
-  'service-not-allowed': 'Pengenalan suara tidak diizinkan di browser ini. Ketik perintah di bawah.',
-  'audio-capture': 'Mikrofon tidak tersedia. Ketik perintah di bawah.',
-  'no-speech': 'Ucapan belum terdengar. Coba lagi atau ketik perintah.',
-  network: 'Pengenalan suara tidak dapat terhubung. Ketik perintah di bawah.',
-};
+const MAX_HISTORY = 35;
+const MAX_ALIASES = 70;
+const formatProfileKey = scope => 'prasara.smartVoice.v1.' + scope;
+const actionLabels = {add:'Masuk keranjang',subtract:'Jumlah dikurangi',remove:'Dihapus',unit:'Satuan diubah','set-qty':'Jumlah diperbarui',price:'Harga diperbarui'};
 
-export default function VoiceSale({ products, units, priceOf, onAdd, onManualSearch, disabled }) {
-  const [open, setOpen] = useState(false);
-  const [listening, setListening] = useState(false);
-  const [phrase, setPhrase] = useState('');
-  const [fragment, setFragment] = useState('');
-  const [manual, setManual] = useState(false);
-  const [review, setReview] = useState(null);
-  const [notice, setNotice] = useState('');
-  const capture = useRef(null);
-  const timer = useRef(null);
-  const quiet = useRef(null);
-  const stopWait = useRef(null);
-  const finish = useRef(null);
+export default function VoiceSale({products,units,cart,thumbs,scope,summary,priceOf,onAction,onUndo:undo,onCloseToCart,onManualSearch,disabled}) {
+  const [open,setOpen] = useState(false);
+  const [notice,setNotice] = useState('');
+  const [lastText,setLastText] = useState('');
+  const [review,setReview] = useState(null);
+  const [foundKey,setFoundKey] = useState(null);
+  const [history,setHistory] = useState([]);
+  const [canUndo,setCanUndo] = useState(false);
+  const trigger = useRef(null);
+  const pending = useRef(null);
   const live = useRef(null);
+  const profile = useRef({history:[],aliases:{}});
 
-  const cancel = () => {
-    const previous = capture.current;
-    capture.current = null;
-    clearTimeout(timer.current);
-    clearTimeout(quiet.current);
-    clearTimeout(stopWait.current);
-    finish.current = null;
-    if (previous) try { previous.abort(); } catch {}
+  const persist = next => {
+    profile.current = next;
+    setHistory(next.history);
+    try { localStorage.setItem(formatProfileKey(scope), JSON.stringify(next)); } catch {}
   };
-  useEffect(() => cancel, []);
+
   useEffect(() => {
-    if (disabled) {
-      cancel();
-      setOpen(false);
-      setListening(false);
-    }
-  }, [disabled]);
+    let saved;
+    try { saved=JSON.parse(localStorage.getItem(formatProfileKey(scope))); } catch {}
+    const h=Array.isArray(saved?.history)?saved.history.filter(x=>x && typeof x.text==='string').slice(0,MAX_HISTORY):[];
+    const a=saved?.aliases && typeof saved.aliases==='object' && !Array.isArray(saved.aliases) ? saved.aliases : {};
+    profile.current={history:h,aliases:a};
+    setHistory(h);
+  }, [scope]);
 
-  const close = () => {
-    cancel();
-    setOpen(false);
-    setListening(false);
-    setReview(null);
-    setNotice('');
-    setPhrase('');
-    setFragment('');
-    setManual(false);
+  const interpret = text => interpretSmartVoice(text,{products,units,cart,aliases:profile.current.aliases});
+  const capture = useSmartVoiceCapture({
+    enabled:!disabled && open,
+    onNotice:setNotice,
+    canSubmit:text => {
+      if (pending.current?.choices?.length) {
+        const terms=voiceAliasKey(text).replace(/^yang /,'').split(' ').filter(Boolean);
+        if (terms.length && pending.current.choices.filter(c=>terms.every(t=>voiceAliasKey(c.product.name+' '+c.unit?.name).split(' ').includes(t))).length===1) return true;
+      }
+      const result=interpret(text);
+      if (pending.current?.incomplete && pending.current.query) {
+        const joined=interpret(pending.current.query+' '+text);
+        if (joined.action==='add' && joined.qty>0 && !joined.incomplete && joined.choices?.some(c=>pending.current.choices.some(p=>p.product.id===c.product.id))) return true;
+      }
+      return result.incomplete !== true && (result.kind !== 'error' || result.incomplete === false);
+    },
+    onCommand:text => live.current?.(text),
+  });
+
+  const setPending = value => { pending.current=value; setReview(value); };
+  const close = (restore = true) => {
+    capture.reset();
+    setOpen(false); setPending(null); setNotice(''); setLastText(''); setFoundKey(null); setCanUndo(false);
+    if (restore) requestAnimationFrame(() => trigger.current?.focus({preventScroll:true}));
+  };
+  useEffect(() => {
+    if (disabled && open) close(false);
+  }, [disabled,open]);
+
+  const record = (text, choice, result, action, query, explicit) => {
+    const label=choice.product.name;
+    const unit=result.line?.unit || choice.line?.unit || choice.unit?.name || '';
+    const qty=Number(result.qty) || 0;
+    const price=Number(result.line?.price ?? choice.line?.price) || 0;
+    const entry={id:globalThis.crypto?.randomUUID?.() || Date.now()+'.'+Math.random(),text,label,qty,unit,price,action,at:new Date().toISOString()};
+    let nextAliases=profile.current.aliases;
+    const key=query ? voiceAliasKey(query) : '';
+    if (explicit && action==='add' && key && key.length<=100 && !['__proto__','constructor','prototype'].includes(key)) {
+      const prev=Object.hasOwn(nextAliases,key)?nextAliases[key]:null;
+      nextAliases=Object.fromEntries([...Object.entries(nextAliases).filter(([k])=>k!==key),[key,{productId:choice.product.id,unit,count:prev?.productId===choice.product.id?Math.min(9,(Number(prev.count)||0)+1):1}]].slice(-MAX_ALIASES));
+    }
+    persist({history:[entry,...profile.current.history].slice(0,MAX_HISTORY),aliases:nextAliases});
   };
 
-  const pick = (choice, qty) => {
-    const product = products.find(p => p.id === choice.product.id);
-    const unit = units.find(u => u.product_id === choice.product.id && u.name === choice.unit.name);
-    if (disabled || !product || !unit || Number(unit.qty) !== Number(choice.unit.qty) || !(priceOf(unit, qty) > 0)) {
-      setNotice('Barang, satuan, atau harga tidak tersedia. Periksa katalog atau pilih barang lain.');
+  const apply = (result, choice, text, explicit = false) => {
+    if (!choice?.product) return;
+    if (result.action==='add' && !(result.qty>0)) {
+      setPending({...result,choices:[choice]});
+      setNotice('Produknya sudah dipilih. Sebut jumlah dan satuannya, misalnya “tiga pcs”.');
       return;
     }
-    onAdd(product, unit, qty);
-    close();
+    const changed=onAction({action:result.action,...choice,qty:result.qty});
+    if (!changed?.ok) { setNotice(changed?.message || 'Keranjang belum berubah.'); return; }
+    setPending(null);
+    setFoundKey(changed.line?.key || null);
+    setCanUndo(Boolean(changed.undo?.keys?.length));
+    const label=actionLabels[result.action] || 'Keranjang diperbarui';
+    setNotice(changed.warning ? label + '. ' + changed.warning : (result.corrected ? 'Dikoreksi ke ' + choice.product.name + ' · ' : '') + label + '.');
+    record(text,choice,changed,result.action,result.query,explicit);
   };
 
-  live.current = (value) => {
-    if (disabled) return;
-    setPhrase(value);
-    const command = parseVoiceSale(value);
-    const result = voiceSaleChoices(command, products, units);
-    setReview(result.choices.length ? {...result, qty:command.qty} : null);
-    setNotice({
-      invalid: 'Perintah belum lengkap. Tambahkan nama barang, jumlah, dan satuan yang belum terbaca.',
-      unknown: 'Belum ada nama yang cocok. Sebut merek atau varian sesuai katalog.',
-      unit: 'Satuan itu tidak terdaftar untuk barang yang cocok. Coba satuan lain.',
-      choose: 'Ada beberapa barang atau satuan yang mungkin cocok. Pilih yang benar.',
-    }[result.kind] || '');
-    if (result.kind === 'unique') pick(result.choices[0], command.qty);
+  const pick = choice => {
+    const r=pending.current;
+    if (r) apply(r,choice,r.text || lastText,true);
   };
 
-  const start = (prefix = '') => {
-    cancel();
-    setOpen(true);
-    setPhrase(prefix);
-    setFragment('');
-    setManual(false);
-    setReview(null);
-    setNotice('');
-    setListening(false);
-    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!Recognition) {
-      setNotice('Browser ini belum bisa mendengarkan langsung. Ketuk mikrofon keyboard untuk mendikte atau ketik perintah.');
-      setManual(true);
+  live.current = text => {
+    if (!open || disabled || !String(text).trim()) return;
+    const t=String(text).trim();
+    setLastText(t);
+    let r=interpret(t);
+    const prev=pending.current;
+    if (r.kind==='search') {
+      const search=interpret(r.query);
+      if (search.choices?.length) {
+        setPending({...search,text:t});
+        setNotice('Pilih produk, lalu sebut jumlah dan satuannya jika ingin menambahkan.');
+      } else {
+        setPending(null);
+        setNotice(search.message || 'Produk belum ditemukan di katalog.');
+      }
       return;
     }
-    try {
-      const recognition = new Recognition();
-      recognition.lang = 'id-ID';
-      recognition.continuous = true;
-      recognition.interimResults = true;
-      recognition.maxAlternatives = 1;
-      let final = '';
-      let stopping = false;
-      capture.current = recognition;
-      setListening(true);
-
-      const complete = () => {
-        if (capture.current !== recognition) return;
-        cancel();
-        setListening(false);
-        const value = joinVoiceParts(prefix, final);
-        if (!value) {
-          setNotice('Belum ada ucapan yang terbaca. Coba lagi atau ketik perintah.');
-          return;
-        }
-        setPhrase(value);
-        if (!parseVoiceSale(value)) {
-          setFragment(value);
-          setNotice('Ucapan belum lengkap. Ketuk Lanjutkan ucapan dan sebut bagian yang belum terbaca, atau ulang dari awal.');
-          return;
-        }
-        live.current?.(value);
-      };
-
-      const stop = () => {
-        if (capture.current !== recognition || stopping) return;
-        stopping = true;
-        clearTimeout(quiet.current);
-        stopWait.current = setTimeout(complete, 1500);
-        try { recognition.stop(); } catch { complete(); }
-      };
-      finish.current = stop;
-
-      recognition.onspeechstart = () => clearTimeout(quiet.current);
-      recognition.onresult = event => {
-        if (capture.current !== recognition) return;
-        const result = readVoiceResults(event.results);
-        final = result.final;
-        setPhrase(joinVoiceParts(prefix, result.display));
-        clearTimeout(quiet.current);
-        if (!stopping && !result.hasInterim && parseVoiceSale(joinVoiceParts(prefix, final))) {
-          // Allow a natural pause between the name, quantity, and unit before accepting.
-          quiet.current = setTimeout(stop, 1250);
-        }
-      };
-      recognition.onerror = event => {
-        if (capture.current !== recognition) return;
-        if (event.error === 'no-speech' && (prefix || final)) {
-          complete();
-          return;
-        }
-        cancel();
-        setListening(false);
-        const partial = joinVoiceParts(prefix, final);
-        setPhrase(partial);
-        if (partial && !parseVoiceSale(partial)) setFragment(partial);
-        setNotice(errors[event.error] || 'Suara tidak dapat dibaca. Coba lagi atau ketik perintah.');
-      };
-      recognition.onend = complete;
-      recognition.start();
-      if (capture.current === recognition) timer.current = setTimeout(stop, 15000);
-    } catch {
-      cancel();
-      setListening(false);
-      setNotice('Mikrofon tidak dapat dibuka. Ketik perintah di bawah.');
+    if (r.kind==='total') {
+      setNotice('Total belanja ' + rp(summary.total) + (summary.pending ? ' sebelum promo terkonfirmasi.' : summary.estimated ? ' (perkiraan, promo dikonfirmasi saat bayar).' : '.'));
+      return;
     }
+    if (r.kind==='cancel') { setPending(null); setNotice('Pilihan dibatalkan. Keranjang tidak berubah.'); return; }
+    if (r.kind==='confirm') {
+      if (!prev?.choices?.length) { setNotice('Belum ada pilihan yang perlu dikonfirmasi.'); return; }
+      const idx = r.index ?? (prev.choices.length === 1 ? 0 : -1);
+      const selected=prev.choices[idx];
+      if (!selected) { setNotice('Sebut nomor pilihan, misalnya “pilih nomor dua”.'); return; }
+      apply(prev,selected,prev.text || t,true);
+      return;
+    }
+    if (prev?.choices?.length===1 && !(prev.qty>0) && /^[\d\s\p{L}]+$/u.test(t)) {
+      const chosen=prev.choices[0];
+      const expected=interpret(chosen.product.name+' '+t);
+      const choice=expected.choices?.find(c=>c.product.id===chosen.product.id);
+      if (expected.qty>0 && choice && expected.choices.filter(c=>c.product.id===chosen.product.id).length===1) {
+        apply({...expected,query:prev.query,action:prev.action},choice,prev.text || t,true);
+        return;
+      }
+    }
+    if (prev?.incomplete && prev.action==='add' && prev.query && (r.kind==='error' || r.incomplete || !r.query || r.query.split(' ').length<=2)) {
+      const stitched=interpret(prev.query+' '+t);
+      const overlaps=stitched.choices?.some(c=>prev.choices.some(p=>p.product.id===c.product.id));
+      if (stitched.action==='add' && stitched.qty>0 && !stitched.incomplete && overlaps) r=stitched;
+    }
+    if ((r.kind==='error' || r.incomplete) && prev?.choices?.length) {
+      const words=voiceAliasKey(t).replace(/^yang /,'').split(' ').filter(Boolean);
+      const narrowed=prev.choices.filter(c=>words.length && words.every(w=>voiceAliasKey(c.product.name+' '+c.unit?.name).split(' ').includes(w)));
+      if (narrowed.length===1) { apply(prev,narrowed[0],prev.text || t,true); return; }
+    }
+    if (r.kind==='resolved') apply(r,r.choices[0],t);
+    else if (r.kind==='suggestions') {
+      setPending({...r,text:t});
+      setNotice(r.message || 'Ada beberapa kecocokan. Pilih di layar atau sebut nomor pilihan.');
+    } else {
+      setPending(null);
+      setNotice(r.message || 'Belum menemukan perintah lengkap. Sebut barang, jumlah, dan satuan.');
+    }
+  };
+
+  const line=cart.find(c=>c.key===foundKey);
+  const product=line && products.find(p=>p.id===line.product_id);
+  const unit=line && units.find(u=>u.product_id===line.product_id && u.name===line.unit);
+  const found=product && unit ? {product,unit,line} : null;
+  const adjust=(action,selected,extras={}) => {
+    if (!selected) return;
+    const r=onAction({action,...selected,...extras});
+    if (!r?.ok) { setNotice(r?.message || 'Keranjang belum berubah.'); return; }
+    setFoundKey(r.line?.key || null);
+    setCanUndo(Boolean(r.undo?.keys?.length));
+    setNotice(r.warning || (actionLabels[action] || 'Keranjang diperbarui') + '.');
   };
 
   return <>
-    <button type="button" className={styles.voiceMic} aria-label="Tambah barang dengan suara"
-      title="Tambah dengan suara" disabled={disabled} onClick={() => start()}>
+    <button type="button" className={styles.voiceMic} ref={trigger} aria-label="Tambah barang dengan suara"
+      title="Smart Voice Cashier" disabled={disabled} onClick={() => { setOpen(true); setNotice(''); }}>
       <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3" /><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3m-3 0h6" /></svg>
     </button>
-    {open && !disabled && <Sheet title="Tambah dengan suara" onClose={close}>
-      <p className="small muted">Sebut satu barang, jumlah, dan satuan. Contoh: “Kecap Sedaap merah tiga pcs”.</p>
-      <p className="small muted">Browser atau perangkat menangani pengenalan suara dan mungkin memprosesnya secara online. PRASARA tidak menyimpan rekaman.</p>
-      {listening
-        ? <button type="button" onClick={() => finish.current?.()}>Selesai bicara</button>
-        : <div className={styles.voiceButtons}>
-          {fragment && !manual && <button type="button" className="primary" onClick={() => start(fragment)}>Lanjutkan ucapan</button>}
-          <button type="button" onClick={() => start()}>Dengarkan lagi</button>
-          {!manual && <button type="button" onClick={() => setManual(true)}>Ketik manual</button>}
-        </div>}
-      {listening && <p role="status">Sedang mendengarkan… Selesaikan satu perintah.</p>}
-      {!manual && phrase && <p className="small">Terdengar: <b>{phrase}</b></p>}
-      {notice && <p role="status">{notice}</p>}
-      {manual && <form onSubmit={event => { event.preventDefault(); cancel(); setListening(false); live.current?.(phrase); }}>
-        <label htmlFor="kasir-voice-command" className="small">Perintah</label>
-        <input id="kasir-voice-command" value={phrase} maxLength={160} placeholder="Contoh: Kecap Sedaap merah 3 pcs"
-          onChange={event => { cancel(); setListening(false); setPhrase(event.target.value); setFragment(''); setReview(null); setNotice(''); }} />
-        <div className={styles.voiceButtons}>
-          <button type="submit" className="primary" disabled={!phrase.trim()}>Jalankan perintah</button>
-          <button type="button" onClick={() => { onManualSearch(parseVoiceSale(phrase)?.name || phrase.trim()); close(); }}>Buka pencarian biasa</button>
-        </div>
-      </form>}
-      {review && <div className={styles.voiceOptions} aria-label="Pilihan barang">
-        {review.choices.slice(0,12).map(choice => {
-          const price = priceOf(choice.unit, review.qty);
-          return <button key={choice.product.id + '|' + choice.unit.name} type="button" disabled={!(price > 0)}
-            onClick={() => pick(choice, review.qty)}>
-            <b>{choice.product.name}</b><small>{angka(review.qty)} {choice.unit.name} · {price > 0 ? rp(price) + '/' + choice.unit.name : 'Harga belum diisi'}</small>
-          </button>;
-        })}
-        {review.choices.length > 12 && <small>Sebut nama atau varian yang lebih spesifik untuk mempersempit pilihan.</small>}
-      </div>}
-    </Sheet>}
+    {open && !disabled && <SmartVoicePanel
+      listening={capture.listening} supported={capture.supported}
+      transcript={capture.listening ? capture.transcript || lastText : lastText || capture.transcript} notice={notice}
+      history={history} found={found} review={review} cartSummary={summary}
+      thumbs={thumbs} units={units} priceOf={priceOf} canUndo={canUndo}
+      onToggleListen={() => capture.listening ? capture.stop() : capture.start()}
+      onClose={() => close()} onFinish={() => {close(false);onCloseToCart();}}
+      onManualSearch={text => {capture.stop();onManualSearch(text || pending.current?.query || lastText);close(false);}}
+      onText={text => {capture.stop();live.current?.(text);}}
+      onPick={pick}
+      onQty={(option,qty)=>adjust('set-qty',option,{qty})}
+      onUnit={(option,target)=>adjust('unit',option,{unit:target})}
+      onPrice={(option,price)=>adjust('price',option,{price})}
+      onAddMore={option=>adjust('add',option,{qty:1})}
+      onUndo={()=>{const result=undo();setCanUndo(false);setNotice(result?.ok?'Perubahan terakhir diurungkan.':result?.message || 'Keranjang sudah berubah.');}}
+    />}
   </>;
 }

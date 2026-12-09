@@ -20,6 +20,7 @@ import PageHelp from '@/components/PageHelp';
 import NavIcon from '@/components/NavIcon';
 import styles from './kasir.module.css';
 import VoiceSale from './VoiceSale';
+import { changeSmartCart, undoSmartCart, smartCartKey } from '@/lib/kasir-smart-cart.mjs';
 import detailStyles from './cart-detail.module.css';
 import LokasiBar from '@/components/LokasiBar';
 import ListThumb, { useThumbs } from '@/components/media/ListThumb';
@@ -83,7 +84,9 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
   const [antre, setAntre] = useState(false);
   const [err, setErr] = useState(null);
   const [q, setQ] = useState('');
-  const [voiceUndo, setVoiceUndo] = useState(null);
+  const voiceUndo = useRef(null);
+  const voiceCart = useRef([]);
+  const [voiceCheckoutSummary, setVoiceCheckoutSummary] = useState(null);
   const searchInput = useRef(null);
   const searchBurst = useRef('');
   // Search rerenders as keys arrive. Allow a longer gap here because a burst must match a catalog code.
@@ -94,6 +97,7 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
   }, []);
   const [tier, setTier] = useState('ecer');
   const [cart, setCart] = useState([]);
+  voiceCart.current = cart;
   const [cartRestored, setCartRestored] = useState(false);
   const [lead, setLead] = useState(null); // permintaan halaman bisnis yang sedang diproses {id, number, name, phone}
   const [done, setDone] = useState(null);
@@ -215,7 +219,7 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
     return list;
   }, [d, q, catF, sort]);
 
-  const clearAll = () => { setVoiceUndo(null); setCartOpen(false); setCart([]); setLead(null); setContact(''); setDiscount(''); setNote(''); };
+  const clearAll = () => { voiceUndo.current=null; setCartOpen(false); setCart([]); setLead(null); setContact(''); setDiscount(''); setNote(''); };
   // Tahan: keranjang disimpan di daftar tunggu perangkat ini, kasir bisa melayani pembeli berikutnya
   const hold = () => {
     if (!cart.length) return toast('Keranjang kosong — tidak ada yang ditahan.');
@@ -224,7 +228,7 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
     clearAll(); toast('Transaksi ditahan. Buka lagi lewat tombol Ditahan.');
   };
   const resume = (h) => {
-    setVoiceUndo(null);
+    voiceUndo.current=null;
     const rest = held.filter((x) => x.id !== h.id);
     if (cart.length) { const c = contact ? d?.contacts.find((x) => x.id === contact) : null; rest.unshift({ id: uid(), at: new Date().toISOString(), cart, tier, lead, contact, discount, note, label: c?.name || lead?.name || '' }); }
     saveHeld(rest); setCart(h.cart || []); setTier(h.tier || 'ecer'); setLead(h.lead || null); setContact(h.contact || ''); setDiscount(h.discount || ''); setNote(h.note || ''); setSheet(null);
@@ -234,7 +238,7 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
   // Pintasan keyboard (laptop): F2 pelanggan · F3 diskon · F4 catatan · F5 tahan · F6 riwayat · F10 bayar
   const keyRef = useRef(null);
   keyRef.current = (e) => {
-    if (scanOpen || e.defaultPrevented) return;
+    if (scanOpen || e.defaultPrevented || document.querySelector('[data-smart-voice]')) return;
     const map = { F2: () => setSheet('cust'), F3: () => cart.length && setCmd({ k: 'disc', n: Date.now() }), F4: () => setSheet('note'), F5: hold, F6: () => { window.location.href = '/penjualan'; }, F10: () => cart.length && setCmd({ k: 'pay', n: Date.now() }) };
     if (map[e.key] && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); map[e.key](); }
   };
@@ -286,27 +290,44 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
     else toast(`+${angka(step)} ${u.name} ${p.name}`);
     return key;
   };
-  const voicePrice = (unit, n) => {
-    const line = cart.find(c => c.product_id === unit.product_id && c.unit === unit.name);
+  const voicePrice = (unit, n=1) => {
+    const line = voiceCart.current.find(c => c.product_id === unit.product_id && c.unit === unit.name);
     if (line && !line.auto) return Number(line.price);
     return quantityPrice(d, unit, Number(line?.qty || 0) + n, tier, contact);
   };
-  const voiceAdd = (product, unit, quantity) => {
-    const existing = cart.find(c => c.product_id === product.id && c.unit === unit.name);
-    const before = Number(existing?.qty || 0);
-    const key = add(product, unit, quantity);
-    setVoiceUndo({ key, before, after:Math.round((before + quantity) * 1000) / 1000, quantity, product:product.name, unit:unit.name });
-  };
-  const undoVoiceAdd = () => {
-    if (!voiceUndo) return;
-    const {key,before,after} = voiceUndo;
-    if (cart.find(c => c.key === key)?.qty !== after) {
-      setVoiceUndo(null);
-      return toast('Jumlah sudah berubah. Sesuaikan langsung di keranjang.');
+  const repriceVoice = rows => reprice(rows,d,tier,contact || null);
+  const voiceAction = (command) => {
+    const product = d.products.find(p => p.id === command.product?.id);
+    const unit = d.units.find(u => u.product_id === product?.id && u.name === command.unit?.name);
+    const result = changeSmartCart(voiceCart.current,{...command,product,unit},{
+      priceOf:(target,n)=>quantityPrice(d,target,n,tier,contact),reprice:repriceVoice,policy:d.policy,
+    });
+    if (result.ok) {
+      voiceCart.current=result.cart;
+      voiceUndo.current=result.undo;
+      setCart(result.cart);
+      if (result.line) setSelectedUnits(current=>({...current,[product.id]:result.line.unit}));
     }
-    setCart(current => reprice(current.flatMap(c => c.key !== key || c.qty !== after ? [c] : before > 0 ? [{...c,qty:before}] : []),d,tier,contact || null));
-    setVoiceUndo(null);
-    toast('Penambahan lewat suara diurungkan.');
+    return result;
+  };
+  const voiceUndoAction = () => {
+    const next=undoSmartCart(voiceCart.current,voiceUndo.current,repriceVoice);
+    voiceUndo.current=null;
+    if (!next) return {ok:false,message:'Keranjang sudah berubah. Sesuaikan dari daftar barang.'};
+    voiceCart.current=next;
+    setCart(next);
+    return {ok:true};
+  };
+  const voiceSummaryKey=smartCartKey(cart,tier,contact,d.autoWholesale)+String(discount);
+  const voiceSummaryBase=Math.max(0,cart.reduce((sum,c)=>sum+Math.round(c.qty*c.price),0)-parseRp(discount));
+  const voiceSummary={
+    count:cart.reduce((sum,c)=>sum+Number(c.qty),0),
+    total:voiceCheckoutSummary?.key===voiceSummaryKey ? voiceCheckoutSummary.total : voiceSummaryBase,
+    pending:!d.offline && cart.length>0 && (voiceCheckoutSummary?.key!==voiceSummaryKey || voiceCheckoutSummary.pending),
+    estimated:cart.length>0 && Boolean(d.offline || (voiceCheckoutSummary?.key===voiceSummaryKey && voiceCheckoutSummary.estimated)),
+  };
+  const reviewVoiceCart=()=>{
+    if (voiceCart.current.length) setCmd({k:'voice-review',n:Date.now()});
   };
 
   // Cari barang dari kode (barcode utama, barcode tambahan, atau SKU) — tanpa menambah ke keranjang.
@@ -464,7 +485,8 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
       <div className={styles.search} data-guide-target="pos-search">
         <div className={styles.searchField} data-filled={q !== ''} data-voice="true">
           <label className="pos-q"><input ref={searchInput} type="search" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={scanSearchKey} onBlur={searchWedge.reset} placeholder="Cari produk (nama, kode, atau barcode)…" aria-label="Cari barang" /></label>
-          <VoiceSale products={d.products} units={d.units} priceOf={voicePrice} onAdd={voiceAdd}
+          <VoiceSale products={d.products} units={d.units} cart={cart} thumbs={thumbs} scope={accountKey}
+            priceOf={voicePrice} summary={voiceSummary} onAction={voiceAction} onUndo={voiceUndoAction} onCloseToCart={reviewVoiceCart}
             onManualSearch={(term) => { setCatF(''); setQ(term); }}
             disabled={Boolean(sheet || scanOpen || quickNew || cartOpen || done)} />
           {q !== '' && <button type="button" className={styles.clearSearch} aria-label="Hapus teks pencarian"
@@ -494,10 +516,6 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
             }} />
         </div>
       </div>
-      {voiceUndo && cart.find(c => c.key === voiceUndo.key)?.qty === voiceUndo.after && <div className={styles.voiceFeedback}>
-        <span role="status">Ditambahkan: {angka(voiceUndo.quantity)} {voiceUndo.unit} {voiceUndo.product}</span>
-        <button type="button" className="sm" onClick={undoVoiceAdd}>Urungkan</button>
-      </div>}
       <div className={styles.filters}>
         <b>{angka(shown.length)} Produk</b>
         <select value={sort} onChange={(event) => setSort(event.target.value)} aria-label="Urutkan produk">
@@ -552,7 +570,7 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
     </div>
   );
 
-  const panelProps = { onNote: () => setSheet('note'), onScan: () => { setCartOpen(false); prepareScanSound(); setScanOpen(true); }, kos, kosId, d, tier, cart, setCart, lead, contact, setContact, discount, setDiscount, note, setNote, cmd, thumbs, cartOpen, setCartOpen, mobile: !desk, keyboard, onHold: hold, reloadContacts: load, offline: d.offline,
+  const panelProps = { onNote: () => setSheet('note'), onScan: () => { setCartOpen(false); prepareScanSound(); setScanOpen(true); }, kos, kosId, d, tier, cart, setCart, lead, contact, setContact, discount, setDiscount, note, setNote, cmd, thumbs, cartOpen, setCartOpen, mobile: !desk, keyboard, onHold: hold, reloadContacts: load, offline: d.offline, onVoiceSummary:setVoiceCheckoutSummary,
     onDone: (r) => { clearAll(); setDone(r); setSeq((x) => x + 1); if (!r.offline) { setLastSale(r.id); try { localStorage.setItem(lastKey(accountKey), r.id); } catch {} } load(); } };
   const emptyPanel = (
     <aside className="pos-cart panel" data-guide-target="pos-cart" aria-label="Keranjang">
@@ -640,7 +658,7 @@ function PosIcon({ n }) {
   return <svg className="pos-ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{P[n]}</svg>;
 }
 
-function Checkout({ kos, kosId, d, tier, cart, setCart, lead, contact, setContact, discount, setDiscount, note, setNote, cmd, thumbs, cartOpen, setCartOpen, mobile, keyboard, onHold, onDone, reloadContacts, offline, onNote, onScan }) {
+function Checkout({ kos, kosId, d, tier, cart, setCart, lead, contact, setContact, discount, setDiscount, note, setNote, cmd, thumbs, cartOpen, setCartOpen, mobile, keyboard, onHold, onDone, reloadContacts, offline, onNote, onScan, onVoiceSummary }) {
   const { session } = useKos();
   const [offReason, setOffReason] = useState('');   // offline: alasan diskon di atas batas (dicatat untuk pemilik)
   const [payOpen, setPayOpen] = useState(false);  // lembar Pembayaran (cara bayar, uang diterima, simpan)
@@ -665,7 +683,7 @@ function Checkout({ kos, kosId, d, tier, cart, setCart, lead, contact, setContac
   const [busy, setBusy] = useState(false);
   const [txId] = useState(uid);
   const [split, setSplit] = useState({ tunai: '', transfer: '', kasbon: '' });   // bayar campuran
-  const [promo, setPromo] = useState({ total: 0, items: [] });   // promo otomatis: dihitung server, di sini hanya pratinjau
+  const [promo, setPromo] = useState({ total: 0, items: [], cartKey: null });   // promo otomatis: dihitung server, di sini hanya pratinjau
   const [promoBusy, setPromoBusy] = useState(false);
   // baris berharga otomatis tidak mengirim harga (server memakai harga resmi → ikut promo); harga yang diubah manual dikirim & tidak ikut promo
   const lineOut = (c) => ({ product_id: c.product_id, unit: c.unit, qty: c.qty, ...(c.auto ? (d.autoWholesale ? { auto_wholesale: true } : {}) : { price: c.price }), ...(splitSerials(c.serials).length ? { serials: splitSerials(c.serials) } : {}) });
@@ -677,7 +695,7 @@ function Checkout({ kos, kosId, d, tier, cart, setCart, lead, contact, setContac
   // Pilih pelanggan → harga dasar ikut daftar harganya (bila ada)
   // Harga otomatis selalu mengikuti pelanggan terpilih — juga untuk barang yang ditambahkan setelahnya (panel bayar laptop tetap terbuka)
   useEffect(() => { const r = reprice(cart, d, tier, contact || null); if (r.some((x, i) => x.price !== cart[i].price)) setCart(r); }, [contact, cart, d, tier]);
-  const cartKey = JSON.stringify(cart.map((c) => [c.product_id, c.unit, c.qty, c.auto ? null : c.price])) + tier + (contact || '') + String(d.autoWholesale);
+  const cartKey = smartCartKey(cart,tier,contact,d.autoWholesale);
   useEffect(() => {
     if (offline || !cart.length || cart.some((c) => !(c.qty > 0))) { setPromo({ total: 0, items: [] }); setPromoBusy(false); return undefined; }
     const controller = new AbortController();
@@ -687,7 +705,7 @@ function Checkout({ kos, kosId, d, tier, cart, setCart, lead, contact, setContac
       const { data, error } = await supabase.rpc('promo_preview', { p_kos: kosId, p_tier: tier, p_lines: cart.map(lineOut), ...(contact ? { p_contact: contact } : {}) }).abortSignal(controller.signal);
       if (controller.signal.aborted) return;
       setPromoError(Boolean(error));
-      setPromo(error || !data ? { total: 0, items: [] } : { total: Number(data.total) || 0, items: data.items || [] });
+      setPromo(error || !data ? { total: 0, items: [], cartKey } : { total: Number(data.total) || 0, items: data.items || [], cartKey });
       setPromoBusy(false);
     }, 350);
     return () => { clearTimeout(t); controller.abort(); };
@@ -710,6 +728,15 @@ function Checkout({ kos, kosId, d, tier, cart, setCart, lead, contact, setContac
   const disc = parseRp(discount);
   const pro = Math.min(promo.total, sub);
   const total = Math.max(0, sub - pro - disc);
+  useEffect(() => {
+    const pending=!offline && (promo.cartKey!==cartKey || promoBusy);
+    onVoiceSummary?.({
+      key:cartKey+String(discount),
+      total:pending || offline ? Math.max(0,sub-disc) : total,
+      pending,
+      estimated:Boolean(offline || promoError),
+    });
+  }, [onVoiceSummary,cartKey,discount,promo.cartKey,promoBusy,promoError,offline,sub,disc,total]);
   const notaAmt = nota ? Math.min(Number(nota.balance) || 0, total) : 0;
   const due = total - notaAmt;   // sisa yang dibayar dengan cara bayar biasa
   // Bayar campuran: bagian tunai/transfer/kasbon harus berjumlah sama dengan total
@@ -811,6 +838,7 @@ function Checkout({ kos, kosId, d, tier, cart, setCart, lead, contact, setContac
     if (!cmd?.n || cmd.n === cmd0.current) return;
     cmd0.current = cmd.n;
     if (cmd.k === 'pay') { if (payOpen) pay(); else openPayment(); }
+    if (cmd.k === 'voice-review') { if (mobile) setCartOpen(true); else openPayment(); }
     if (cmd.k === 'disc') { if (mobile) setCartOpen(true); setDiscOpen(true); setTimeout(() => discRef.current?.focus(), 120); }
   }, [cmd?.n]);
 
