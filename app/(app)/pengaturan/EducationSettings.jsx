@@ -322,7 +322,7 @@ export default function EducationSettings({ kosId, kos, onSaved, onScreenChange 
     {draft && hub && <>
       <nav className={styles.hubTiles} aria-label="Pengaturan pendidikan">
         {HUB_TILES.map(([label,icon,color,view,tab]) => view === 'profile'
-          ? <Link key={label} href="/pengaturan#profil-lembaga" data-color={color}><NavIcon name={icon} size={27} /><span>{label}</span></Link>
+          ? <a key={label} href="#profil-lembaga" data-color={color}><NavIcon name={icon} size={27} /><span>{label}</span></a>
           : <button key={label} type="button" data-color={color} ref={el => { hubTileRefs.current[label] = el; }} onClick={() => go(view,tab,label)}>
             <NavIcon name={icon} size={27} /><span>{label}</span>
           </button>)}
