@@ -126,3 +126,34 @@ test('split or one-letter-off Mocafrio text yields only a reviewed product',()=>
   }
   assert.equal(view('cokelat tanpa merek',null,{products:goodDay,signatures:{}}).kind,'none');
 });
+
+test('hybrid raw cosine candidates are preserved before OCR filtering and isolated to active catalogue',()=>{
+  const result=view('KECAP MANIS SEDAP ORIGINAL MERAH 77 G',red,{hybrid:{vectorAvailable:true,matches:[
+    {productId:'green',distance:.05},{productId:'red',distance:.19},{productId:'other-business',distance:0},
+    {productId:'inactive',distance:0},
+  ]}});
+  assert.equal(result.kind,'suggestions');
+  assert.deepEqual(result.rawTop.map(row=>row.productId),['green','red']);
+  assert.equal(result.choices[0].productId,'red');
+  assert.equal(result.rawTop[0].similarity,.95);
+});
+
+test('hybrid can propose five visual neighbors without OCR, but never auto-adds on visuals alone',()=>{
+  const catalogue=Array.from({length:7},(_,id)=>({id:`p${id}`,name:`Produk Kemasan ${id}`}));
+  const raw=view('',red,{products:catalogue,signatures:{},hybrid:{vectorAvailable:true,calibration:{validated:true,minimum:.8,margin:.05},
+    matches:catalogue.map((p,i)=>({productId:p.id,distance:.02+i*.09}))}});
+  assert.equal(raw.kind,'suggestions');
+  assert.deepEqual(raw.choices.map(c=>c.productId),catalogue.slice(0,5).map(p=>p.id));
+});
+
+test('learned views improve suggestions but only corroborated catalogue score and validated margin can auto-add',()=>{
+  const options={vectorAvailable:true,indexComplete:true,calibration:{validated:true,minimum:.8,margin:.08},matches:[
+    {productId:'red',distance:.09,learnedDistance:.01},{productId:'green',distance:.23},
+  ]};
+  const scan=hybrid=>view('KECAP MANIS SEDAP ORIGINAL MERAH 77 GR',red,{hybrid});
+  assert.equal(scan(options).kind,'certain');
+  assert.equal(scan({...options,calibration:null}).kind,'suggestions');
+  assert.equal(scan({...options,matches:[{productId:'red',learnedDistance:.001},{productId:'green',distance:.23}]}).kind,'suggestions');
+  assert.equal(scan({...options,matches:[{productId:'red',distance:.09},{productId:'green',distance:.11}]}).kind,'suggestions');
+  assert.equal(view('Sedaap',null,{signatures:{},hybrid:{}}).kind,'suggestions');
+});

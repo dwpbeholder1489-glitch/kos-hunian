@@ -8,3 +8,5 @@ out
 /public/ocr-v6/
 
 /printer-bridge.json
+
+/public/visual-runtime-*/

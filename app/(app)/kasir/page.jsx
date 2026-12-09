@@ -73,7 +73,19 @@ export default function Kasir() {
   return <KasirWorkspace key={accountKey} accountKey={accountKey} uid={uid} />;
 }
 
+// The Vercel pilot is an isolated cart, never rendered on the production host.
 function KasirWorkspace({ accountKey, uid: accountId }) {
+  const [pilot,setPilot] = useState(()=>typeof window!=='undefined'&&
+    window.location.hostname==='prasara-git-work-prasara-visual-h-e3c88a-dwpbeholder1489-glitch.vercel.app' &&
+    new URLSearchParams(window.location.search).get('uji-visual')==='1');
+  const [pilotOpen,setPilotOpen]=useState(false);
+  const [pilotCart,setPilotCart]=useState([]);
+  const pilotRows=useRef([]);
+  useEffect(()=>{
+    const enabled=window.location.hostname==='prasara-git-work-prasara-visual-h-e3c88a-dwpbeholder1489-glitch.vercel.app' &&
+      new URLSearchParams(window.location.search).get('uji-visual')==='1';
+    setPilot(enabled);
+  },[]);
   const { kos, kosId, ver, session } = useKos();
   const [raw, setD] = useState(null);
   const catalogRequest = useRef(0);
@@ -564,6 +576,33 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
       {shown.length>limit && <button type="button" onClick={() => setLimit(limit+48)}>Tampilkan lebih banyak</button>}
     </div>
   );
+
+  if(pilot) {
+    const choose=command=>{
+      const product=d.products.find(p=>p.id===command.product?.id);
+      const unit=d.units.find(u=>u.product_id===product?.id&&u.name===command.unit?.name);
+      const result=changeSmartCart(pilotRows.current,{...command,product,unit},{
+        priceOf:(target,n)=>quantityPrice(d,target,n,'ecer',null),
+        reprice:rows=>reprice(rows,d,'ecer',null),policy:'izinkan',
+      });
+      if(result.ok){pilotRows.current=result.cart;setPilotCart(result.cart);}
+      return result;
+    };
+    return <main className={styles.workspace}><section className="panel" style={{padding:20}}>
+      <h2>Uji Scanner Visual · {kos?.name}</h2>
+      <p>Keranjang uji lokal. Tidak ada pembayaran, perubahan stok, atau perubahan katalog.</p>
+      <p>Gunakan Wi-Fi untuk muat model pertama kali (sekitar 95 MB). Foto katalog dicocokkan di perangkat ini.</p>
+      <button type="button" onClick={()=>{prepareScanSound();setPilotOpen(true);}}>Buka Kamera Visual</button>
+      {pilotCart.length>0&&<p>{angka(pilotCart.reduce((n,l)=>n+Number(l.qty),0))} item uji · {rp(pilotCart.reduce((n,l)=>n+Number(l.qty)*Number(l.price),0))}</p>}
+    </section>{pilotOpen&&<KasirScanScreen kos={kos} products={d.products} thumbs={thumbs} cart={pilotCart}
+      unitsFor={product=>unitsOf(product,d.units)} priceOf={unit=>unitPrice(unit,'ecer')}
+      lookup={lookup} onAdd={(product,unit,qty,price)=>choose({action:'add',product,unit,qty,price}).key}
+      previewAdd={rows=>pilotRows.current} onLine={()=>{}} onRemove={()=>{}} canRegister={false}
+      initialMode="visual" localPilot onVisualChange={choose}
+      onClose={()=>setPilotOpen(false)} onOpenCart={()=>setPilotOpen(false)}
+      summary={{total:pilotCart.reduce((n,l)=>n+Number(l.qty)*Number(l.price),0)}} />}
+    </main>;
+  }
 
   const panelProps = { onNote: () => setSheet('note'), onScan: () => openScan('barcode'), kos, kosId, d, tier, cart, setCart, lead, contact, setContact, discount, setDiscount, note, setNote, cmd, thumbs, cartOpen, setCartOpen, mobile: !desk, keyboard, onHold: hold, reloadContacts: load, offline: d.offline, onVoiceSummary:setVoiceCheckoutSummary,
     onDone: (r) => { clearAll(); setDone(r); setSeq((x) => x + 1); if (!r.offline) { setLastSale(r.id); try { localStorage.setItem(lastKey(accountKey), r.id); } catch {} } load(); } };

@@ -263,3 +263,29 @@
   .scanModes button { min-height:38px; }
   .frame.visualFrame { left:46%; width:67%; }
 }
+
+/* Visual diagnostics are deliberately compact; raw scores are opt-in. */
+.visualAudit { margin:0 0 7px; border:1px solid #dbe9e0; border-radius:10px; background:#f2faf5; color:#234b36; overflow:hidden; }
+.visualAudit summary { min-height:41px; display:flex; align-items:center; justify-content:space-between; gap:5px; padding:4px 8px; cursor:pointer; list-style:none; }
+.visualAudit summary::-webkit-details-marker { display:none; }
+.visualAudit summary:focus-visible { outline:2px solid #168044; outline-offset:-2px; }
+.visualAuditMain,.visualAuditAction { display:flex; align-items:center; gap:4px; }
+.visualAuditMain { min-width:0; }
+.visualAuditMain>span { min-width:0; }
+.visualAuditMain svg,.visualAuditAction { flex:none; }
+.visualAuditMain strong,.visualAuditMain small { display:block; overflow-wrap:anywhere; }
+.visualAuditMain strong { font-size:11.5px; line-height:1.15; }
+.visualAuditMain small { margin-top:2px; font-size:10px; color:#456855; }
+.visualAuditAction { font-size:10px; font-weight:700; color:#165f36; white-space:nowrap; }
+.visualAudit[open] .visualAuditAction svg { transform:rotate(180deg); }
+.visualAuditDetail { padding:0 8px 7px; font-size:11px; line-height:1.35; overflow-wrap:anywhere; }
+.visualAuditDetail p { margin:0 0 4px; }
+.visualAuditDetail ol { display:grid; gap:3px; margin:4px 0; padding:0; list-style:inside decimal; }
+.visualAuditDetail li { display:list-item; border-top:1px solid #dceae1; padding-top:3px; }
+.visualAuditDetail li strong { margin-left:7px; white-space:nowrap; float:right; }
+.visualAuditDetail small { color:#456855; }
+.visualStages { margin:0 0 7px; padding:0; display:grid; gap:2px; }
+.visualStages div { display:grid; grid-template-columns:minmax(95px,40%) minmax(0,1fr); gap:5px; }
+.visualStages dt { color:#426351; }
+.visualStages dd { margin:0; color:#244a36; }
+.visualFailure { background:#fff5e4; color:#714218; padding:4px 5px; border-radius:5px; }

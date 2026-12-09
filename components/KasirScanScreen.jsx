@@ -25,6 +25,7 @@ const I = {
   swap: <><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.2" /></>,
   gear: <><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z" /></>,
   expand: <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />,
+  down: <path d="m6 9 6 6 6-6" />,
   shrink: <path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" />,
   mic: <><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v3m-3 0h6"/></>,
   scan: <path d="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3M7 12h10" />,
@@ -43,9 +44,64 @@ const Icon = ({ n, size = 22 }) => <svg width={size} height={size} viewBox="0 0 
 
 const round3 = (n) => Math.round(Number(n) * 1000) / 1000;
 
+const visualPercent = new Intl.NumberFormat('id-ID', { style:'percent', maximumFractionDigits:1 });
+const ocrLabel = { loading:'Menyiapkan', reading:'Membaca', ready:'Siap', unavailable:'Tidak tersedia' };
+const stageLabel = {
+  idle:'Belum dimulai', loading:'Memuat', processing:'Memproses', indexing:'Memproses indeks',
+  reading:'Membaca', searching:'Mencocokkan', ready:'Siap', active:'Aktif', running:'Berjalan', paused:'Dijeda',
+  live:'Aktif', preview:'Aktif', unavailable:'Tidak tersedia', unsupported:'Tidak didukung', disabled:'Nonaktif', error:'Gagal',
+  legacy:'Pencocokan visual ringan (tanpa model)', fallback:'Mode cadangan visual ringan (tanpa model)',
+};
+const stageText = (value, fallback) => typeof value==='string' && value.trim() ? stageLabel[value]||value : fallback;
+const visualReason = {
+  no_candidate:'Belum ada kandidat', no_vector:'Vektor belum tersedia; opsi manual', index_incomplete:'Indeks foto belum lengkap',
+  ocr_unconfirmed:'Teks pembeda belum pasti', uncalibrated:'Belum dikalibrasi untuk tambah otomatis',
+  margin_or_score:'Selisih atau skor belum cukup', pending_frames:'Perlu konfirmasi antarbingkai',
+};
+const stageTime = ms => Number.isFinite(ms)&&ms>=0 ? ' · '+angka(Math.round(ms))+' ms' : '';
+
+export function VisualAudit({ diagnostics, lastRead, preview, paused, products=[] }) {
+  const stats=diagnostics||{};
+  const indexed=Number(stats.indexed)||0;
+  const total=Number(stats.totalRefs)||0;
+  const frames=Number(stats.frames??stats.processed)||0;
+  const ranked=(Array.isArray(stats.rawTop)?stats.rawTop:[]).filter(row=>Number.isFinite(row?.similarity)).slice(0,5);
+  const frameStatus=!preview?'Kamera belum siap':paused?'Pemindaian dijeda':stats.frame?'Gambar terbaca':'Menunggu gambar yang jelas';
+  const referenceStatus=stats.totalRefs==null?'Foto: menyiapkan':'Foto: '+angka(indexed)+'/'+angka(total);
+  return <details className={css.visualAudit}>
+    <summary>
+      <span className={css.visualAuditMain}><Icon n="scan" size={16}/>
+        <span><strong>{frameStatus}</strong><small>{referenceStatus} · Teks: {ocrLabel[stats.ocrState]?.toLowerCase()||'menunggu'}</small></span>
+      </span>
+      <span className={css.visualAuditAction}>Lihat skor <Icon n="down" size={14}/></span>
+    </summary>
+    <div className={css.visualAuditDetail}>
+      <dl className={css.visualStages}>
+        <div><dt>Kamera</dt><dd>{stageText(stats.camera,preview?'Aktif':'Belum siap')}{stats.crop==='object'?' · area produk':stats.crop==='guide'?' · kotak panduan':''}</dd></div>
+        <div><dt>Model / inferensi</dt><dd>{stageText(stats.model,'Belum ada status model')}{stageTime(stats.inferenceMs)}{Number.isFinite(stats.inferences)?' · '+angka(stats.inferences)+' inferensi selesai':''}</dd></div>
+        <div><dt>Deteksi objek</dt><dd>{stats.crop==='object'?'Area objek ditemukan':stats.crop==='guide'?'Memakai kotak panduan':'Belum dimulai'}{stageTime(stats.detectorMs)}</dd></div>
+        <div><dt>Baca teks (OCR)</dt><dd>{ocrLabel[stats.ocrState]||'Belum dimulai'}{stageTime(stats.ocrMs)}</dd></div>
+        <div><dt>{stats.localPilot?'Indeks foto di iPhone':'Indeks foto'}</dt><dd>{stats.totalRefs==null?'Belum tersedia':angka(indexed)+' dari '+angka(total)}{stageTime(stats.indexMs)}{stats.missingPhotos>0?' · '+angka(stats.missingPhotos)+' produk tanpa foto':''}{stats.canIndex===false&&total>indexed?' · perlu akses stok untuk indeks':''}</dd></div>
+        <div><dt>Pencarian vektor</dt><dd>{stageText(stats.vectorState,'Belum dimulai')}{stageTime(stats.searchMs)}</dd></div>
+        <div><dt>Gambar diproses</dt><dd>{angka(frames)}</dd></div>
+        {stats.decision?.reason&&<div><dt>Keputusan</dt><dd>{visualReason[stats.decision.reason]}
+          {Number.isFinite(stats.decision.margin)?' · selisih '+visualPercent.format(stats.decision.margin):''}</dd></div>}
+      </dl>
+      {typeof stats.failure==='string'&&stats.failure.trim()&&<p className={css.visualFailure}><strong>Kendala:</strong> {stats.failure}</p>}
+      <p><strong>Kemiripan visual mentah</strong> sebelum filter teks dan aturan pencocokan. Skor ini bukan tingkat akurasi.</p>
+      {ranked.length>0 ? <ol aria-label="Skor kemiripan visual sebelum filter">{ranked.map((row,index)=><li key={row.productId||index}>
+        <span>{row.name||products.find(p=>p.id===row.productId)?.name||'Produk tanpa nama'}
+          {row.reference==='legacy'?' (cadangan ringan)':row.reference==='confirmed'?' (referensi koreksi)':''}</span>
+        <strong>{visualPercent.format(row.similarity)}</strong>
+      </li>)}</ol>:<p>Skor akan tampil setelah foto acuan dan gambar kamera bisa dibandingkan.</p>}
+      <small>{lastRead ? 'Tulisan terbaca: “'+lastRead+'”' : 'Belum ada tulisan yang terbaca.'}</small>
+    </div>
+  </details>;
+}
+
 export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unitsFor, priceOf, lookup, onAdd, previewAdd, onLine, onRemove, onClose, onOpenCart,
   canRegister = false, cats = [], onLinkBarcode, onCreateProduct, onFillPrice = null, initialMode='barcode',
-  recentKeys, onRemember, summary, onVoice, onManualSearch, onVisualChange }) {
+  recentKeys, onRemember, summary, onVoice, onManualSearch, onVisualChange, localPilot=false }) {
   const [mode,setMode]=useState(initialMode==='visual'?'visual':'barcode');
   const modeRef=useRef(mode);
   modeRef.current=mode;
@@ -79,7 +135,7 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
   const closed = useRef(false);
   const [reloadBusy, setReloadBusy] = useState(false);
   const [fill, setFill] = useState({ value: '', busy: false, error: '' }); // isi harga kosong dari layar pindai
-  paused.current = opts || editPrice || Boolean(reg) || Boolean(visualChoices) || found?.reason === 'katalog';
+  paused.current = opts || editPrice || Boolean(reg) || found?.reason === 'katalog';
 
   useEffect(() => {
     setMounted(true);
@@ -147,11 +203,12 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
     onCode: code=>{if (modeRef.current==='barcode') show(code);},
   });
   const visual=useLiveVisualProduct({
-    enabled:mode==='visual'&&preview,video,products,thumbs,scope:kos?.id,guideRef,paused,
+    enabled:mode==='visual',cameraReady:preview,cameraMessage:camera.message,video,products,thumbs,scope:kos?.id,guideRef,paused,localPilot,
     onDetect:result=>{
       if (closed.current || modeRef.current!=='visual' || paused.current) return;
       if (result.kind==='certain' && result.choices?.[0]?.product) presentVisual(result.choices[0].product,'certain');
       else if (result.kind==='suggestions' && result.choices?.length) setVisualChoices(result.choices);
+      else if(result.kind==='none') setVisualChoices(null);
     },
   });
 
@@ -317,7 +374,7 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
       <header className={css.head}>
         <button type="button" className={css.back} onClick={() => leave(onClose)} aria-label="Kembali ke Kasir"><Icon n="back" size={26} /></button>
         {logo ? <img className={css.logo} src={logo} alt="" /> : <span className={css.logo + ' ' + css.logoText}>{(kos?.name || 'P').slice(0, 1)}</span>}
-        <div className={css.title}><b>{kos?.name || 'Kasir'}</b><small>Kasir · {scanLabel}</small></div>
+        <div className={css.title}><b>{kos?.name || 'Kasir'}</b><small>{localPilot?'Uji saja · tanpa transaksi':'Kasir · '+scanLabel}</small></div>
         <div className={css.tools}>
           <button type="button" onClick={toggleTorch} disabled={!torch.supported} aria-pressed={torch.on}
             title={torch.supported ? 'Senter' : 'Senter tidak didukung kamera/browser ini'}><Icon n="flash" /><span>Flash</span></button>
@@ -351,6 +408,7 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
       </div>
 
       <div className={css.body}>
+        {mode==='visual'&&<VisualAudit diagnostics={visual.diagnostics} lastRead={visual.lastRead} preview={preview} paused={Boolean(opts||reg||editPrice)} products={products} />}
         {mode==='visual'&&visualProblem&&<p className={css.visualEvidence} role="status">{visualProblem}</p>}
         {mode==='visual'&&visualChoices&&<KasirVisualChoices choices={visualChoices} thumbs={thumbs} unitsFor={unitsFor} priceOf={priceOf}
           onPick={p=>{const chosen=visual.confirm(p.id);if(chosen) presentVisual(chosen,'selected');else {setVisualChoices(null);setVisualProblem('Saran sudah berubah. Arahkan kamera ke kemasan lagi.');}}}
@@ -358,9 +416,6 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
         {mode==='visual'&&!found&&!visualChoices&&<div className={css.card + ' ' + css.empty}>
           <b>Belum ada produk dikenali</b>
           <span>Arahkan bagian depan satu kemasan ke kotak hijau. Tahan sejenak di tempat terang.</span>
-          {visual.lastRead!==null&&visual.lastRead!==undefined&&<span className={css.visualEvidence}>
-            {visual.lastRead ? 'Tulisan terbaca: “'+visual.lastRead+'”' : 'Kamera aktif, tetapi tulisan belum terbaca.'}
-          </span>}
           <button type="button" onClick={()=>switchMode('barcode')}>Gunakan barcode</button>
           {onManualSearch&&<button type="button" onClick={onManualSearch}>Cari produk manual</button>}
         </div>}
@@ -494,7 +549,7 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
           <span className={css.count}><Icon n="cart" size={24} /> {itemCount} item</span>
           <span className={css.total}><small>{mode==='visual'&&(summary?.estimated||summary?.pending)?'Estimasi Total':'Total Belanja'}</small><b>{rp(subtotal)}</b></span>
         </div>
-        <button type="button" className={css.done} onClick={() => leave(mode==='visual' ? onOpenCart : onClose)}><Icon n="check" size={26} /> {mode==='visual'?'Selesaikan':'Selesai'}</button>
+        <button type="button" className={css.done} onClick={() => leave(mode==='visual' ? onOpenCart : onClose)}><Icon n="check" size={26} /> {localPilot?'Tutup Uji':mode==='visual'?'Selesaikan':'Selesai'}</button>
       </footer>
 
       {reg && <KasirBarcodeRegister code={reg.code} start={reg.start} kosName={kos?.name || 'bisnis ini'} products={products} unitsFor={unitsFor}
