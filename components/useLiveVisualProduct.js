@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { mediaUrl } from '@/lib/media';
 import { createLiveTextReader } from '@/lib/product-photo-ocr';
 import { buildVisualSignature, visualDistance, matchLiveVisual } from '@/lib/kasir-visual-match.mjs';
-import { createVisualReviewGate, createVisualSessionGate, liveVisualCrop, liveVisualFrameMarker } from '@/lib/kasir-visual-session.mjs';
+import { createVisualReviewGate, createVisualSessionGate, liveVisualCrop, liveVisualFrameMarker, directVisualReview } from '@/lib/kasir-visual-session.mjs';
 
 const FRAME_DELAY = 430;
 const CATALOG_LIMIT = 128;
@@ -85,6 +85,7 @@ function imageSignature(path, signal) {
 export default function useLiveVisualProduct({enabled,video,products,thumbs,scope,guideRef,paused,onDetect}) {
   const [status,setStatus] = useState('');
   const [error,setError] = useState('');
+  const [lastRead,setLastRead] = useState(null);
   const latest = useRef(null);
   latest.current = {products,thumbs,paused,onDetect,enabled,scope};
   const runtime = useRef(null);
@@ -116,7 +117,7 @@ export default function useLiveVisualProduct({enabled,video,products,thumbs,scop
   };
 
   useEffect(() => {
-    if (!enabled || !video) { setStatus(''); setError(''); return; }
+    if (!enabled || !video) { setStatus(''); setError(''); setLastRead(null); return; }
     if (cache.current.scope !== scope) cache.current = {scope, entries:new Map()};
     const entries = cache.current.entries;
     const controller = new AbortController();
@@ -127,6 +128,7 @@ export default function useLiveVisualProduct({enabled,video,products,thumbs,scop
     let reader, timer, lastMarker = null, loading = 0, readCount=0, weakStreak=0;
     let canvas, context, small, rc;
     setError('');
+    setLastRead(null);
     setStatus('Menyiapkan pemindai visual…');
 
     const active = () => !signal.aborted && latest.current.enabled && latest.current.scope === scope;
@@ -201,13 +203,16 @@ export default function useLiveVisualProduct({enabled,video,products,thumbs,scop
         const signature = buildVisualSignature(rc.getImageData(0,0,small.width,small.height));
         const readIndex=readCount++;
         const warmLabel=weakStreak>=2 && readIndex%2===1;
+        const tighter=readIndex%4===3;
         const area=warmLabel
-          ? {x:Math.floor(canvas.width*.313),y:Math.floor(canvas.height*.541),width:Math.floor(canvas.width*.329),height:Math.floor(canvas.height*.237)}
+          ? {x:Math.floor(canvas.width*(tighter ? .313 : .23)),y:Math.floor(canvas.height*(tighter ? .541 : .46)),width:Math.floor(canvas.width*(tighter ? .329 : .50)),height:Math.floor(canvas.height*(tighter ? .237 : .36))}
           : readIndex%3===2
             ? {x:Math.floor(canvas.width*.08),y:0,width:Math.floor(canvas.width*.84),height:Math.floor(canvas.height*.78)}
             : {x:0,y:0,width:canvas.width,height:canvas.height};
         const text = await reader.read(canvas,area,{warmText:warmLabel});
         if (!active() || isPaused(latest.current.paused) || document.visibilityState === 'hidden') { later(220); return; }
+        const sample=String(text||'').replace(/[^\p{L}\p{N}\s.’'-]+/gu,' ').replace(/\s+/g,' ').trim().slice(0,60);
+        setLastRead(sample.length>=3?sample:'');
         const currentThumbs = latest.current.thumbs || {};
         const validProducts = (latest.current.products || []).filter(product => product.active !== false && product.active !== 0 && product.is_active !== false);
         const signatures = signaturesFor(validProducts, currentThumbs);
@@ -224,9 +229,11 @@ export default function useLiveVisualProduct({enabled,video,products,thumbs,scop
           const path = currentThumbs[idOf(choice)];
           return path && mediaUrl(path) && (!entries.has(path) || entries.get(path).pending);
         });
-        if (waitingForThumbs) state.gate.clearStreak();
-        const accepted = waitingForThumbs ? null : state.gate.evaluate(result,signature,marker);
-        if (state.review.allow(result,waitingForThumbs,marker) && accepted) emit(accepted,signature);
+        const direct=directVisualReview(result);
+        if (waitingForThumbs && !direct) state.gate.clearStreak();
+        const accepted = waitingForThumbs && !direct ? null : state.gate.evaluate(direct||result,signature,marker);
+        const reviewReady=direct ? true : state.review.allow(result,waitingForThumbs,marker);
+        if (reviewReady && accepted) emit(accepted,signature);
         setStatus(accepted?.kind === 'certain' ? 'Kemasan cocok'
           : state.pending ? 'Periksa pilihan produk'
           : result.choices.length ? 'Mencocokkan tulisan dan foto katalog…'
@@ -271,5 +278,5 @@ export default function useLiveVisualProduct({enabled,video,products,thumbs,scop
     };
   },[enabled,video,scope,guideRef]);
 
-  return {status,error,confirm,clear};
+  return {status,error,lastRead,confirm,clear};
 }

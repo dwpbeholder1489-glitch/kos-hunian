@@ -358,6 +358,9 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
         {mode==='visual'&&!found&&!visualChoices&&<div className={css.card + ' ' + css.empty}>
           <b>Belum ada produk dikenali</b>
           <span>Arahkan bagian depan satu kemasan ke kotak hijau. Tahan sejenak di tempat terang.</span>
+          {visual.lastRead!==null&&visual.lastRead!==undefined&&<span className={css.visualEvidence}>
+            {visual.lastRead ? 'Tulisan terbaca: “'+visual.lastRead+'”' : 'Kamera aktif, tetapi tulisan belum terbaca.'}
+          </span>}
           <button type="button" onClick={()=>switchMode('barcode')}>Gunakan barcode</button>
           {onManualSearch&&<button type="button" onClick={onManualSearch}>Cari produk manual</button>}
         </div>}
