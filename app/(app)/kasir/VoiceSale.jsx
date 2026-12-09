@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { rp, angka } from '@/lib/format';
-import { interpretSmartVoice, rankCatalogTranscripts, voiceAliasKey } from '@/lib/kasir-smart-match.mjs';
+import { interpretSmartVoice, resolveCashierSpeech, voiceAliasKey } from '@/lib/kasir-smart-match.mjs';
 import { groupVoiceAliases } from '@/lib/kasir-voice-aliases.mjs';
 import { supabase } from '@/lib/supabase';
 import SmartVoicePanel from './SmartVoicePanel';
@@ -14,7 +14,7 @@ const MAX_ALIASES = 70;
 const formatProfileKey = scope => 'prasara.smartVoice.v1.' + scope;
 const actionLabels = {add:'Masuk keranjang',subtract:'Jumlah dikurangi',remove:'Dihapus',unit:'Satuan diubah','set-qty':'Jumlah diperbarui',price:'Harga diperbarui'};
 
-export default function VoiceSale({products,units,cart,thumbs,scope,businessId,summary,priceOf,onAction,onUndo:undo,onCloseToCart,onManualSearch,disabled}) {
+export default function VoiceSale({products,units,cart,thumbs,scope,businessId,autoCorrection=true,summary,priceOf,onAction,onUndo:undo,onCloseToCart,onManualSearch,disabled}) {
   const [open,setOpen] = useState(false);
   const [notice,setNotice] = useState('');
   const [lastText,setLastText] = useState('');
@@ -50,33 +50,33 @@ export default function VoiceSale({products,units,cart,thumbs,scope,businessId,s
     if (request===aliasRequest.current && Array.isArray(rows)) shared.current=rows;
   };
   useEffect(() => {
-    if (!businessId || !open) return;
+    if (!businessId || !open || !autoCorrection) return;
     const request=++aliasRequest.current;
     const controller=new AbortController();
     supabase.rpc('kasir_voice_alias_list',{p_kos:businessId}).abortSignal(controller.signal).then(({data,error})=>{
       if (!error) includeShared(data,request);
     }).catch(()=>{});
     return () => controller.abort();
-  }, [businessId,open]);
+  }, [businessId,open,autoCorrection]);
   useEffect(() => {
     shared.current=[];
     aliasScope.current=businessId;
     return () => {aliasScope.current=null;aliasRequest.current++;};
   }, [businessId]);
 
-  const context = () => ({products,units,cart,aliases:groupVoiceAliases(shared.current,profile.current.aliases)});
+  const context = () => ({products,units,cart,aliases:autoCorrection ? groupVoiceAliases(shared.current,profile.current.aliases) : {},allowSoundHints:autoCorrection});
   const interpret = text => interpretSmartVoice(text,context());
-  const rank = (text, alternatives=[]) => rankCatalogTranscripts(text,alternatives,context());
+  const rank = (text, alternatives=[]) => resolveCashierSpeech(text,alternatives,context(),autoCorrection);
   const capture = useSmartVoiceCapture({
     enabled:!disabled && open,
     onNotice:setNotice,
     canSubmit:(text,alternatives) => {
-      if (pending.current?.choices?.length) {
+      if (autoCorrection && pending.current?.choices?.length) {
         const terms=voiceAliasKey(text).replace(/^yang /,'').split(' ').filter(Boolean);
         if (terms.length && pending.current.choices.filter(c=>terms.every(t=>voiceAliasKey(c.product.name+' '+c.unit?.name).split(' ').includes(t))).length===1) return true;
       }
       const result=rank(text,alternatives);
-      if (pending.current?.incomplete && pending.current.query) {
+      if (autoCorrection && pending.current?.incomplete && pending.current.query) {
         const joined=interpret(pending.current.query+' '+text);
         if (joined.action==='add' && joined.qty>0 && !joined.incomplete && joined.choices?.some(c=>pending.current.choices.some(p=>p.product.id===c.product.id))) return true;
       }
@@ -104,7 +104,7 @@ export default function VoiceSale({products,units,cart,thumbs,scope,businessId,s
     const entry={id:globalThis.crypto?.randomUUID?.() || Date.now()+'.'+Math.random(),text,label,qty,unit,price,action,at:new Date().toISOString()};
     let nextAliases=profile.current.aliases;
     const key=query ? voiceAliasKey(query) : '';
-    if (explicit && action==='add' && key && key!==voiceAliasKey(label) && key.length<=80 && key.split(' ').length<=8 && !/\b\d{6,}\b/.test(key) && unit && !['__proto__','constructor','prototype'].includes(key)) {
+    if (autoCorrection && explicit && action==='add' && key && key!==voiceAliasKey(label) && key.length<=80 && key.split(' ').length<=8 && !/\b\d{6,}\b/.test(key) && unit && !['__proto__','constructor','prototype'].includes(key)) {
       const prev=Object.hasOwn(nextAliases,key)?nextAliases[key]:null;
       nextAliases=Object.fromEntries([...Object.entries(nextAliases).filter(([k])=>k!==key),[key,{productId:choice.product.id,unit,count:prev?.productId===choice.product.id?Math.min(9,(Number(prev.count)||0)+1):1}]].slice(-MAX_ALIASES));
       if (businessId) {
@@ -123,7 +123,7 @@ export default function VoiceSale({products,units,cart,thumbs,scope,businessId,s
   const apply = (result, choice, text, explicit = false) => {
     if (!choice?.product) return;
     if (result.action==='add' && !(result.qty>0)) {
-      setPending({...result,choices:[choice]});
+      setPending({...result,choices:[choice],selected:explicit});
       setNotice('Produknya sudah dipilih. Sebut jumlah dan satuannya, misalnya “tiga pcs”.');
       return;
     }
@@ -179,7 +179,7 @@ export default function VoiceSale({products,units,cart,thumbs,scope,businessId,s
       apply(prev,selected,prev.text || t,true);
       return;
     }
-    if (prev?.choices?.length===1 && !(prev.qty>0) && /^[\d\s\p{L}]+$/u.test(t)) {
+    if ((autoCorrection || prev?.selected) && prev?.choices?.length===1 && !(prev.qty>0) && /^[\d\s\p{L}]+$/u.test(t)) {
       const chosen=prev.choices[0];
       const expected=interpret(chosen.product.name+' '+t);
       const choice=expected.choices?.find(c=>c.product.id===chosen.product.id);
@@ -188,12 +188,12 @@ export default function VoiceSale({products,units,cart,thumbs,scope,businessId,s
         return;
       }
     }
-    if (prev?.incomplete && prev.action==='add' && prev.query && (r.kind==='error' || r.incomplete || !r.query || r.query.split(' ').length<=2)) {
+    if (autoCorrection && prev?.incomplete && prev.action==='add' && prev.query && (r.kind==='error' || r.incomplete || !r.query || r.query.split(' ').length<=2)) {
       const stitched=interpret(prev.query+' '+t);
       const overlaps=stitched.choices?.some(c=>prev.choices.some(p=>p.product.id===c.product.id));
       if (stitched.action==='add' && stitched.qty>0 && !stitched.incomplete && overlaps) r=stitched;
     }
-    if ((r.kind==='error' || r.incomplete) && prev?.choices?.length) {
+    if (autoCorrection && (r.kind==='error' || r.incomplete) && prev?.choices?.length) {
       const words=voiceAliasKey(t).replace(/^yang /,'').split(' ').filter(Boolean);
       const narrowed=prev.choices.filter(c=>words.length && words.every(w=>voiceAliasKey(c.product.name+' '+c.unit?.name).split(' ').includes(w)));
       if (narrowed.length===1) { apply(prev,narrowed[0],prev.text || t,true); return; }
@@ -229,7 +229,7 @@ export default function VoiceSale({products,units,cart,thumbs,scope,businessId,s
     {open && !disabled && <SmartVoicePanel
       listening={capture.listening} supported={capture.supported}
       transcript={capture.listening ? capture.transcript || lastText : lastText || capture.transcript} notice={notice}
-      history={history} found={found} review={review} cartSummary={summary}
+      history={history} found={found} review={review} cartSummary={summary} autoCorrection={autoCorrection}
       thumbs={thumbs} units={units} priceOf={priceOf} canUndo={canUndo}
       onToggleListen={() => capture.listening ? capture.stop() : capture.start()}
       onClose={() => close()} onFinish={() => {close(false);onCloseToCart();}}
