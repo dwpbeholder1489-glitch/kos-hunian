@@ -21,14 +21,14 @@ export function cameraMessage(error) {
 }
 
 // onCode(code) boleh async; selama berjalan pembacaan berhenti. paused = ref boolean (mis. sedang membaca foto).
-export function useBarcodeCamera({ video, format, onCode, onFrame, paused, guideRef, facing = 'environment', attempt = 0 }) {
+export function useBarcodeCamera({ video, format, onCode, onFrame, paused, guideRef, facing = 'environment', attempt = 0, decode = true }) {
   const [camera, setCamera] = useState({ mode: 'loading', message: 'Membuka kamera…' });
-  const [preview, setPreview] = useState(false);
+  const [connection, setConnection] = useState(null);
+  const preview = Boolean(connection && connection.video === video && connection.attempt === attempt && connection.facing === facing);
   const [zoom, setZoom] = useState(null);
   const [torch, setTorch] = useState({ supported: false, on: false });
   const trackRef = useRef(null);
   const switchDecoder = useRef(null);
-  const busy = useRef(false);
   const codeRef = useRef(onCode);
   codeRef.current = onCode;
   const frameRef = useRef(onFrame);
@@ -40,16 +40,10 @@ export function useBarcodeCamera({ video, format, onCode, onFrame, paused, guide
     const { signal } = controller;
     const element = video;
     let stream;
-    let timer;
-    let reader;
-    let lastNativeRead;
-    const waitForDecode = guideRef ? GUIDED_NO_READ_MS : NO_READ_MS;
     let track;
 
     function release() {
       controller.abort();
-      clearTimeout(timer);
-      switchDecoder.current = null;
       track?.removeEventListener('ended', ended);
       trackRef.current = null;
       stopCamera(stream);
@@ -59,37 +53,15 @@ export function useBarcodeCamera({ video, format, onCode, onFrame, paused, guide
     function fail(message) {
       if (signal.aborted) return;
       release();
-      setPreview(false);
+      setConnection(null);
       setCamera({ mode: 'error', message });
     }
     function ended() {
       fail('Koneksi kamera terputus. Coba buka kamera lagi atau ketik kode di bawah.');
     }
 
-    async function tick() {
-      if (signal.aborted) return;
-      try {
-        if (!busy.current && !paused?.current && element.readyState >= 2 && element.videoWidth > 0) {
-          if (reader.usingNative && Date.now() - lastNativeRead >= waitForDecode) await reader.useFallback();
-          const code = await reader.read(element);
-          if (signal.aborted) return;
-          const accepted = paused?.current ? false : frameRef.current?.(code);
-          if (code) {
-            if (!guideRef || accepted !== false) lastNativeRead = Date.now();
-            if (accepted !== false) {
-              busy.current = true;
-              try { await codeRef.current?.(code); } finally { busy.current = false; }
-            }
-          }
-        }
-      } catch {
-        fail('Pemindai cadangan gagal membaca kamera. Coba lagi atau ketik kode di bawah.');
-      }
-      if (!signal.aborted) timer = setTimeout(tick, READ_INTERVAL_MS);
-    }
-
     async function start() {
-      setPreview(false);
+      setConnection(null);
       setCamera({ mode: 'loading', message: 'Membuka kamera…' });
       setTorch({ supported: false, on: false });
       try {
@@ -108,11 +80,53 @@ export function useBarcodeCamera({ video, format, onCode, onFrame, paused, guide
         setTorch({ supported: Boolean(caps.torch), on: false });
         await previewBarcodeCamera(element, stream, signal);
         if (signal.aborted) return;
-        setPreview(true);
+        setConnection({ video: element, attempt, facing, fail });
       } catch (error) {
         fail(cameraMessage(error));
         return;
       }
+    }
+
+    start();
+    return release;
+  }, [attempt, video, facing]);
+
+  useEffect(() => {
+    if (!preview || !connection) return;
+    if (!decode) {
+      setCamera({ mode: 'visual', message: 'Arahkan kamera ke kemasan produk' });
+      return;
+    }
+    let stopped = false;
+    let readTimer;
+    let reader;
+    let lastNativeRead;
+    const element = connection.video;
+    const waitForDecode = guideRef ? GUIDED_NO_READ_MS : NO_READ_MS;
+    const fail = message => { if (!stopped) connection.fail(message); };
+
+    async function tick() {
+      if (stopped) return;
+      try {
+        if (!paused?.current && element.readyState >= 2 && element.videoWidth > 0) {
+          if (reader.usingNative && Date.now() - lastNativeRead >= waitForDecode) await reader.useFallback();
+          if (stopped) return;
+          const code = await reader.read(element);
+          if (stopped) return;
+          const accepted = paused?.current ? false : frameRef.current?.(code);
+          if (code) {
+            if (!guideRef || accepted !== false) lastNativeRead = Date.now();
+            if (accepted !== false) await codeRef.current?.(code);
+          }
+        }
+      } catch {
+        fail('Pemindai cadangan gagal membaca kamera. Coba lagi atau ketik kode di bawah.');
+      }
+      if (!stopped) readTimer = setTimeout(tick, READ_INTERVAL_MS);
+    }
+
+    setCamera({ mode: 'loading', message: 'Menyiapkan pemindai barcode…' });
+    (async () => {
       try {
         reader = await createBarcodeReader({
           Detector: window.BarcodeDetector,
@@ -125,13 +139,13 @@ export function useBarcodeCamera({ video, format, onCode, onFrame, paused, guide
           }),
           format,
           onFallback: (state) => {
-            if (signal.aborted) return;
+            if (stopped) return;
             setCamera(state === 'loading'
               ? { mode: 'loading', message: 'Menyiapkan pemindai cadangan…' }
               : { mode: 'fallback', message: 'Arahkan kamera ke barcode produk' });
           },
         });
-        if (signal.aborted) return;
+        if (stopped) return;
         if (reader.usingNative) setCamera({ mode: 'native', message: 'Arahkan kamera ke barcode produk' });
         lastNativeRead = Date.now();
         switchDecoder.current = () => {
@@ -141,11 +155,13 @@ export function useBarcodeCamera({ video, format, onCode, onFrame, paused, guide
       } catch {
         fail('Pemindai cadangan gagal dimuat. Periksa koneksi atau ketik kode di bawah.');
       }
-    }
-
-    start();
-    return release;
-  }, [attempt, format, video, facing, paused, guideRef]);
+    })();
+    return () => {
+      stopped = true;
+      clearTimeout(readTimer);
+      switchDecoder.current = null;
+    };
+  }, [connection, preview, decode, format, paused, guideRef]);
 
   const setZoomLevel = (next) => {
     if (!zoom) return;

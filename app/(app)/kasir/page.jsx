@@ -8,7 +8,6 @@ import { ScanButton } from '@/components/BarcodeScan';
 import KasirScanScreen from '@/components/KasirScanScreen';
 import KasirBarcodeRegister from '@/components/KasirBarcodeRegister';
 import { createPortal } from 'react-dom';
-import ProductPhotoButton from '@/components/ProductPhotoScan';
 import { playScanError, playScanSuccess, prepareScanSound } from '@/lib/scan-sound';
 import { lookupKasirBarcode } from '@/lib/kasir-barcode.mjs';
 import { createWedge, isTypingTarget } from '@/lib/scanner-wedge.mjs';
@@ -117,7 +116,12 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
   const [held, setHeld] = useState([]);      // transaksi ditahan (di perangkat ini)
   const [sheet, setSheet] = useState(null);
   const [cartOpen, setCartOpen] = useState(false);
-  const [scanOpen, setScanOpen] = useState(false); // layar pindai barcode layar penuh
+  const [scanOpen, setScanOpen] = useState(false); // layar Smart Scan
+  const [scanMode,setScanMode] = useState('barcode');
+  const [scanRecent,setScanRecent] = useState([]);
+  const [voiceLaunch,setVoiceLaunch] = useState(0);
+  const openScan = (mode = 'barcode') => { setCartOpen(false); setScanMode(mode); prepareScanSound(); setScanOpen(true); };
+  const rememberScan = key => { if(key) setScanRecent(rows=>[key,...rows.filter(k=>k!==key)].slice(0,30)); };
   const [quickNew, setQuickNew] = useState(null);   // + Barang baru: { name, code } isian awal
   const [cmd, setCmd] = useState({ k: '', n: 0 });  // perintah ke panel bayar: 'pay' | 'disc'
   const [lastSale, setLastSale] = useState(null);
@@ -219,7 +223,7 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
     return list;
   }, [d, q, catF, sort]);
 
-  const clearAll = () => { voiceUndo.current=null; setCartOpen(false); setCart([]); setLead(null); setContact(''); setDiscount(''); setNote(''); };
+  const clearAll = () => { voiceUndo.current=null; setScanRecent([]); setCartOpen(false); setCart([]); setLead(null); setContact(''); setDiscount(''); setNote(''); };
   // Tahan: keranjang disimpan di daftar tunggu perangkat ini, kasir bisa melayani pembeli berikutnya
   const hold = () => {
     if (!cart.length) return toast('Keranjang kosong — tidak ada yang ditahan.');
@@ -228,7 +232,7 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
     clearAll(); toast('Transaksi ditahan. Buka lagi lewat tombol Ditahan.');
   };
   const resume = (h) => {
-    voiceUndo.current=null;
+    voiceUndo.current=null; setScanRecent([]);
     const rest = held.filter((x) => x.id !== h.id);
     if (cart.length) { const c = contact ? d?.contacts.find((x) => x.id === contact) : null; rest.unshift({ id: uid(), at: new Date().toISOString(), cart, tier, lead, contact, discount, note, label: c?.name || lead?.name || '' }); }
     saveHeld(rest); setCart(h.cart || []); setTier(h.tier || 'ecer'); setLead(h.lead || null); setContact(h.contact || ''); setDiscount(h.discount || ''); setNote(h.note || ''); setSheet(null);
@@ -486,7 +490,7 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
         <div className={styles.searchField} data-filled={q !== ''} data-voice="true">
           <label className="pos-q"><input ref={searchInput} type="search" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={scanSearchKey} onBlur={searchWedge.reset} placeholder="Cari produk (nama, kode, atau barcode)…" aria-label="Cari barang" /></label>
           <VoiceSale products={d.products} units={d.units} cart={cart} thumbs={thumbs} scope={accountKey} businessId={kosId}
-            autoCorrection={kos?.profile?.voice_auto_correction !== false}
+            autoCorrection={kos?.profile?.voice_auto_correction !== false} launch={voiceLaunch} onSwitchScan={openScan}
             priceOf={voicePrice} summary={voiceSummary} onAction={voiceAction} onUndo={voiceUndoAction} onCloseToCart={reviewVoiceCart}
             onManualSearch={(term) => { setCatF(''); setQ(term); }}
             disabled={Boolean(sheet || scanOpen || quickNew || cartOpen || done)} />
@@ -502,19 +506,9 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
           </button>}
         </div>
         <div className="pos-scan-actions">
-          <button type="button" className={styles.scan} aria-label="Pindai barcode" onClick={() => { prepareScanSound(); setScanOpen(true); }}><NavIcon name="barcode" /></button>
+          <button type="button" className={styles.scan} aria-label="Pindai barcode" onClick={() => openScan('barcode')}><NavIcon name="barcode" /></button>
           {canAddProduct && <button type="button" className={styles.scan} aria-label="Tambah barang baru" title="+ Barang baru" data-guide-target="pos-new-product" onClick={() => openQuickNew('')}><NavIcon name="plus" /></button>}
-          <ProductPhotoButton className={styles.scan} icon={<NavIcon name="photo" />} iconOnly purpose="cart" products={d.products} thumbs={thumbs}
-            unitsFor={(product) => unitsOf(product, d.units).map((unit) => ({ ...unit, displayPrice: basePrice(d, unit, tier, contact) }))}
-            onPick={(product, unit) => {
-              if (!(basePrice(d, unit, tier, contact) > 0)) {
-                toast(`Harga ${unit.name} ${product.name} belum diisi.`);
-                return false;
-              }
-              add(product, unit);
-              setQ('');
-              return true;
-            }} />
+          <button type="button" className={styles.scan} aria-label="Pindai kemasan produk" title="Smart Visual Scanner" onClick={()=>openScan('visual')}><NavIcon name="photo" /></button>
         </div>
       </div>
       <div className={styles.filters}>
@@ -571,7 +565,7 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
     </div>
   );
 
-  const panelProps = { onNote: () => setSheet('note'), onScan: () => { setCartOpen(false); prepareScanSound(); setScanOpen(true); }, kos, kosId, d, tier, cart, setCart, lead, contact, setContact, discount, setDiscount, note, setNote, cmd, thumbs, cartOpen, setCartOpen, mobile: !desk, keyboard, onHold: hold, reloadContacts: load, offline: d.offline, onVoiceSummary:setVoiceCheckoutSummary,
+  const panelProps = { onNote: () => setSheet('note'), onScan: () => openScan('barcode'), kos, kosId, d, tier, cart, setCart, lead, contact, setContact, discount, setDiscount, note, setNote, cmd, thumbs, cartOpen, setCartOpen, mobile: !desk, keyboard, onHold: hold, reloadContacts: load, offline: d.offline, onVoiceSummary:setVoiceCheckoutSummary,
     onDone: (r) => { clearAll(); setDone(r); setSeq((x) => x + 1); if (!r.offline) { setLastSale(r.id); try { localStorage.setItem(lastKey(accountKey), r.id); } catch {} } load(); } };
   const emptyPanel = (
     <aside className="pos-cart panel" data-guide-target="pos-cart" aria-label="Keranjang">
@@ -590,6 +584,9 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
         lookup={lookup} onAdd={add} previewAdd={(p, u, n, manual) => cartWithAddedUnit(cart, p, u, n, manual)} onLine={scanLine} onRemove={scanRemove}
         canRegister={canArea(kos, 'stock') && !d.offline} cats={d.cats || []} onLinkBarcode={linkBarcode} onCreateProduct={createProduct}
         onFillPrice={canArea(kos, 'stock') && !d.offline ? fillPrice : null}
+        initialMode={scanMode} recentKeys={scanRecent} onRemember={rememberScan} summary={voiceSummary} onVisualChange={voiceAction}
+        onVoice={()=>{setScanOpen(false);setVoiceLaunch(n=>n+1);}}
+        onManualSearch={()=>{setScanOpen(false);setCatF('');requestAnimationFrame(()=>searchInput.current?.focus());}}
         onClose={() => setScanOpen(false)} onOpenCart={(hasItems) => { setScanOpen(false); if (!desk && hasItems) setCartOpen(true); }} />}
       {quickNew && typeof document !== 'undefined' && createPortal(<div className={styles.quickNew} data-scan-screen data-keyboard-screen>
         <KasirBarcodeRegister quick start="new" prefill={quickNew} kosName={kos?.name || 'bisnis ini'} products={d.products} unitsFor={(product) => unitsOf(product, d.units)}
