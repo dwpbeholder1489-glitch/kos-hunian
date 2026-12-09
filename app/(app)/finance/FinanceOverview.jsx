@@ -7,7 +7,7 @@ import s from './FinanceOverview.module.css';
 const KPS = [
   ['revenue','Pendapatan','coins'],
   ['net_income','Laba Bersih','edu-progress'],
-  ['operating_cash','Arus Kas Operasional','wallet'],
+  ['ebitda','EBITDA','edu-progress'],
   ['fcf','Free Cash Flow','/layers'],
 ];
 const SERIES = [
@@ -271,9 +271,9 @@ function Budget({budget,period,onNavigate}) {
     })}</ul>:<p className={s.empty}>Belum ada anggaran untuk periode ini.</p>}
   </Card>;
 }
-function Insights({insights,onNavigate}) {
+function Insights({insights,onNavigate,onView}) {
   const rows=Array.isArray(insights)?insights.filter(row=>typeof row?.title==='string').slice(0,4):[];
-  return <Card className={s.insights} title="Insight & Rekomendasi" onAction={()=>onNavigate?.('intelligence')}>
+  return <Card className={s.insights} title="Insight & Rekomendasi" onAction={()=>onView?.('followup')}>
     {rows.length?<ul className={s.insightRows}>{rows.map((row,i)=>{
       const tone=statusTone(row.severity);
       const dest=SECTIONS.has(row.target)?row.target:'intelligence';
@@ -284,7 +284,7 @@ function Insights({insights,onNavigate}) {
     })}</ul>:<p className={s.empty}>Belum ada rekomendasi dari data periode ini.</p>}
   </Card>;
 }
-export function FinanceOverview({data,insights,health,onDetail,onNavigate}) {
+export function FinanceOverview({data,insights,health,onDetail,onNavigate,onView}) {
   const current=data?.current ?? {}, prior=data?.prior ?? {};
   const byMonth=new Map((Array.isArray(data?.series)?data.series:[]).filter(row=>monthDate(row?.month)).map(row=>[row.month.slice(0,7),row]));
   const series=[...byMonth.values()].sort((a,b)=>a.month.localeCompare(b.month)).slice(-6);
@@ -295,12 +295,12 @@ export function FinanceOverview({data,insights,health,onDetail,onNavigate}) {
       {KPS.map(item=><Metric key={item[0]} item={item} current={current} prior={prior} series={series} priorLabel={priorLabel} onDetail={onDetail}/>)}
     </section>
     <div className={s.dashboard}>
-      <Chart series={series} onDetail={onDetail} onNavigate={onNavigate} />
-      <Breakdown current={current} period={period} onDetail={onDetail} onNavigate={onNavigate}/>
-      <Ratios current={current} onNavigate={onNavigate} onDetail={onDetail} />
+      <Chart series={series} onDetail={onDetail} onNavigate={()=>onView?.('compare')} />
+      <Breakdown current={current} period={period} onDetail={onDetail} onNavigate={()=>onView?.('summary')}/>
+      <Ratios current={current} onNavigate={()=>onView?.('ratios')} onDetail={onDetail} />
       <Health health={health} onNavigate={onNavigate} />
       <Budget budget={data?.budget} period={period} onNavigate={onNavigate} />
-      <Insights insights={insights} onNavigate={onNavigate} />
+      <Insights insights={insights} onNavigate={onNavigate} onView={onView} />
     </div>
   </div>;
 }
