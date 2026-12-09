@@ -19,6 +19,7 @@ import { PageTourPrompt } from '@/components/InteractiveGuide';
 import PageHelp from '@/components/PageHelp';
 import NavIcon from '@/components/NavIcon';
 import styles from './kasir.module.css';
+import VoiceSale from './VoiceSale';
 import detailStyles from './cart-detail.module.css';
 import LokasiBar from '@/components/LokasiBar';
 import ListThumb, { useThumbs } from '@/components/media/ListThumb';
@@ -82,6 +83,7 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
   const [antre, setAntre] = useState(false);
   const [err, setErr] = useState(null);
   const [q, setQ] = useState('');
+  const [voiceUndo, setVoiceUndo] = useState(null);
   const searchInput = useRef(null);
   const searchBurst = useRef('');
   // Search rerenders as keys arrive. Allow a longer gap here because a burst must match a catalog code.
@@ -213,7 +215,7 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
     return list;
   }, [d, q, catF, sort]);
 
-  const clearAll = () => { setCartOpen(false); setCart([]); setLead(null); setContact(''); setDiscount(''); setNote(''); };
+  const clearAll = () => { setVoiceUndo(null); setCartOpen(false); setCart([]); setLead(null); setContact(''); setDiscount(''); setNote(''); };
   // Tahan: keranjang disimpan di daftar tunggu perangkat ini, kasir bisa melayani pembeli berikutnya
   const hold = () => {
     if (!cart.length) return toast('Keranjang kosong — tidak ada yang ditahan.');
@@ -222,6 +224,7 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
     clearAll(); toast('Transaksi ditahan. Buka lagi lewat tombol Ditahan.');
   };
   const resume = (h) => {
+    setVoiceUndo(null);
     const rest = held.filter((x) => x.id !== h.id);
     if (cart.length) { const c = contact ? d?.contacts.find((x) => x.id === contact) : null; rest.unshift({ id: uid(), at: new Date().toISOString(), cart, tier, lead, contact, discount, note, label: c?.name || lead?.name || '' }); }
     saveHeld(rest); setCart(h.cart || []); setTier(h.tier || 'ecer'); setLead(h.lead || null); setContact(h.contact || ''); setDiscount(h.discount || ''); setNote(h.note || ''); setSheet(null);
@@ -283,6 +286,29 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
     else toast(`+${angka(step)} ${u.name} ${p.name}`);
     return key;
   };
+  const voicePrice = (unit, n) => {
+    const line = cart.find(c => c.product_id === unit.product_id && c.unit === unit.name);
+    if (line && !line.auto) return Number(line.price);
+    return quantityPrice(d, unit, Number(line?.qty || 0) + n, tier, contact);
+  };
+  const voiceAdd = (product, unit, quantity) => {
+    const existing = cart.find(c => c.product_id === product.id && c.unit === unit.name);
+    const before = Number(existing?.qty || 0);
+    const key = add(product, unit, quantity);
+    setVoiceUndo({ key, before, after:Math.round((before + quantity) * 1000) / 1000, quantity, product:product.name, unit:unit.name });
+  };
+  const undoVoiceAdd = () => {
+    if (!voiceUndo) return;
+    const {key,before,after} = voiceUndo;
+    if (cart.find(c => c.key === key)?.qty !== after) {
+      setVoiceUndo(null);
+      return toast('Jumlah sudah berubah. Sesuaikan langsung di keranjang.');
+    }
+    setCart(current => reprice(current.flatMap(c => c.key !== key || c.qty !== after ? [c] : before > 0 ? [{...c,qty:before}] : []),d,tier,contact || null));
+    setVoiceUndo(null);
+    toast('Penambahan lewat suara diurungkan.');
+  };
+
   // Cari barang dari kode (barcode utama, barcode tambahan, atau SKU) — tanpa menambah ke keranjang.
   const lookup = (code) => lookupKasirBarcode(d, code);
   // Layar pindai › barcode belum terdaftar: hubungkan ke barang lama / buat barang baru, lalu katalog dimuat ulang.
@@ -436,8 +462,11 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
           <button key={id || 'all'} role="tab" aria-selected={catF === id} className={catF === id ? 'on' : ''} onClick={() => setCatF(id)}>{nm}</button>
         ))}</div>}
       <div className={styles.search} data-guide-target="pos-search">
-        <div className={styles.searchField} data-filled={q !== ''}>
-          <label className="pos-q"><PosIcon n="search" /><input ref={searchInput} type="search" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={scanSearchKey} onBlur={searchWedge.reset} placeholder="Cari produk (nama, kode, atau barcode)…" aria-label="Cari barang" /></label>
+        <div className={styles.searchField} data-filled={q !== ''} data-voice="true">
+          <label className="pos-q"><input ref={searchInput} type="search" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={scanSearchKey} onBlur={searchWedge.reset} placeholder="Cari produk (nama, kode, atau barcode)…" aria-label="Cari barang" /></label>
+          <VoiceSale products={d.products} units={d.units} priceOf={voicePrice} onAdd={voiceAdd}
+            onManualSearch={(term) => { setCatF(''); setQ(term); }}
+            disabled={Boolean(sheet || scanOpen || quickNew || cartOpen || done)} />
           {q !== '' && <button type="button" className={styles.clearSearch} aria-label="Hapus teks pencarian"
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => {
@@ -465,6 +494,10 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
             }} />
         </div>
       </div>
+      {voiceUndo && cart.find(c => c.key === voiceUndo.key)?.qty === voiceUndo.after && <div className={styles.voiceFeedback}>
+        <span role="status">Ditambahkan: {angka(voiceUndo.quantity)} {voiceUndo.unit} {voiceUndo.product}</span>
+        <button type="button" className="sm" onClick={undoVoiceAdd}>Urungkan</button>
+      </div>}
       <div className={styles.filters}>
         <b>{angka(shown.length)} Produk</b>
         <select value={sort} onChange={(event) => setSort(event.target.value)} aria-label="Urutkan produk">
