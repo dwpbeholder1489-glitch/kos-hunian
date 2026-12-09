@@ -139,22 +139,29 @@ function FinanceWorkspace({kos,kosId,list,pickKos,ver,initial}){
       {FINANCE_SECTIONS.map(([k,title,desc,icon])=><button key={k} className={styles.railItem} type="button" onClick={()=>navigate(k)} aria-current={section===k?'page':undefined}><NavIcon name={icon} size={20}/><span>{title}</span></button>)}
     </aside>
     <div className={styles.body}>
+      <div className={styles.command}>
       <header className={styles.heading}>
-        <div><span>PRASARA Finance</span><h1 ref={focus} tabIndex={-1}>{section==='overview'?'Dashboard Keuangan':activeName}</h1><p>Ringkasan kinerja, kesehatan, dan arah keuangan bisnis Anda.</p></div>
-        <div className={styles.export}><button type="button" onClick={()=>handleExport('pdf')} disabled={!data||Boolean(busy)}>{busy==='pdf'?'Menyiapkan…':'PDF'}</button><button type="button" onClick={()=>handleExport('xlsx')} disabled={!data||Boolean(busy)}>{busy==='xlsx'?'Menyiapkan…':'Excel'}</button></div>
+        <span className={styles.heroTag}>PRASARA Finance</span>
+        <div className={styles.export} role="group" aria-label="Ekspor laporan">
+          <button type="button" onClick={()=>handleExport('pdf')} disabled={!data||Boolean(busy)} aria-busy={busy==='pdf'}><NavIcon name="credit" size={16}/>PDF</button>
+          <button type="button" onClick={()=>handleExport('xlsx')} disabled={!data||Boolean(busy)} aria-busy={busy==='xlsx'}><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M5 3h11l3 3v15H5zM16 3v4h3M9 11l6 6m0-6-6 6"/></svg>Excel</button>
+        </div>
+        <div className={styles.heroCopy}><h1 ref={focus} tabIndex={-1}>{section==='overview'?'Dashboard Keuangan':activeName}</h1><p>Ringkasan kinerja, kesehatan, dan arah keuangan bisnis Anda.</p></div>
+        <div className={styles.heroArt} aria-hidden="true"/>
       </header>
       <div className={styles.filters} aria-label="Filter laporan">
-        <label className={styles.business}><span>Bisnis</span><select aria-label="Bisnis" value={kosId} onChange={e=>pickKos(e.target.value)}>
+        <label className={styles.business}><span>Bisnis</span><span className={styles.filterIcon}><NavIcon name="/layanan" size={18}/></span><select aria-label="Bisnis" value={kosId} onChange={e=>pickKos(e.target.value)}>
           {(list??[kos]).filter(x=>x.id===kosId||(!x.closed_at&&!x.suspended_at&&canArea(x,'finance')&&pathAllowed(x,'/finance'))).map(x=><option key={x.id} value={x.id}>{x.name}</option>)}
         </select></label>
-        <label><span>Periode akhir</span><input aria-label="Periode akhir" type="month" value={effectiveMonth} max={upperMonth} onChange={e=>{if(e.target.validity.valid&&/^\d{4}-(0[1-9]|1[0-2])$/.test(e.target.value)){setMonth(e.target.value);setDetail(null);}}}/></label>
-        <label><span>Rentang</span><select value={period} onChange={e=>{setPeriod(e.target.value);setDetail(null);}}><option value="month">Bulanan</option><option value="quarter">Kuartal berjalan</option><option value="year">Sejak awal tahun</option></select></label>
-        {(loc.list?.length>0||loc.locked)&&<label><span>Cabang</span><select value={branch} disabled={Boolean(loc.locked)} onChange={e=>{setSavedBranch(e.target.value);setDetail(null);}}>
+        <label><span>Periode akhir</span><span className={styles.filterIcon}><NavIcon name="calendar" size={18}/></span><input aria-label="Periode akhir" type="month" value={effectiveMonth} max={upperMonth} onChange={e=>{if(e.target.validity.valid&&/^\d{4}-(0[1-9]|1[0-2])$/.test(e.target.value)){setMonth(e.target.value);setDetail(null);}}}/></label>
+        <label><span>Rentang</span><span className={styles.filterIcon}><NavIcon name="/tutup-hari" size={18}/></span><select value={period} onChange={e=>{setPeriod(e.target.value);setDetail(null);}}><option value="month">Bulanan</option><option value="quarter">Kuartal berjalan</option><option value="year">Sejak awal tahun</option></select></label>
+        {(loc.list?.length>0||loc.locked)&&<label><span>Cabang</span><span className={styles.filterIcon}><NavIcon name="/alur" size={18}/></span><select value={branch} disabled={Boolean(loc.locked)} onChange={e=>{setSavedBranch(e.target.value);setDetail(null);}}>
           {!loc.locked&&<option value="">Semua cabang</option>}{(loc.list??[]).map(b=><option key={b.id} value={b.id}>{b.name}</option>)}
         </select></label>}
-        <label className={styles.mobileMenu}><span>Submodul Finance</span><select aria-label="Submodul Finance" value={section} onChange={e=>navigate(e.target.value)}>
+        <label className={styles.mobileMenu}><span>Submodul Finance</span><span className={styles.filterIcon}><NavIcon name="/layers" size={18}/></span><select aria-label="Submodul Finance" value={section} onChange={e=>navigate(e.target.value)}>
           {FINANCE_SECTIONS.map(([k,title])=><option key={k} value={k}>{title}</option>)}
         </select></label>
+      </div>
       </div>
       <div className={styles.scope}><span>{tgl(from)} – {tgl(to)} · {branchLabel}</span>{data?.priorTitle&&<span>Pembanding: {data.priorTitle}</span>}</div>
       {loc.locked&&!branch ? <div className={styles.notice}>Lokasi kerja belum tersedia. Laporan tidak dibuka di luar cabang yang ditetapkan.</div>:
