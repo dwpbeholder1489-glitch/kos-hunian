@@ -81,7 +81,7 @@ export function VisualAudit({ diagnostics, lastRead, preview, paused, products=[
         <div><dt>Model / inferensi</dt><dd>{stageText(stats.model,'Belum ada status model')}{stageTime(stats.inferenceMs)}{Number.isFinite(stats.inferences)?' · '+angka(stats.inferences)+' inferensi selesai':''}</dd></div>
         <div><dt>Deteksi objek</dt><dd>{stats.crop==='object'?'Area objek ditemukan':stats.crop==='guide'?'Memakai kotak panduan':'Belum dimulai'}{stageTime(stats.detectorMs)}</dd></div>
         <div><dt>Baca teks (OCR)</dt><dd>{ocrLabel[stats.ocrState]||'Belum dimulai'}{stageTime(stats.ocrMs)}</dd></div>
-        <div><dt>Indeks foto</dt><dd>{stats.totalRefs==null?'Belum tersedia':angka(indexed)+' dari '+angka(total)}{stageTime(stats.indexMs)}{stats.missingPhotos>0?' · '+angka(stats.missingPhotos)+' produk tanpa foto':''}{stats.canIndex===false&&total>indexed?' · perlu akses stok untuk indeks':''}</dd></div>
+        <div><dt>{stats.localPilot?'Indeks foto di iPhone':'Indeks foto'}</dt><dd>{stats.totalRefs==null?'Belum tersedia':angka(indexed)+' dari '+angka(total)}{stageTime(stats.indexMs)}{stats.missingPhotos>0?' · '+angka(stats.missingPhotos)+' produk tanpa foto':''}{stats.canIndex===false&&total>indexed?' · perlu akses stok untuk indeks':''}</dd></div>
         <div><dt>Pencarian vektor</dt><dd>{stageText(stats.vectorState,'Belum dimulai')}{stageTime(stats.searchMs)}</dd></div>
         <div><dt>Gambar diproses</dt><dd>{angka(frames)}</dd></div>
         {stats.decision?.reason&&<div><dt>Keputusan</dt><dd>{visualReason[stats.decision.reason]}
@@ -101,7 +101,7 @@ export function VisualAudit({ diagnostics, lastRead, preview, paused, products=[
 
 export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unitsFor, priceOf, lookup, onAdd, previewAdd, onLine, onRemove, onClose, onOpenCart,
   canRegister = false, cats = [], onLinkBarcode, onCreateProduct, onFillPrice = null, initialMode='barcode',
-  recentKeys, onRemember, summary, onVoice, onManualSearch, onVisualChange }) {
+  recentKeys, onRemember, summary, onVoice, onManualSearch, onVisualChange, localPilot=false }) {
   const [mode,setMode]=useState(initialMode==='visual'?'visual':'barcode');
   const modeRef=useRef(mode);
   modeRef.current=mode;
@@ -203,7 +203,7 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
     onCode: code=>{if (modeRef.current==='barcode') show(code);},
   });
   const visual=useLiveVisualProduct({
-    enabled:mode==='visual',cameraReady:preview,cameraMessage:camera.message,video,products,thumbs,scope:kos?.id,guideRef,paused,
+    enabled:mode==='visual',cameraReady:preview,cameraMessage:camera.message,video,products,thumbs,scope:kos?.id,guideRef,paused,localPilot,
     onDetect:result=>{
       if (closed.current || modeRef.current!=='visual' || paused.current) return;
       if (result.kind==='certain' && result.choices?.[0]?.product) presentVisual(result.choices[0].product,'certain');
@@ -374,7 +374,7 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
       <header className={css.head}>
         <button type="button" className={css.back} onClick={() => leave(onClose)} aria-label="Kembali ke Kasir"><Icon n="back" size={26} /></button>
         {logo ? <img className={css.logo} src={logo} alt="" /> : <span className={css.logo + ' ' + css.logoText}>{(kos?.name || 'P').slice(0, 1)}</span>}
-        <div className={css.title}><b>{kos?.name || 'Kasir'}</b><small>Kasir · {scanLabel}</small></div>
+        <div className={css.title}><b>{kos?.name || 'Kasir'}</b><small>{localPilot?'Uji saja · tanpa transaksi':'Kasir · '+scanLabel}</small></div>
         <div className={css.tools}>
           <button type="button" onClick={toggleTorch} disabled={!torch.supported} aria-pressed={torch.on}
             title={torch.supported ? 'Senter' : 'Senter tidak didukung kamera/browser ini'}><Icon n="flash" /><span>Flash</span></button>
@@ -549,7 +549,7 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
           <span className={css.count}><Icon n="cart" size={24} /> {itemCount} item</span>
           <span className={css.total}><small>{mode==='visual'&&(summary?.estimated||summary?.pending)?'Estimasi Total':'Total Belanja'}</small><b>{rp(subtotal)}</b></span>
         </div>
-        <button type="button" className={css.done} onClick={() => leave(mode==='visual' ? onOpenCart : onClose)}><Icon n="check" size={26} /> {mode==='visual'?'Selesaikan':'Selesai'}</button>
+        <button type="button" className={css.done} onClick={() => leave(mode==='visual' ? onOpenCart : onClose)}><Icon n="check" size={26} /> {localPilot?'Tutup Uji':mode==='visual'?'Selesaikan':'Selesai'}</button>
       </footer>
 
       {reg && <KasirBarcodeRegister code={reg.code} start={reg.start} kosName={kos?.name || 'bisnis ini'} products={products} unitsFor={unitsFor}

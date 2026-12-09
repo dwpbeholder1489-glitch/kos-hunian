@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { mediaUrl } from '@/lib/media';
 import { createVisualEmbeddingRuntime } from '@/lib/kasir-visual-embedding';
 import { VISUAL_AUTO_CALIBRATION } from '@/lib/kasir-visual-calibration.mjs';
-import { visualIndexStatus, visualIndexSearch, confirmVisualVector, indexVisualCatalogPage } from '@/lib/kasir-visual-vector';
+import { visualIndexStatus, visualIndexSearch, confirmVisualVector, indexVisualCatalogPage, localPreviewPhotoVector, localPreviewNeighbors } from '@/lib/kasir-visual-vector';
 import { createLiveTextReader } from '@/lib/product-photo-ocr';
 import { buildVisualSignature, visualDistance, matchLiveVisual } from '@/lib/kasir-visual-match.mjs';
 import { createVisualReviewGate, createVisualSessionGate, liveVisualCrop, liveVisualFrameMarker, directVisualReview } from '@/lib/kasir-visual-session.mjs';
@@ -92,7 +92,7 @@ function imageSignature(path, signal) {
   });
 }
 
-export default function useLiveVisualProduct({enabled,video,products,thumbs,scope,guideRef,paused,onDetect,cameraReady,cameraMessage}) {
+export default function useLiveVisualProduct({enabled,video,products,thumbs,scope,guideRef,paused,onDetect,cameraReady,cameraMessage,localPilot=false}) {
   const [status,setStatus] = useState('');
   const [error,setError] = useState('');
   const [lastRead,setLastRead] = useState(null);
@@ -110,7 +110,7 @@ export default function useLiveVisualProduct({enabled,video,products,thumbs,scop
     const product = latest.current.products?.find(p => p.id === productId && p.active !== false && p.active !== 0 && p.is_active !== false);
     if (!product) return null;
     state.learned = remember(state.key, state.learned, productId, candidate.signature);
-    if(candidate.embedding) {
+    if(candidate.embedding && !state.localPilot) {
       confirmVisualVector(state.scope,productId,candidate.embedding,state.signal)
         .catch(error=>{if(!state.signal.aborted)setDiagnostics(previous=>previous&&({...previous,failure:error.message}));});
     }
@@ -138,7 +138,7 @@ export default function useLiveVisualProduct({enabled,video,products,thumbs,scop
     const controller = new AbortController();
     const {signal} = controller;
     const key = storageKey(scope);
-    const state = {scope,key,signal, gate:createVisualSessionGate(visualDistance), review:createVisualReviewGate(), learned:loadLearned(key), pending:null, dismissed:null, lastEmitted:''};
+    const state = {scope,key,signal,localPilot, gate:createVisualSessionGate(visualDistance), review:createVisualReviewGate(), learned:loadLearned(key), pending:null, dismissed:null, lastEmitted:''};
     runtime.current = state;
     let reader, model, timer, lastMarker = null, loading = 0, readCount=0, weakStreak=0;
     let ocrState='loading',modelState='Memuat model visual…',ocrFailure='',modelFailure='';
@@ -147,12 +147,14 @@ export default function useLiveVisualProduct({enabled,video,products,thumbs,scop
     let latestRaw=[], processed=0, hasFrame=false, missed=0, ocrBusy=false, modelBusy=false, lateVector=null;
     let lastDetection=null,inferences=0,detectorMs=null,decision=null;
     const failedSources=new Set();
+    const localVectors=new Map();
+    let priority=[];
     const describe = (error,fallback) => error instanceof Error ? (error.message || fallback).slice(0,150) : fallback;
     const present = (camera=latest.current.cameraReady?'Kamera aktif':latest.current.cameraMessage||'Menunggu bingkai kamera') => {
       if(!active()) return;
       setDiagnostics({
         camera,model:modelState,ocrState,indexed:indexStatus?.indexed??0,totalRefs:indexStatus?.total??null,missingPhotos:indexStatus?.missingPhotos??null,canIndex:indexStatus?.canIndex??null,
-        vectorState,processed,inferences,frame:hasFrame,crop:cropMode,rawTop:latestRaw,inferenceMs,detectorMs,ocrMs,indexMs,searchMs,decision,
+        localPilot,vectorState,processed,inferences,frame:hasFrame,crop:cropMode,rawTop:latestRaw,inferenceMs,detectorMs,ocrMs,indexMs,searchMs,decision,
         failure:[modelFailure,ocrFailure,searchFailure,indexFailure].filter(Boolean).join(' · '),
       });
     };
@@ -201,6 +203,30 @@ export default function useLiveVisualProduct({enabled,video,products,thumbs,scop
       if(!active())return;
       if(!scope||document.visibilityState==='hidden') {scheduleIndex(3000);return;}
       const now=Date.now();
+      if(localPilot){
+        const thumbs=latest.current.thumbs||{};
+        const products=(latest.current.products||[]).filter(p=>p.active!==false&&p.active!==0&&p.is_active!==false);
+        const photos=products.filter(p=>thumbs[p.id]);
+        const indexed=photos.filter(p=>localVectors.get(p.id)?.path===thumbs[p.id]).length;
+        indexStatus={total:photos.length,indexed,pending:photos.length-indexed,missingPhotos:products.length-photos.length,canIndex:true};
+        if(!model||modelBusy){present();scheduleIndex(500);return;}
+        const ranks=new Map(priority.map((id,i)=>[id,i]));
+        // Start with the package used for this pilot and then prioritize OCR matches.
+        const rank=p=>ranks.has(p.id)?ranks.get(p.id):/mocafrio|good day.*coolin|good day.*hazelnut/i.test(p.name)?100:1000;
+        const next=photos.filter(p=>localVectors.get(p.id)?.path!==thumbs[p.id]&&!failedSources.has(thumbs[p.id]))
+          .sort((a,b)=>rank(a)-rank(b))[0];
+        if(!next){present();scheduleIndex(4000);return;}
+        const path=thumbs[next.id];
+        const at=performance.now();indexBusy=true;
+        try{
+          const embedding=await localPreviewPhotoVector(path,model,signal);
+          if(active()&&latest.current.thumbs?.[next.id]===path&&embedding?.length){
+            localVectors.set(next.id,{path,embedding}); indexStatus.indexed++;indexStatus.pending--;
+          }
+        }catch(error){if(active()){failedSources.add(path);indexFailure=describe(error,'Ada foto acuan yang tidak dapat dimuat.');}}
+        finally{indexBusy=false;indexMs=Math.round(performance.now()-at);present();scheduleIndex(780);}
+        return;
+      }
       try {
         if(!indexStatus||now-indexStatusAt>12000) {
           const at=performance.now();
@@ -341,9 +367,11 @@ export default function useLiveVisualProduct({enabled,video,products,thumbs,scop
           if(!indexStatus?.indexed){modelBusy=false;return null;}
           const began=performance.now();
           try {
-            const data=await visualIndexSearch(scope,result.embedding,signal);
+            const data=localPilot
+              ? {matches:localPreviewNeighbors(localVectors,result.embedding,currentThumbs,validProducts)}
+              : await visualIndexSearch(scope,result.embedding,signal);
             searchFailure='';
-            vectorState=data?.matches?.length ? `${data.matches.length} tetangga dari katalog` : 'Belum ada vektor katalog yang cocok';
+            vectorState=data?.matches?.length ? `${data.matches.length} tetangga dari ${localPilot?'indeks lokal':'katalog'}` : 'Belum ada vektor katalog yang cocok';
             return {matches:data?.matches||[],embedding:result.embedding,available:true,crop:result.crop};
           } catch(error) {
             if(active()){searchFailure=describe(error,'Pencarian vektor gagal.');vectorState='Pencarian vektor tidak tersedia';}
@@ -383,7 +411,8 @@ export default function useLiveVisualProduct({enabled,video,products,thumbs,scop
         setLastRead(sample.length>=3?sample:'');
         const signatures = signaturesFor(validProducts, currentThumbs);
         const raw = matchLiveVisual({text,frameSignature:signature,products:validProducts,signatures,learned:state.learned,
-          hybrid:{matches:vectors?.matches,vectorAvailable:vectors?.available,indexComplete:indexStatus?.total>0&&indexStatus?.pending===0,calibration:vectors?.reviewOnly?null:VISUAL_AUTO_CALIBRATION}}) || empty;
+          hybrid:{matches:vectors?.matches,vectorAvailable:vectors?.available,indexComplete:!localPilot&&indexStatus?.total>0&&indexStatus?.pending===0,calibration:localPilot||vectors?.reviewOnly?null:VISUAL_AUTO_CALIBRATION}}) || empty;
+        if(localPilot&&raw.choices.some(choice=>choice.ocrScore>0))priority=raw.choices.filter(choice=>choice.ocrScore>0).map(idOf);
         latestRaw=raw.rawTop;
         decision=raw.decision;
         const kind=raw.choices.length ? (warmLabel?'suggestions':raw.kind) : 'none';
@@ -468,7 +497,7 @@ export default function useLiveVisualProduct({enabled,video,products,thumbs,scop
       if (small) { small.width = 0; small.height = 0; }
       if (runtime.current === state) runtime.current = null;
     };
-  },[enabled,video,scope,guideRef]);
+  },[enabled,video,scope,guideRef,localPilot]);
 
   return {status,error,lastRead,diagnostics,confirm,clear};
 }
