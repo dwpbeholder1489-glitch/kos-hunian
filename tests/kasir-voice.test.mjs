@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseVoiceSale, voiceSaleChoices } from '../lib/kasir-voice.mjs';
+import { parseVoiceSale, voiceSaleChoices, readVoiceResults, joinVoiceParts } from '../lib/kasir-voice.mjs';
 
 const products = [
   {id:'red', name:'Kecap Manis Sedaap Original 77 g (Merah)', base_unit:'pcs'},
@@ -49,4 +49,16 @@ test('Jumlah berat yang jadi bagian nama bukan jumlah pesanan', () => {
   const cmd = parseVoiceSale('Kecap Sedaap 77g merah 3 pcs');
   assert.equal(cmd.qty, 3);
   assert.match(cmd.query, /77g/);
+});
+
+test('Pecahan suara hanya digabung dan ditafsirkan setelah akhir yang lengkap', () => {
+  const r = (transcript, isFinal) => Object.assign([{transcript}], {isFinal});
+  const first = readVoiceResults([r('Kecap Sedap.',true), r('merah tiga',false)]);
+  assert.deepEqual(first,{final:'Kecap Sedap', display:'Kecap Sedap merah tiga',hasInterim:true});
+  assert.equal(parseVoiceSale(first.final),null);
+  const full = readVoiceResults([r('Kecap Sedap.',true),r('merah tiga',true),r('p c s.',true)]);
+  assert.equal(parseVoiceSale(full.final).qty,3);
+  assert.equal(choices(full.final).choices[0].product.id,'red');
+  assert.equal(choices(joinVoiceParts('Kecap sedap','merah tiga pcs')).kind,'unique');
+  assert.equal(choices(joinVoiceParts('Kecap','tiga pcs')).kind,'choose');
 });
