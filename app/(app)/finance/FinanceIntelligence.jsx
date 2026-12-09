@@ -130,7 +130,7 @@ function normalize(model={}){
  const all=Object.fromEntries(levels.map(k=>[k,ar(model[k]).map(r=>({...r,detail:r.detail??r.summary,sourceLabel:r.sourceLabel??r.source}))]));
  return {...model,...all,insights:[...all.diagnostic,...all.predictive,...all.descriptive],recommendations:all.prescriptive};
 }
-function Mix({rows,total,complete,onDetail}){
+function Mix({rows,total,complete,onSegmentDetail}){
  const value=n(total);
  const fine=complete&&value>0&&rows.length&&rows.every(r=>n(r.gross_profit)!=null&&n(r.gross_profit)>=0&&!(n(r.unknown_cost)>0))&&Math.abs(rows.reduce((sum,r)=>sum+n(r.gross_profit),0)-value)<.01;
  if(!fine)return <Hint>Persentase tidak ditampilkan jika kelompok belum lengkap, HPP belum diketahui, ada nilai negatif, atau jumlah tidak cocok dengan total.</Hint>;
@@ -140,10 +140,10 @@ function Mix({rows,total,complete,onDetail}){
  let pos=0;
  const color=split.map((r,i)=>{const a=pos;pos+=n(r.gross_profit)/value*100;return colors[i]+' '+a+'% '+pos+'%';});
  return <div className={s.mix}><div aria-hidden="true" className={s.donut} style={{background:'conic-gradient('+color.join(',')+')'}}><span><strong>{cp.format(value)}</strong><small>Laba Kotor</small></span></div>
-  <div>{split.map((r,i)=><Row key={i} label={<><i className={s.dot} style={{background:colors[i]}}/>{r.label}</>} value={num(n(r.gross_profit)*100/value,'%')} onClick={undefined}/>)}</div>
+  <div>{split.map((r,i)=><Row key={i} label={<><i className={s.dot} style={{background:colors[i]}}/>{r.label}</>} value={num(n(r.gross_profit)*100/value,'%')} onClick={r.key&&onSegmentDetail?()=>onSegmentDetail(r):null}/>)}</div>
  </div>;
 }
-function Deep({tab,data,model,segments,onDetail,onNavigate,kos}){
+function Deep({tab,data,model,segments,onDetail,onSegmentDetail,kos}){
  const series=ar(data.series).map(r=>{
   const ready=n(r.coverage?.no_cost_sales)===0;
   return {...r,net_income:ready?r.net_income:null,cogs:ready?r.cogs:null,margin:ready&&n(r.net_margin)!=null?n(r.net_margin)*100:null};
@@ -161,12 +161,12 @@ function Deep({tab,data,model,segments,onDetail,onNavigate,kos}){
     onDetail={onDetail} drillMap={{revenue:'revenue',cogs:'cogs'}}/>
   </Panel>}
   {tab==='profit'&&<Panel title="Kontribusi Laba Kotor per Kategori">
-    <Mix rows={ar(category?.rows)} total={category?.totals?.gross_profit} complete={category?.next_offset==null&&!category?.loading} onDetail={onDetail}/>
+    <Mix rows={ar(category?.rows)} total={category?.totals?.gross_profit} complete={category?.next_offset===null&&!category?.loading} onSegmentDetail={onSegmentDetail}/>
   </Panel>}
   {segmentScope&&<Panel title={'Kontribusi '+groups[tab][0]} caption="Laba kotor dan pendapatan dari data kelompok tercakup; peringkat hanya mencakup baris yang dimuat.">
    {modelRows?.error&&<p className={s.warning} role="alert">Data kelompok belum dapat dimuat.</p>}
    {modelRows?.loading&&<p className={s.hint} role="status">Memuat kontribusi kelompok…</p>}
-   {rows.slice(0,10).map((r,i)=><Row key={r.key??i} label={r.label??'Kelompok'} value={money(r.gross_profit)} details={'Pendapatan '+money(r.revenue)+(n(r.unknown_cost)>0?' · HPP belum lengkap':'')}/>)}
+   {rows.slice(0,10).map((r,i)=><Row key={r.key??i} label={r.label??'Kelompok'} value={money(r.gross_profit)} details={'Pendapatan '+money(r.revenue)+(n(r.unknown_cost)>0?' · HPP belum lengkap':'')} onClick={r.key&&onSegmentDetail?()=>onSegmentDetail(r):null}/>)}
    {!rows.length&&!modelRows?.loading&&<Hint>Belum ada data kelompok untuk cakupan terpilih.</Hint>}
    {modelRows?.next_offset!=null&&modelRows.onMore&&<Jump onClick={modelRows.onMore}>Muat lebih banyak</Jump>}
    <Native href={tab==='product'?'/finance?m=performance&performance=products':'/finance?m=performance&performance=customers'} kos={kos}>Buka Profitabilitas {groups[tab][0]}</Native>
@@ -373,7 +373,7 @@ const tabs={executive:[['summary','Ringkasan'],['insights','Insight'],['priority
  prediction:[['overview','Proyeksi'],['scenarios','Skenario'],['assumptions','Asumsi']],recommendations:[['all','Rekomendasi'],['priorities','Prioritas'],['actions','Tindak Lanjut']],
  alerts:[['alerts','Peringatan'],['thresholds','Ambang']]};
 export const INTELLIGENCE_VIEWS=[['home','Ringkasan'],...menu.map(([k,t])=>[k,t])];
-export function FinanceIntelligence({view='home',onView,data,model,forecast,segments,workflow,onDetail,onNavigate,onExport,settings,onSettings,kos,from,to,branch,plan,onReportPeriod,reportPeriod,alertsConfig}){
+export function FinanceIntelligence({view='home',onView,data,model,forecast,segments,workflow,onDetail,onSegmentDetail,onNavigate,onExport,settings,onSettings,kos,from,to,branch,plan,onReportPeriod,reportPeriod,alertsConfig}){
  const [selected,set]=useState({});
  const available=tabs[view];
  const tab=selected[view]??available?.[0]?.[0];
@@ -381,7 +381,7 @@ export function FinanceIntelligence({view='home',onView,data,model,forecast,segm
  if(!Comp)return null;
  return <div className={s.screen}>
   {available&&<Tabset items={available} active={tab} onSelect={x=>{set(v=>({...v,[view]:x}));if(view==='deep'&&['product','customer'].includes(x))segments?.onDimension?.(x);}}/>}
-  <Comp {...{tab,view,onView,data:data??{},model:normalize(model??{}),forecast:forecast??plan?.forecast??{},segments,workflow:workflow??{},onDetail,onNavigate,onExport,settings,onSettings,kos,from,to,branch,alertsConfig,
+  <Comp {...{tab,view,onView,data:data??{},model:normalize(model??{}),forecast:forecast??plan?.forecast??{},segments,workflow:workflow??{},onDetail,onSegmentDetail,onNavigate,onExport,settings,onSettings,kos,from,to,branch,alertsConfig,
     scenario:plan?.scenario,onScenario:plan?.onScenario,horizon:plan?.horizon,onHorizon:plan?.onHorizon,onReportPeriod,reportPeriod}}/>
  </div>;
 }

@@ -359,7 +359,7 @@ function FinanceWorkspace({kos,kosId,list,pickKos,ver,initial,initialView,initia
            section==='budget'?<FinanceBudgetPlanning {...{data,kos,from,to}} {...plan} branch={appliedBranch} view={budgetView} onView={k=>{if(BUDGET_VIEWS.some(([key])=>key===k)){setBudgetView(k);setDetail(null);}}} onDetail={budgetDetail}/>:
            section==='risk'?<FinanceHealthRisk {...{data,kos,from,to}} {...risk} branch={appliedBranch} view={riskView} onView={k=>{if(RISK_VIEWS.some(([key])=>key===k)){setRiskView(k);setDetail(null);}}} onDetail={riskDetail}/>:
            isIntel?<FinanceIntelligence {...{data,kos,from,to,plan}} {...intelligence} branch={appliedBranch} forecast={plan.forecast} view={intelligenceView} onView={openIntelligence}
-             onNavigate={intelligenceNavigate} onDetail={(metric,date)=>{if(metric==='opex')metric='operating_expense';if(metric==='customer_concentration'||metric==='current_ratio'){riskDetail(metric);return;}if(SOURCE_METRICS.has(metric)||Object.hasOwn(SOURCE_COMPONENTS,metric))onDetail(metric,date);}}
+             onNavigate={intelligenceNavigate} onSegmentDetail={r=>performanceDetail('segment',r)} onDetail={(metric,date)=>{if(metric==='opex')metric='operating_expense';if(metric==='customer_concentration'||metric==='current_ratio'){riskDetail(metric);return;}if(SOURCE_METRICS.has(metric)||Object.hasOwn(SOURCE_COMPONENTS,metric))onDetail(metric,date);}}
              onExport={handleExport} onReportPeriod={next=>{if(FINANCE_PERIODS.some(([key])=>key===next)){setPeriod(next);setDetail(null);}}} reportPeriod={period}/>:
            <FinanceSections section={section} data={data} {...model} onDetail={onDetail} onNavigate={navigate}/>}
       </>}
