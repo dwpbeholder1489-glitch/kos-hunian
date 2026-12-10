@@ -1,5 +1,5 @@
 'use client';
-import { useNavigationState } from '@/components/NavigationBack';
+import { useBackLayer, useNavigationState } from '@/components/NavigationBack';
 import PrinterManager from '@/components/PrinterManager';
 import { autoPrint } from '@/lib/printer';
 import { strukText } from '@/lib/struk';
@@ -29,6 +29,7 @@ import { rp, angka, parseRp, errMsg, today } from '@/lib/format';
 import { unitsOf, stockText, isLow, unitPrice, breakPrice, uid, PAY, PAY_ALL, splitSerials } from '@/lib/retail';
 import { toBase } from '@/lib/units';
 import { cartQuantity, cartUnitLabels, convertedWholesalePrice, planCashierPackages, cashierCartSubtotal } from '@/lib/kasir-cart.mjs';
+import { createKasirCartShare, downloadKasirCartPdf, kasirCartShareText, shareKasirCart } from '@/lib/kasir-cart-share.mjs';
 import { useMedia } from '@/components/Page';
 import { saveCatalog, loadCatalog, isNetErr, enqueue, deviceId, localNumber, pendingStock, pendingOf, online as isOnline } from '@/lib/offline';
 import { useNet, useQueue, AntreanSheet, OfflineStrukSheet, offlineStruk, waktu } from '@/components/KasirOffline';
@@ -132,11 +133,13 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
   const [held, setHeld] = useState([]);      // transaksi ditahan (di perangkat ini)
   const [sheet, setSheet] = useState(null);
   const [cartOpen, setCartOpen] = useState(false);
+  useEffect(() => { if (!cart.length) setCartOpen(false); }, [cart.length]);
   const [scanOpen, setScanOpen] = useState(false); // layar Smart Scan
   const [scanMode,setScanMode] = useState('barcode');
   const [scanRecent,setScanRecent] = useState([]);
   const [voiceLaunch,setVoiceLaunch] = useState(0);
-  const openScan = (mode = 'barcode') => { setCartOpen(false); setScanMode(mode); prepareScanSound(); setScanOpen(true); };
+  const scanFromCart = useRef(false);
+  const openScan = (mode = 'barcode', fromCart = false) => { scanFromCart.current = fromCart; setCartOpen(false); setScanMode(mode); prepareScanSound(); setScanOpen(true); };
   const rememberScan = key => { if(key) setScanRecent(rows=>[key,...rows.filter(k=>k!==key)].slice(0,30)); };
   const [quickNew, setQuickNew] = useState(null);   // + Barang baru: { name, code } isian awal
   const [cmd, setCmd] = useState({ k: '', n: 0 });  // perintah ke panel bayar: 'pay' | 'disc'
@@ -459,7 +462,7 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
   const shiftEnabled = moduleOn(kos,'r_shift');
   const shiftLabel = !shiftEnabled ? '' : shift === undefined ? 'Shift belum dapat diperiksa' : shift ? 'Shift aktif' : 'Shift belum dibuka';
   const catalog = (
-    <div className={styles.catalog}>
+    <div className={styles.catalog} inert={!desk && cartOpen}>
       <div className={styles.heading}>
         <span className={styles.headingIcon}><NavIcon name="/kasir" size={26} /></span>
         <div className={styles.headingText}><h1>Kasir</h1><small>Transaksi Penjualan</small></div>
@@ -584,7 +587,7 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
     </div>
   );
 
-  const panelProps = { onNote: () => setSheet('note'), onScan: () => openScan('barcode'), kos, kosId, d, tier, cart, priced, pricingKey, setCart, lead, contact, setContact, discount, setDiscount, note, setNote, cmd, thumbs, cartOpen, setCartOpen, mobile: !desk, keyboard, onHold: hold, reloadContacts: load, offline: d.offline, onVoiceSummary:setVoiceCheckoutSummary,
+  const panelProps = { onNote: () => setSheet('note'), onCustomer: () => setSheet('cust'), onTier: switchTier, onScan: (mode) => openScan(mode, true), onVoice: () => { setCartOpen(false); setVoiceLaunch(n => n + 1); }, kos, kosId, d, tier, cart, priced, pricingKey, setCart, lead, contact, setContact, discount, setDiscount, note, setNote, cmd, thumbs, cartOpen, setCartOpen, mobile: !desk, keyboard, onHold: hold, reloadContacts: load, offline: d.offline, onVoiceSummary:setVoiceCheckoutSummary,
     onDone: (r) => { clearAll(); setDone(r); setSeq((x) => x + 1); if (!r.offline) { setLastSale(r.id); try { localStorage.setItem(lastKey(accountKey), r.id); } catch {} } load(); } };
   const emptyPanel = (
     <aside className="pos-cart panel" data-guide-target="pos-cart" aria-label="Keranjang">
@@ -607,7 +610,7 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
         initialMode={scanMode} recentKeys={scanRecent} onRemember={rememberScan} summary={voiceSummary} onVisualChange={voiceAction}
         onVoice={()=>{setScanOpen(false);setVoiceLaunch(n=>n+1);}}
         onManualSearch={()=>{setScanOpen(false);setCatF('');requestAnimationFrame(()=>searchInput.current?.focus());}}
-        onClose={() => setScanOpen(false)} onOpenCart={(hasItems) => { setScanOpen(false); if (!desk && hasItems) setCartOpen(true); }} />}
+        onClose={() => { setScanOpen(false); if (scanFromCart.current) setCartOpen(true); }} onOpenCart={(hasItems) => { setScanOpen(false); if (hasItems) setCartOpen(true); }} />}
       {quickNew && typeof document !== 'undefined' && createPortal(<div className={styles.quickNew} data-scan-screen data-keyboard-screen>
         <KasirBarcodeRegister quick start="new" prefill={quickNew} kosName={kos?.name || 'bisnis ini'} products={d.products} unitsFor={(product) => unitsOf(product, d.units)}
           thumbs={thumbs} cats={d.cats || []} priceOf={(unit) => basePrice(d, unit, tier, contact)} onLink={linkBarcode} onCreate={createProduct}
@@ -663,6 +666,7 @@ function PosIcon({ n }) {
     clock: <><circle cx="12" cy="12" r="8" /><path d="M12 8v4l3 2" /></>,
     list: <><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" /></>,
     print: <><path d="M7 9V3h10v6" /><rect x="4" y="9" width="16" height="8" rx="2" /><path d="M7 14h10v7H7z" /></>,
+    mic: <><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v3m-3 0h6"/></>,
     search: <><circle cx="11" cy="11" r="6" /><path d="m20 20-4-4" /></>,
     barcode: <><path d="M4 6v12M7 6v12M10 6v12M14 6v12M17 6v12M20 6v12" /></>,
     cart: <><path d="M3 4h2l2 11h11l2-8H6" /><circle cx="9" cy="19" r="1.5" /><circle cx="17" cy="19" r="1.5" /></>,
@@ -676,7 +680,7 @@ function PosIcon({ n }) {
   return <svg className="pos-ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{P[n]}</svg>;
 }
 
-function Checkout({ kos, kosId, d, tier, cart, priced, pricingKey, setCart, lead, contact, setContact, discount, setDiscount, note, setNote, cmd, thumbs, cartOpen, setCartOpen, mobile, keyboard, onHold, onDone, reloadContacts, offline, onNote, onScan, onVoiceSummary }) {
+function Checkout({ kos, kosId, d, tier, cart, priced, pricingKey, setCart, lead, contact, setContact, discount, setDiscount, note, setNote, cmd, thumbs, cartOpen, setCartOpen, mobile, keyboard, onHold, onDone, reloadContacts, offline, onNote, onScan, onVoice, onCustomer, onTier, onVoiceSummary }) {
   const { session } = useKos();
   const [offReason, setOffReason] = useState('');   // offline: alasan diskon di atas batas (dicatat untuk pemilik)
   const [payOpen, setPayOpen] = useState(false);  // lembar Pembayaran (cara bayar, uang diterima, simpan)
@@ -687,7 +691,39 @@ function Checkout({ kos, kosId, d, tier, cart, priced, pricingKey, setCart, lead
   const [promoRefresh, setPromoRefresh] = useState(0);
   const [showPromo, setShowPromo] = useState(false);
   const [promoError, setPromoError] = useState(false);
-  const [lineOpen, setLineOpen] = useState(null); // baris yang sedang dibuka menu ⋯ (ubah harga, nomor seri, hapus)
+  const [lineOpen, setLineOpen] = useState(null);
+  const [manual, setManual] = useState(null);
+  const [selected, setSelected] = useState([]);
+  const [collapsed, setCollapsed] = useState(false);
+  const [costState, setCostState] = useState('loading');
+  const closeCart = useBackLayer(() => setCartOpen(false), Boolean(mobile && cartOpen));
+  const unitScroll = useRef(null);
+  const cartScreen = useRef(null);
+  useEffect(() => {
+    if (!cartOpen) { setManual(null); setLineOpen(null); setMoreOpen(false); return; }
+    if (!mobile) return;
+    const old = document.body.style.overflow;
+    const previousFocus = document.activeElement;
+    const viewport = window.visualViewport;
+    const sync = () => {
+      if (!viewport || viewport.scale !== 1) return;
+      const node = cartScreen.current;
+      node?.style.setProperty('--cart-viewport', viewport.height + 'px');
+      node?.style.setProperty('--cart-top', viewport.offsetTop + 'px');
+    };
+    document.body.style.overflow = 'hidden';
+    sync();
+    cartScreen.current?.querySelector('h1')?.focus({ preventScroll: true });
+    viewport?.addEventListener('resize', sync);
+    viewport?.addEventListener('scroll', sync);
+    return () => {
+      document.body.style.overflow = old;
+      viewport?.removeEventListener('resize', sync);
+      viewport?.removeEventListener('scroll', sync);
+      if (previousFocus?.isConnected && document.activeElement === document.body) previousFocus.focus({ preventScroll: true });
+    };
+  }, [cartOpen, mobile]);
+  useEffect(() => { setSelected(current => current.some(key => !cart.some(line => line.key === key)) ? current.filter(key => cart.some(line => line.key === key)) : current); }, [cart]);
   const discRef = useRef(null);
   const [method, setMethod] = useState('tunai');
   const [paid, setPaid] = useState('');
@@ -733,11 +769,12 @@ function Checkout({ kos, kosId, d, tier, cart, priced, pricingKey, setCart, lead
   const costKey = JSON.stringify(cart.map(({key,product_id,unit,price})=>({key,product_id,unit,price})));
   useEffect(() => {
     setCostCheck({});
+    setCostState('loading');
     if (offline || !canReadCost || costKey === '[]') return;
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       const {data,error}=await supabase.rpc('cashier_cart_cost_check',{p_kos:kosId,p_lines:JSON.parse(costKey)}).abortSignal(controller.signal);
-      if (!controller.signal.aborted && !error) setCostCheck(data || {});
+      if (!controller.signal.aborted) { setCostState(error ? 'error' : 'ready'); if (!error) setCostCheck(data || {}); }
     },250);
     return () => {clearTimeout(timer);controller.abort();};
   },[costKey,kosId,offline,canReadCost]);
@@ -856,8 +893,8 @@ function Checkout({ kos, kosId, d, tier, cart, priced, pricingKey, setCart, lead
     if (!cmd?.n || cmd.n === cmd0.current) return;
     cmd0.current = cmd.n;
     if (cmd.k === 'pay') { if (payOpen) pay(); else openPayment(); }
-    if (cmd.k === 'voice-review') { if (mobile) setCartOpen(true); else openPayment(); }
-    if (cmd.k === 'disc') { if (mobile) setCartOpen(true); setDiscOpen(true); setTimeout(() => discRef.current?.focus(), 120); }
+    if (cmd.k === 'voice-review') setCartOpen(true);
+    if (cmd.k === 'disc') { setCartOpen(true); setDiscOpen(true); setTimeout(() => discRef.current?.focus(), 120); }
   }, [cmd?.n]);
 
   const pay = async (override) => {
@@ -932,9 +969,31 @@ function Checkout({ kos, kosId, d, tier, cart, priced, pricingKey, setCart, lead
     setCart((current) => current.filter((x) => x.key !== key));
     setLineOpen(null);
   };
-  const itemCount = cart.reduce((sum,line)=>sum+Number(line.qty),0);
   const productCount = new Set(cart.map((line)=>line.product_id)).size;
-  const cartRows = cart.filter((line)=>`${line.name} ${line.unit}`.toLowerCase().includes(cartQuery.trim().toLowerCase()));
+  const picked = new Set(selected.filter(key => cart.some(line => line.key === key)));
+  const toggleLine = key => setSelected(current => current.includes(key) ? current.filter(k => k !== key) : [...current, key]);
+  const deletePicked = () => {
+    setCart(current => current.filter(line => !picked.has(line.key)));
+    setSelected([]);
+    setLineOpen(null);
+  };
+  const query = cartQuery.trim().toLowerCase();
+  const codeFor = line => d.products.find(p => p.id === line.product_id)?.sku ||
+    d.units.find(u => u.product_id === line.product_id && u.name === line.unit)?.barcode || '';
+  const cartRows = query ? cart.filter(line => [line.name, line.unit, codeFor(line),
+    ...d.units.filter(u => u.product_id === line.product_id).flatMap(u => [u.barcode, ...(u.codes || [])])]
+    .some(value => String(value || '').toLowerCase().includes(query))) : cart;
+  const focusDiscount = () => {
+    setRinci(true); setDiscOpen(true); setShowPromo(true);
+    if (!offline) setPromoRefresh(n => n + 1);
+    requestAnimationFrame(() => { unitScroll.current?.scrollIntoView({ block: 'nearest' }); discRef.current?.focus(); });
+  };
+  const savePrice = c => {
+    const input = String(manual?.value ?? '').trim();
+    if (!/^(?:rp\s*)?[0-9][0-9.,\s]*(?:rb|ribu|k|jt|juta)?$/i.test(input)) { toast('Masukkan nominal harga jual yang valid.'); return; }
+    setLine(c.key, { price: parseRp(input), auto: false });
+    setManual(null);
+  };
   function previewUnit(c, unit, current) {
     if (!unit || unit.name===c.unit || !(Number(unit.qty)>0) || !(c.qty>0)) return null;
     const key = c.product_id+'|'+unit.name;
@@ -990,51 +1049,101 @@ function Checkout({ kos, kosId, d, tier, cart, priced, pricingKey, setCart, lead
     setCartQuery('');
   }
   const unitShort = (name) => cartUnitLabels([{ name }])[0];
-  // Jumlah barang per satuan dasar (mis. "48 pcs · 2 kg") — satuan dasar tiap produk bisa berbeda
-  const baseTotals = Object.entries(cart.reduce((acc, line) => {
-    const p = d.products.find((x) => x.id === line.product_id);
-    const unitName = p?.base_unit || line.unit;
-    acc[unitName] = Math.round(((acc[unitName] || 0) + toBase(line.qty, line.unit_qty)) * 1000) / 1000;
+  // Keep physical units distinct even when automatic package pricing splits the sales line.
+  const quantities = Array.from(cart.reduce((acc, line) => {
+    const unit = String(line.unit).trim().toLocaleLowerCase('id-ID');
+    acc.set(unit, Math.round(((acc.get(unit) || 0) + Number(line.qty)) * 1000) / 1000);
     return acc;
-  }, {})).map(([unitName, qty]) => `${angka(qty)} ${unitName}`).join(' · ');
+  }, new Map())).map(([unit, qty]) => `${angka(qty)} ${unitShort(unit)}`).join(' + ');
   // Hemat = harga normal satuan × jumlah − total bayar (harga kemasan, grosir, promo, diskon)
   const normalSum = cart.reduce((sum, line) => sum + Math.round(line.qty * (base(line) || line.price)), 0);
   const saved = Math.max(0, normalSum - total);
   const [savedInfo, setSavedInfo] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [rinci, setRinci] = useState(true);
-  const footer = <div className={`${detailStyles.footer} ${mobile?'':detailStyles.desktop}`}>
-    <button type="button" disabled={busy} onClick={onHold}><PosIcon n="save" /> Simpan Keranjang</button>
-    <button type="button" className="primary" disabled={busy || promoBusy} data-guide-target="pos-pay" onClick={openPayment}><NavIcon name="cart" size={18}/> {promoBusy ? 'Menghitung promo…' : `Checkout (${productCount})`}</button>
-  </div>;
+  const [shareFallback, setShareFallback] = useState(null);
+  const [exporting, setExporting] = useState(false);
+  const exportUnavailable = !priced.lines.length || priced.lines.some(row => !(Number(row.qty) > 0) || !(Number(row.price) >= 0))
+    ? 'Periksa produk dan jumlah di keranjang.'
+    : !offline && (promoBusy || promo.cartKey !== cartKey) ? 'Tunggu sampai promo selesai dihitung.'
+    : disc > sub - pro ? 'Kurangi diskon sebelum mengekspor atau membagikan keranjang.'
+    : '';
+  const exportCart = async (share) => {
+    if (exporting || busy) return;
+    if (exportUnavailable) return toast(exportUnavailable);
+    const data = createKasirCartShare({
+      business: kos?.name, lines: priced.lines, subtotal: sub, promo: pro, discount: disc, total,
+      estimated: offline || promoError,
+    });
+    setMoreOpen(false);
+    setShareFallback(null);
+    if (share) {
+      const result = await shareKasirCart(data);
+      if (result === 'copied') toast('Ringkasan keranjang disalin.');
+      if (result === 'manual') setShareFallback({ key: cartKey, discount, text: kasirCartShareText(data) });
+      return;
+    }
+    setExporting(true);
+    try { await downloadKasirCartPdf(data); }
+    catch (error) { toast('Gagal menyiapkan PDF: ' + errMsg(error)); }
+    finally { setExporting(false); }
+  };
+  const footer = <footer className={detailStyles.footer} data-keyboard-footer data-keyboard={keyboard && mobile}>
+    <div className={detailStyles.selectionBar}>
+      <label><input type="checkbox" checked={cart.length > 0 && picked.size === cart.length} onChange={e => setSelected(e.target.checked ? cart.map(row => row.key) : [])} /> Pilih semua</label>
+      <button type="button" className={detailStyles.warning} disabled={!picked.size || busy} onClick={deletePicked}><PosIcon n="trash" /> Hapus ({picked.size})</button>
+      <span title={quantities}>{productCount} produk · {quantities}</span>
+    </div>
+    <div className={detailStyles.paymentBar}>
+      <div><small>Total Belanja</small><strong>{promoBusy ? '…' : rp(total)}</strong></div>
+      <button type="button" className={detailStyles.savings} aria-expanded={savedInfo} title={savedInfo ? undefined : 'Lihat rinci penghematan'} onClick={() => setSavedInfo(!savedInfo)}><small>Hemat</small><b>{rp(saved)}</b></button>
+      <button type="button" className="primary" disabled={busy || promoBusy} data-guide-target="pos-pay" onClick={openPayment}><NavIcon name="cart" size={18}/> {promoBusy ? 'Hitung promo…' : `Checkout (${productCount})`}</button>
+    </div>
+    {savedInfo && <small className={detailStyles.savedNote}>Harga normal {rp(normalSum)} dikurangi total {rp(total)}, termasuk penghematan harga kemasan, grosir, promo, dan diskon.</small>}
+  </footer>;
   const cartPanel = (
-    <aside className={(mobile?'stack':'pos-cart panel') + ' ' + detailStyles.panel} data-guide-target="pos-cart" aria-label="Keranjang">
-      <div className={detailStyles.summary} data-desktop={!mobile}>
-        <div className={detailStyles.sumCount}><span className={detailStyles.sumIcon} aria-hidden="true"><NavIcon name="cart" size={30} /></span>
-          <span><strong>{angka(productCount)} Produk</strong><small>Total {baseTotals || '0'}</small></span></div>
-        <div className={detailStyles.sumSub}><span>Subtotal</span><b>{rp(sub)}</b></div>
-        <button type="button" className={detailStyles.saved} aria-expanded={savedInfo} onClick={() => setSavedInfo(!savedInfo)}>
-          <span aria-hidden="true"><PosIcon n="coins" /></span><span><b>Hemat</b><b>{rp(saved)}</b></span><span className={detailStyles.info} aria-hidden="true">i</span>
-        </button>
-        {savedInfo && <small className={detailStyles.savedNote}>Hemat = harga normal semua barang ({rp(normalSum)}) dikurangi total bayar ({rp(total)}): harga kemasan, grosir otomatis, harga beli banyak, promo, dan diskon.</small>}
-      </div>
-      <div className={detailStyles.toolbar}>
-        <button type="button" onClick={() => { setRinci(true); setDiscOpen(true); setShowPromo(true); if (!offline) setPromoRefresh((n) => n + 1); setTimeout(() => discRef.current?.focus(), 60); }}>
-          <PosIcon n="tag" /> Promo &amp; Diskon{(pro > 0 || disc > 0) && <i className={detailStyles.dot} aria-label="ada potongan" />}</button>
-        <button type="button" onClick={onNote}><PosIcon n="note" /> Catatan{note.trim() ? ' ✓' : ''}</button>
-        <button type="button" disabled={busy} onClick={onHold}><PosIcon n="save" /> Simpan</button>
-        <div className={detailStyles.more}>
-          <button type="button" aria-label="Pilihan lain keranjang" aria-expanded={moreOpen} onClick={() => setMoreOpen(!moreOpen)}>⋯</button>
-          {moreOpen && <div className={detailStyles.moreMenu} role="menu">
-            <button type="button" role="menuitem" className={detailStyles.warning} onClick={() => { setMoreOpen(false); if (window.confirm('Kosongkan keranjang?')) setCart([]); }}><PosIcon n="trash" /> Kosongkan keranjang</button>
-          </div>}
+    <section className={detailStyles.panel} data-guide-target="pos-cart" data-mobile={mobile} data-keyboard={keyboard && mobile} aria-label="Keranjang">
+      <header className={detailStyles.cartHeader}>
+        <div className={detailStyles.heading}>
+          {mobile && <button type="button" aria-label="Kembali ke Kasir" onClick={closeCart}>←</button>}
+          <h1 tabIndex={-1}>{mobile ? 'Keranjang' : 'Ringkasan Keranjang'}</h1>
+          <button type="button" disabled={busy} onClick={onHold}><PosIcon n="save" /> Simpan</button>
+          <div className={detailStyles.more}>
+            <button type="button" aria-label="Pilihan lain keranjang" aria-expanded={moreOpen} onClick={() => setMoreOpen(!moreOpen)}>⋯</button>
+            {moreOpen && <div className={detailStyles.moreMenu} role="menu">
+              <button type="button" role="menuitem" disabled={!cart.length || exporting || busy} onClick={() => exportCart(false)}><PosIcon n="save" /> {exporting ? 'Menyiapkan PDF…' : 'Ekspor PDF'}</button>
+              <button type="button" role="menuitem" disabled={!cart.length || busy} onClick={() => exportCart(true)}><PosIcon n="note" /> Bagikan</button>
+              <button type="button" role="menuitem" className={detailStyles.warning} onClick={() => { setMoreOpen(false); if (window.confirm('Kosongkan keranjang?')) setCart([]); }}><PosIcon n="trash" /> Kosongkan keranjang</button>
+            </div>}
+          </div>
         </div>
-      </div>
-      <div className={detailStyles.tools}>
-        <label className={detailStyles.find}><PosIcon n="search" /><input type="search" aria-label="Cari produk di keranjang" placeholder="Cari produk di keranjang…" value={cartQuery} onChange={(e)=>setCartQuery(e.target.value)} /></label>
-        {onScan && <button type="button" className={detailStyles.scanBtn} aria-label="Pindai barcode" onClick={onScan}><NavIcon name="barcode" size={24} /></button>}
-      </div>
-      {cust && <span className="small">Pelanggan: <b>{cust.name}</b>{cust.price_list ? ` · harga ${cust.price_list}` : ''}</span>}
+        <div className={detailStyles.summary}>
+          <div className={detailStyles.sumCount}><span className={detailStyles.sumIcon} aria-hidden="true"><NavIcon name="cart" size={25} /></span>
+            <span><strong>{angka(productCount)} Produk</strong><small>{quantities || '0'}</small></span></div>
+          <div className={detailStyles.sumSub}><span>Subtotal</span><b>{rp(sub)}</b></div>
+        </div>
+        <div className={detailStyles.tools}>
+          <label className={detailStyles.find}><PosIcon n="search" /><input type="search" aria-label="Cari produk di keranjang" placeholder="Nama, kode, atau barcode…" value={cartQuery} onChange={(e)=>setCartQuery(e.target.value)} /></label>
+          <button type="button" className={detailStyles.scanBtn} title="Pindai barcode" aria-label="Pindai barcode" onClick={() => onScan('barcode')}><NavIcon name="barcode" size={21} /></button>
+          <button type="button" className={detailStyles.scanBtn} title="Visual Scan" aria-label="Visual Scan" onClick={() => onScan('visual')}><NavIcon name="/barang" size={19} /><small>Visual</small></button>
+          <button type="button" className={detailStyles.scanBtn} title="Voice Search" aria-label="Voice Search" onClick={onVoice}><PosIcon n="mic" /><small>Voice</small></button>
+        </div>
+        <div className={detailStyles.featureRow}>
+          {!collapsed && <div className={detailStyles.toolbar}>
+            <button type="button" onClick={focusDiscount}><PosIcon n="tag" /> Promo &amp; Diskon{(pro > 0 || disc > 0) && <i className={detailStyles.dot} aria-label="ada potongan" />}</button>
+            <button type="button" onClick={onNote}><PosIcon n="note" /> Catatan{note.trim() ? ' ✓' : ''}</button>
+            <button type="button" onClick={onCustomer} title={cust?.name} aria-label={cust ? `Pelanggan: ${cust.name}` : 'Pelanggan'}><PosIcon n="user" /> <span>{cust ? 'Pelanggan ✓' : 'Pelanggan'}</span></button>
+            <button type="button" role="switch" aria-label="Harga Grosir" aria-checked={tier === 'grosir'} onClick={() => onTier(tier === 'grosir' ? 'ecer' : 'grosir')}>% <span>Harga Grosir</span></button>
+          </div>}
+          <button type="button" className={detailStyles.collapse} aria-expanded={!collapsed} aria-label={collapsed ? 'Tampilkan fitur' : 'Ringkas fitur'} onClick={() => setCollapsed(!collapsed)}>{collapsed ? 'Tampilkan fitur ⌄' : '⌃'}</button>
+        </div>
+      </header>
+      <div className={detailStyles.scroll} data-keyboard-scroll>
+      {shareFallback?.key === cartKey && shareFallback.discount === discount && <div className={detailStyles.shareFallback}>
+        <label htmlFor="cart-share-summary">Salin ringkasan keranjang</label>
+        <textarea id="cart-share-summary" readOnly rows={4} value={shareFallback.text} onFocus={e => e.currentTarget.select()} />
+        <button type="button" onClick={() => setShareFallback(null)}>Tutup ringkasan</button>
+      </div>}
       <div className={detailStyles.items}>{!cartRows.length && <span className="small muted">Tidak ada produk yang cocok.</span>}{cartRows.map((c) => {
         const over = baseUsed(c.product_id) > stockOf(c.product_id);
         const opened = lineOpen === c.key;
@@ -1042,7 +1151,7 @@ function Checkout({ kos, kosId, d, tier, cart, priced, pricingKey, setCart, lead
         const options = [...unitsOf({ id: c.product_id }, d.units)].sort((a, b) => Number(a.qty) - Number(b.qty));
         const labels = cartUnitLabels(options);
         const unitBase = d.products.find(product=>product.id===c.product_id)?.base_unit || options.find(unit=>Number(unit.qty)===1)?.name || c.unit;
-        const cost = costCheck[c.key];
+        const cost = canReadCost ? costCheck[c.key] : null;
         const baseAmount = Number(c.unit_qty);
         const stockInUnit = baseAmount > 0 ? Math.floor(Math.max(0, stockOf(c.product_id)) * 1000 / baseAmount) / 1000 : 0;
         const regularWithBreak = breakPrice(d.breaks, c.product_id, c.unit, tier, c.qty, base(c));
@@ -1052,27 +1161,40 @@ function Checkout({ kos, kosId, d, tier, cart, priced, pricingKey, setCart, lead
         return (
           <div className={detailStyles.item} key={c.key} data-open={opened}>
             <div className={detailStyles.top}>
+              <input className={detailStyles.rowSelect} type="checkbox" checked={picked.has(c.key)} aria-label={`Pilih ${c.name} per ${c.unit}`} onChange={() => toggleLine(c.key)} />
               <span className={detailStyles.thumb}>{thumbOf(c.product_id) ? <ListThumb path={thumbOf(c.product_id)} size={52} radius={10} /> : <span className="pos-ini" aria-hidden="true">{c.name.trim().slice(0, 1).toUpperCase()}</span>}</span>
               <div className={detailStyles.name}>
                 <div className={detailStyles.head}>
                   <b>{c.name}</b>
-                  <span className={detailStyles.price}><b><span>{rp(c.price)}</span>/{unitShort(c.unit).toLowerCase()}</b>{!c.auto && <small>manual</small>}</span>
+                  <button type="button" className={detailStyles.price} aria-label={`Ubah harga jual ${c.name} per ${c.unit}`} aria-expanded={manual?.key === c.key} disabled={busy} onClick={() => { setManual(manual?.key === c.key ? null : { key: c.key, value: angka(c.price) }); setLineOpen(null); }}><b>{rp(c.price)}/{unitShort(c.unit).toLowerCase()}</b>{!c.auto && <small>manual</small>}</button>
                 </div>
                 <span className={detailStyles.meta}>
+                  {codeFor(c) && <span>Kode: {codeFor(c)}</span>}
                   <span className={detailStyles.stock} data-over={over}>Stok: {angka(stockInUnit)} {unitShort(c.unit).toLowerCase()}</span>
                   {baseAmount !== 1 && <span>Isi: {angka(baseAmount)} {unitBase}/{unitShort(c.unit).toLowerCase()}</span>}
                 </span>
               </div>
-              <button type="button" className={detailStyles.kebab} aria-expanded={opened} aria-label={`Pilihan lain ${c.name}`} onClick={() => setLineOpen(opened ? null : c.key)}>⋮</button>
+              <div className={detailStyles.lineMore}>
+                <button type="button" className={detailStyles.kebab} aria-expanded={opened} aria-label={`Ringkasan modal dan HPP ${c.name}`} onClick={() => { setLineOpen(opened ? null : c.key); setManual(null); }}>⋮</button>
+                {opened && <div className={detailStyles.costPopup} role="region" aria-label={`Modal dan HPP ${c.name}`}>
+                  <div className={detailStyles.popupHead}><b>Modal &amp; HPP</b><button type="button" onClick={() => setLineOpen(null)} aria-label="Tutup ringkasan modal">×</button></div>
+                  {!canReadCost ? <small>Akses keuangan diperlukan.</small> : offline ? <small>Modal tersedia saat online.</small> : costState !== 'ready' ? <small>{costState === 'error' ? 'Modal belum bisa diperiksa.' : 'Memeriksa modal…'}</small> : cost?.cost != null && baseAmount > 0 ? <dl className={detailStyles.preview}>
+                    <div><dt>Modal per {unitBase}</dt><dd>{rp(cost.cost / baseAmount)}</dd></div>
+                    <div><dt>HPP per {c.unit}</dt><dd>{rp(cost.cost)}</dd></div>
+                    <div><dt>Total HPP ({angka(c.qty)} {c.unit})</dt><dd>{rp(cost.cost * c.qty)}</dd></div>
+                  </dl> : <small>Modal belum diisi.</small>}
+                  <button type="button" className={detailStyles.warning} onClick={() => delLine(c.key)}>Hapus produk</button>
+                </div>}
+              </div>
             </div>
             <div className={detailStyles.bottom}>
             <div className={detailStyles.controls}>
               <div className="qtybox">
                 <button aria-label={`Kurangi ${c.name}`} onClick={() => (c.qty <= 1 ? delLine(c.key) : setLine(c.key, { qty: Math.round((c.qty - 1) * 1000) / 1000 }))}>−</button>
-                <QtyInput label={`Jumlah ${c.name}`} value={c.qty} onChange={(n) => setLine(c.key, { qty: n })} />
+                <QtyInput inputId={`cart-qty-${c.key}`} label={`Jumlah ${c.name}`} value={c.qty} onChange={(n) => setLine(c.key, { qty: n })} />
                 <button aria-label={`Tambah ${c.name}`} onClick={() => setLine(c.key, { qty: Math.round((c.qty + 1) * 1000) / 1000 })}>+</button>
               </div>
-              <button type="button" className={detailStyles.calc} aria-label={`Ubah harga ${c.name}`} title="Ubah harga" aria-expanded={opened} onClick={() => setLineOpen(opened ? null : c.key)}><PosIcon n="calc" /></button>
+              <button type="button" className={detailStyles.calc} aria-label={`Isi jumlah manual ${c.name}`} title="Isi jumlah manual" onClick={() => { const input = document.getElementById(`cart-qty-${c.key}`); input?.focus(); input?.select(); }}><PosIcon n="calc" /></button>
             </div>
             {options.length > 0 && <div className={detailStyles.units} role="group" aria-label={`Satuan ${c.name}`}>
               <small>Satuan Cepat:</small>
@@ -1087,16 +1209,14 @@ function Checkout({ kos, kosId, d, tier, cart, priced, pricingKey, setCart, lead
             </div>
             {cost?.below && <span className={detailStyles.warning + ' ' + detailStyles.full} role="status">Harga jual di bawah HPP.</span>}
             <div className={detailStyles.full}>
-            {opened && <div className={detailStyles.detail}>
-              <Field label={`Harga per ${c.unit}`}><input inputMode="numeric" aria-label={`Harga ${c.name}`} value={angka(c.price)} onChange={(e) => setLine(c.key, { price: parseRp(e.target.value), auto: false })} /></Field>
-              {!c.auto && <button type="button" className="sm" onClick={() => setLine(c.key, { auto: true })}>Kembalikan harga normal</button>}
-              <dl className={detailStyles.preview}>
-                <div><dt>Harga normal per {c.unit}</dt><dd>{rp(base(c))}</dd></div>
-                {cost?.cost != null && <div><dt>HPP per {c.unit}</dt><dd>{rp(cost.cost)}</dd></div>}
-                <div><dt>Subtotal baris</dt><dd>{rp(lineAmount)}</dd></div>
-              </dl>
-              <span className="small muted">Harga yang diubah manual tidak ikut promo & harga khusus.</span>
-              <button type="button" className="sm ghost" style={{ color: 'var(--bad)' }} onClick={() => delLine(c.key)}>Hapus dari keranjang</button>
+            {manual?.key === c.key && <div className={detailStyles.detail}>
+              <Field label={`Harga jual per ${c.unit}`}><input autoFocus inputMode="numeric" aria-label={`Harga jual baru ${c.name}`} value={manual.value} onChange={(e) => setManual({ key: c.key, value: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') savePrice(c); if (e.key === 'Escape') setManual(null); }} /></Field>
+              <div className={detailStyles.editorActions}>
+                <button type="button" className="primary sm" onClick={() => savePrice(c)}>Simpan harga</button>
+                <button type="button" className="sm" onClick={() => setManual(null)}>Batal</button>
+                {!c.auto && <button type="button" className="sm" onClick={() => { setLine(c.key, { auto: true }); setManual(null); }}>Harga otomatis</button>}
+              </div>
+              <small className="muted">Hanya untuk baris transaksi ini. Harga manual tidak ikut promo dan harga khusus.</small>
             </div>}
             {c.auto && listPrice(d, contact || null, c.product_id, c.unit) != null && <span className="small" style={{ color: 'var(--good)' }}>Harga khusus pelanggan{cust?.price_list ? ` (${cust.price_list})` : ''}</span>}
             {packages && <span className={detailStyles.good}>Harga kemasan otomatis: {packages.map((part) =>
@@ -1113,7 +1233,7 @@ function Checkout({ kos, kosId, d, tier, cart, priced, pricingKey, setCart, lead
           </div>
         );
       })}</div>
-      <div className={detailStyles.rinci}>
+      <div ref={unitScroll} className={detailStyles.rinci}>
         <div className={detailStyles.rinciLeft}>
           <button type="button" className={detailStyles.rinciHead} aria-expanded={rinci} onClick={() => setRinci(!rinci)}><PosIcon n="note" /> <b>Rincian &amp; Promo</b> <span aria-hidden="true">{rinci ? '⌃' : '⌄'}</span></button>
           {rinci && <>
@@ -1136,8 +1256,9 @@ function Checkout({ kos, kosId, d, tier, cart, priced, pricingKey, setCart, lead
         {overDisc && <small className={detailStyles.full} style={{ color: 'var(--warn)' }}>Diskon {angka(discPct)}% melewati batas {angka(pol.max_disc)}% dari pemilik. {offline ? 'Saat offline tetap bisa disimpan dengan alasan; pemilik akan memeriksanya.' : canAllow ? 'Anda bisa mengizinkannya dengan alasan saat menyimpan.' : 'Perlu izin pemilik/pengelola, atau kurangi diskon.'}</small>}
         {note.trim() && <small className={detailStyles.full + ' muted'}>Catatan: {note}</small>}
       </div>
-      {!mobile && footer}
-    </aside>
+      </div>
+      {footer}
+    </section>
   );
 
   const paySheet = payOpen && (
@@ -1217,10 +1338,17 @@ function Checkout({ kos, kosId, d, tier, cart, priced, pricingKey, setCart, lead
     </Sheet>
   );
   return <>
-    {!mobile ? cartPanel : cartOpen && <Sheet title="Detail Keranjang" subtitle="Kelola produk, jumlah, satuan, dan harga sebelum checkout." icon="cart" wide footer={footer} onClose={() => setCartOpen(false)}>{cartPanel}</Sheet>}
-    {mobile && !keyboard && <div className={`cartbar ${styles.cartBar}`} aria-label="Ringkasan keranjang">
+    {!mobile && <aside className="pos-cart panel" aria-label="Ringkasan keranjang">
+      <div className="pos-ch"><h3><PosIcon n="cart" /> Keranjang ({productCount})</h3></div>
+      <span className="small">{quantities}</span><strong>{promoBusy ? '…' : rp(total)}</strong>
+      <button type="button" data-guide-target="pos-cart" onClick={() => setCartOpen(true)}>Buka keranjang</button>
+      <button type="button" className="primary" onClick={openPayment} disabled={busy} data-guide-target="pos-pay">Bayar / Proses</button>
+    </aside>}
+    {cartOpen && (mobile ? createPortal(<main ref={cartScreen} className={detailStyles.fullPage} data-keyboard-screen aria-label="Halaman keranjang">{cartPanel}</main>, document.body)
+      : <Sheet title="Keranjang" icon="cart" wide onClose={() => setCartOpen(false)}>{cartPanel}</Sheet>)}
+    {mobile && !keyboard && !cartOpen && <div className={`cartbar ${styles.cartBar}`} aria-label="Ringkasan keranjang">
       <button type="button" className={styles.expand} data-guide-target="pos-cart" aria-expanded={cartOpen} onClick={() => setCartOpen(true)}>
-        <NavIcon name="cart" size={20} /><span><small>Keranjang ({angka(cart.reduce((sum,line) => sum + Number(line.qty),0))})</small><b>{promoBusy ? "Menghitung promo…" : rp(total)}</b></span>
+        <NavIcon name="cart" size={20} /><span><small>Keranjang ({productCount} produk)</small><b>{promoBusy ? "Menghitung promo…" : rp(total)}</b></span>
       </button>
       <button type="button" className={styles.pay} data-guide-target="pos-pay" onClick={openPayment} disabled={busy}>
         <NavIcon name="/kasir" size={19} /> Bayar / Proses
@@ -1231,13 +1359,13 @@ function Checkout({ kos, kosId, d, tier, cart, priced, pricingKey, setCart, lead
 }
 
 // Kolom jumlah yang bisa diisi desimal (mis. 1,5 kg) tanpa melompat saat mengetik koma
-function QtyInput({ value, onChange, label }) {
+function QtyInput({ value, onChange, label, inputId }) {
   const display = String(value).replace('.', ',');
   const [draft, setDraft] = useState(null);
   useEffect(() => {
     setDraft((text) => text !== null && cartQuantity(text) === value ? text : null);
   }, [value]);
-  return <input inputMode="decimal" aria-label={label} value={draft ?? display}
+  return <input id={inputId} inputMode="decimal" aria-label={label} value={draft ?? display}
     onChange={(e) => {
       const text = e.target.value;
       setDraft(text);
