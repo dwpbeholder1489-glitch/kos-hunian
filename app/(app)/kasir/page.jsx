@@ -1279,7 +1279,7 @@ function Checkout({ kos, kosId, d, tier, cart, priced, pricingKey, setCart, lead
   return <>
     {!mobile && <aside className="pos-cart panel" aria-label="Ringkasan keranjang">
       <div className="pos-ch"><h3><PosIcon n="cart" /> Keranjang ({productCount})</h3></div>
-      <span className="small">{quantities}</span><strong>{promoBusy ? '…' : rp(total)}</strong>
+      <span className="small">{baseTotals}</span><strong>{promoBusy ? '…' : rp(total)}</strong>
       <button type="button" data-guide-target="pos-cart" onClick={() => setCartOpen(true)}>Buka keranjang</button>
       <button type="button" className="primary" onClick={openPayment} disabled={busy} data-guide-target="pos-pay">Bayar / Proses</button>
     </aside>}
