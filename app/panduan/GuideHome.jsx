@@ -77,7 +77,8 @@ export default function GuideHome({ index }) {
     <div className={styles.wrap}>
       {hasQuery && <section className={styles.results} aria-labelledby="hasil-panduan">
         <h2 id="hasil-panduan">Hasil pencarian</h2>
-        <p role="status">{results.length ? `${results.length} panduan ditemukan` : 'Tidak ada panduan yang cocok. Coba istilah seperti stok, tagihan, atau kasir.'}</p>
+        <p>Kategori: <strong>{active.label}</strong> · termasuk panduan umum</p>
+        <p role="status">{results.length ? `${results.length} panduan ditemukan` : 'Tidak ada panduan yang cocok di kategori ini. Ganti kategori atau coba kata lain.'}</p>
         {!!results.length && <ul className={styles.links}>{results.slice(0, expanded ? undefined : 8).map(({title,id,href}) => renderLink([title,id,href]))}</ul>}
         {results.length > 8 && !expanded && <button type="button" className={styles.secondary} onClick={() => setExpanded(true)}>Tampilkan semua hasil</button>}
       </section>}
@@ -87,7 +88,7 @@ export default function GuideHome({ index }) {
           {Object.entries(topics).map(([key, choice]) => <button key={key} type="button" aria-pressed={topic === key} aria-controls="jalur-panduan" onClick={() => {setTopic(key); setExpanded(false);}}>
             <GuideIcon name={choice.icon}/>{choice.label}
           </button>)}
-          <a href="#semua-panduan"><GuideIcon name="grid"/>Lihat semua</a>
+          <a href="#semua-panduan"><GuideIcon name="grid"/>Lihat semua kategori</a>
         </div>
       </section>
       <div className={styles.columns}>

@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import LandingNav from '@/components/LandingNav';
 import GuideHome from './GuideHome';
-import { kasirPath, kasirTopic, quickGuides, shortcuts } from './guide-data.mjs';
+import { guideTopics, kasirPath, quickGuides, shortcuts } from './guide-data.mjs';
 import styles from './guide.module.css';
 import { BUSINESS, SITE_HOST } from '@/lib/plan';
 import {
@@ -1304,12 +1304,12 @@ const RULES = [
 
 const INDEX = [
   ...quickGuides,
-  ...PARTS.flatMap(([, part, steps]) => steps.map(([title, menu]) => ({ title, menu, keywords: part })))
-    .map((item, i) => ({ ...item, id: shortcuts[i + 1] || `langkah-${i + 1}` })),
-].map(({ id, title, menu, keywords }) => ({
+  ...PARTS.flatMap(([section, part, steps]) => steps.map(([title, menu]) => ({ title, menu, keywords: part, section })))
+    .map((item, i) => ({ ...item, id: shortcuts[i + 1] || `langkah-${i + 1}`, step: i + 1 })),
+].map(({ id, title, menu, keywords, section, step }) => ({
   id, title, menu, keywords,
   href: kasirPath(id),
-  topic: kasirTopic({ id, title, menu }),
+  topics: guideTopics({ id, title, menu, section, step }),
 }));
 
 function QuickArticle({ item }) {

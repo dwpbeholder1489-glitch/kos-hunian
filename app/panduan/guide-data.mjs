@@ -53,8 +53,35 @@ export function kasirTopic({ id, title, menu }) {
   return undefined;
 }
 
+// Assign whole sections only when the scope is unambiguous. Mixed sections
+// receive per-article overrides; an unassigned article remains general.
+const topicSections = {
+  properti: ['B','C','H','N','AR','AT'],
+  ritel: ['E','R','W','Y','Z','AA','AB','AC','AE','AF','AG','AI'],
+  jasa: ['G','L','V'],
+  kuliner: ['V'],
+  event: ['AU'],
+};
+const propertySteps = new Set([3,4,5,19,20,21]);
+const kulinerSteps = new Set([67,69]);
+const retailSteps = new Set([33,34]);
+const retailShort = new Set(['satuan-harga-ritel','stok-dan-struk']);
+const educationShort = new Set(['program-pendidikan','peserta-pendidikan','kelas-pendidikan','absensi-tagihan-pendidikan']);
+export function guideTopics(item) {
+  const {id, section, step} = item;
+  if (kasirTopic(item) || retailShort.has(id) || retailSteps.has(step)) return ['ritel'];
+  if (educationShort.has(id)) return ['pendidikan'];
+  if (propertySteps.has(step)) return ['properti'];
+  if (kulinerSteps.has(step)) return ['kuliner'];
+  if (section === 'AP') return ['ritel','jasa'];
+  return Object.entries(topicSections).filter(([,sections]) => sections.includes(section)).map(([topic]) => topic);
+}
+
 export function searchForTopic(index, query, topic) {
-  return findGuides(index.filter((item) => !item.topic || item.topic === topic), query);
+  return findGuides(index.filter((item) => {
+    const scopes = item.topics ?? (item.topic ? [item.topic] : []);
+    return !scopes.length || scopes.includes(topic);
+  }), query);
 }
 
 export const popular = [

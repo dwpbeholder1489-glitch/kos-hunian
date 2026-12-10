@@ -40,3 +40,21 @@ test('Cashier visuals and demos stay in the Retail cashier module', async () => 
   assert.match(cashier, /href="\/panduan\/demo-kasir"/);
   assert.equal(kasirPath('langkah-26'), '/panduan/kasir#panduan-kasir-lengkap');
 });
+
+test('industry search does not mix sector articles but still returns general help', async () => {
+  const { searchForTopic, guideTopics } = await import('../app/panduan/guide-data.mjs');
+  const index = [
+    {id:'langkah-54',title:'Booking kamar',section:'H'},
+    {id:'langkah-67',title:'Dapur: pesanan meja',section:'M',step:67},
+    {id:'program-pendidikan',title:'Siapkan program pendidikan'},
+    {id:'langkah-119',title:'Neraca saldo',section:'AE'},
+    {id:'langkah-144',title:'Aktifkan notifikasi',section:'AN'},
+  ].map(item=>({...item,topics:guideTopics(item)}));
+  assert.equal(searchForTopic(index,'booking kamar','ritel').length,0);
+  assert.equal(searchForTopic(index,'booking kamar','properti').length,1);
+  assert.equal(searchForTopic(index,'dapur','jasa').length,0);
+  assert.equal(searchForTopic(index,'dapur','kuliner').length,1);
+  assert.equal(searchForTopic(index,'program pendidikan','properti').length,0);
+  assert.equal(searchForTopic(index,'program pendidikan','pendidikan').length,1);
+  assert.equal(searchForTopic(index,'notifikasi','kuliner').length,1);
+});
