@@ -5,7 +5,7 @@
 .sumCount { display:flex; align-items:center; gap:8px; }
 .sumIcon { flex:none; color:var(--gold-fg,var(--gold)); display:grid; }
 .sumCount > span:last-child { display:grid; min-width:0; }
-.sumCount strong { font-size:1.05rem; color:var(--fg); }
+.sumCount strong { font-size:1.05rem; color:var(--text); }
 .summary small, .sumSub span { color:var(--muted); font-size:.82rem; overflow-wrap:anywhere; }
 .sumSub { display:grid; gap:2px; padding-inline-start:10px; border-inline-start:1px solid var(--line); }
 .sumSub b { font-size:1.2rem; font-variant-numeric:tabular-nums; white-space:nowrap; }
@@ -64,7 +64,7 @@
 .units button:focus-visible { outline:2px solid #16a34a; outline-offset:2px; }
 .amounts { margin-inline-start:auto; display:grid; justify-items:start; padding:4px 10px; border-radius:9px; background:var(--sunk); }
 .amounts small { color:var(--muted); font-size:.72rem; }
-.value { font-size:.98rem; color:var(--fg); font-variant-numeric:tabular-nums; white-space:nowrap; }
+.value { font-size:.98rem; color:var(--text); font-variant-numeric:tabular-nums; white-space:nowrap; }
 @container cartitems (min-width:520px) {
   .units { order:0; flex:1 1 180px; }
   .amounts { padding-inline-start:12px; border-inline-start:1px solid var(--line); border-radius:0 9px 9px 0; }
@@ -126,94 +126,10 @@
   .footer button:first-child svg { display:none; }
 }
 
-/* Same cart content, two containers: full page on phones, dialog on desktop. */
-.fullPage {
-  /* Position and visible height come from the same controller as other PRASARA pages. */
-  z-index:27; display:flex; flex-direction:column; background:var(--bg); overscroll-behavior:none;
-  box-sizing:border-box; overflow:clip;
-  padding-block:0;
-  padding-inline:env(safe-area-inset-left,0px) env(safe-area-inset-right,0px);
-}
-.panel { display:grid; grid-template-rows:auto minmax(0,1fr) auto; min-height:0; min-width:0; background:var(--bg); color:var(--fg); }
-.panel[data-mobile="false"] { height:min(70dvh,780px); border-radius:13px; }
-.fullPage .panel { flex:1 1 auto; display:flex; flex-direction:column; overflow:clip; }
-.fullPage .cartHeader, .fullPage .bottomDock { flex:none; }
-.fullPage .scroll { flex:1 1 0; min-height:0; overflow-anchor:none; }
-.fullPage :is(input:not([type=checkbox]), textarea, select) { font-size:16px; }
-.cartHeader { position:relative; z-index:3; display:grid; gap:6px; padding:8px 10px; min-width:0; background:linear-gradient(148deg,#064728,#086139); color:white; }
-.panel[data-mobile="true"] .cartHeader { padding-top:calc(6px + env(safe-area-inset-top,0px)); }
-.heading { display:flex; min-width:0; align-items:center; gap:6px; }
-.heading h1 { margin:0 auto 0 0; font-size:1.18rem; min-width:0; overflow-wrap:anywhere; line-height:1.15; color:white; }
-.heading > button, .heading .more > button { min-width:42px; min-height:40px; padding:4px 8px; border-radius:9px; border:1px solid #ffffff53; background:#ffffff15; color:white; display:inline-flex; align-items:center; justify-content:center; gap:5px; font-size:.83rem; font-weight:700; }
-.heading .more > button { font-size:1.2rem; }
-.moreMenu { color:var(--fg); }
-.heading .moreMenu { max-width:calc(100vw - 36px); }
-.cartHeader .summary { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,.86fr); background:#ffffff0d; border-color:#ffffff40; border-radius:10px; padding:6px 9px; gap:6px; }
-.cartHeader .sumIcon, .cartHeader .sumCount strong, .cartHeader .sumSub b { color:white; }
-.cartHeader .summary small, .cartHeader .sumSub span { color:#e0f1e6; font-size:.73rem; }
-.cartHeader .sumCount strong { font-size:.91rem; }
-.cartHeader .sumSub { border-color:#ffffff53; }
-.cartHeader .sumSub b { font-size:1rem; white-space:normal; overflow-wrap:anywhere; }
-.cartHeader .tools { min-width:0; gap:5px; }
-.cartHeader .find, .cartHeader .scanBtn { min-height:39px; border-color:#ffffff54; border-radius:9px; }
-.cartHeader .find input { min-height:39px; }
-.cartHeader .find > svg { flex:none; }
-.cartHeader .scanBtn { width:40px; line-height:1; align-content:center; gap:1px; }
-.cartHeader .scanBtn small { font-size:.61rem; }
-.featureRow { display:flex; align-items:stretch; min-width:0; gap:5px; }
-.cartHeader .toolbar { flex:1; min-width:0; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px; }
-.cartHeader .toolbar > button, .collapse { border-radius:8px; border:1px solid #ffffff54; background:var(--surface); color:var(--fg); min-height:39px; white-space:normal; line-height:1.1; padding:4px 3px; font-size:clamp(.62rem,2.6vw,.8rem); }
-.cartHeader .toolbar > button { flex-direction:column; justify-content:center; gap:2px; overflow-wrap:anywhere; }
-.cartHeader .toolbar svg { width:14px; height:14px; }
-.cartHeader .toolbar [aria-checked="true"] { background:#d1fae5; border-color:#6ee7b7; color:#065f46; }
-.collapse { flex:none; min-width:38px; padding-inline:5px; }
-.collapse[aria-expanded="false"] { background:#ffffff21; color:white; min-height:29px; min-width:100%; }
-.scroll { min-height:0; min-width:0; overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain; padding:9px 10px 14px; scroll-padding-block:8px 14px; display:flex; flex-direction:column; gap:10px; }
-.scroll > * { flex:none; }
-.rowSelect { appearance:auto; width:20px; height:20px; flex:0 0 20px; margin:7px 0 0; accent-color:#15803d; }
-.top { gap:6px; }
-.head .price { align-self:flex-start; min-width:0; padding:3px 6px; min-height:29px; white-space:normal; border:1px solid var(--line); border-radius:7px; background:var(--surface); border-bottom-color:var(--gold); }
-.head .price b { white-space:normal; overflow-wrap:anywhere; }
-.kebab { width:31px; min-height:38px; margin:0; }
-.lineMore { position:relative; flex:none; }
-.costPopup { position:absolute; z-index:2; top:100%; inset-inline-end:0; width:min(230px,calc(100vw - 42px)); background:var(--surface); color:var(--fg); border:1px solid var(--line); border-radius:10px; padding:8px; box-shadow:0 10px 28px #0c291c33; display:grid; gap:6px; }
-.popupHead { display:flex; justify-content:space-between; align-items:center; }
-.costPopup button { min-height:32px; padding:3px 7px; }
-.costPopup > button { justify-self:start; }
+.price { padding:2px 5px; min-height:28px; border:1px solid var(--line); border-radius:7px; background:var(--surface); max-width:100%; }
+.price b { white-space:normal; overflow-wrap:anywhere; }
 .editorActions { display:flex; flex-wrap:wrap; gap:5px; }
-.footer { display:grid; grid-template-columns:minmax(0,1fr); gap:5px; background:var(--surface); border-top:1px solid var(--line); padding:3px 10px 7px; z-index:3; min-width:0; }
-.panel[data-mobile="true"] .bottomDock { background:var(--surface); padding-bottom:var(--keyboard-safe-bottom); }
-.selectionBar { display:flex; min-width:0; align-items:center; gap:7px; border-bottom:1px solid var(--line); min-height:35px; }
-.selectionBar label { display:inline-flex; align-items:center; flex:none; gap:4px; font-size:.74rem; font-weight:700; cursor:pointer; }
-.selectionBar label input { appearance:auto; width:17px; height:17px; accent-color:#15803d; margin:0; }
-.selectionBar button { flex:none; min-height:33px; padding:0 4px; border:0; background:none; font-size:.74rem; }
-.selectionBar button svg { width:14px; height:14px; }
-.selectionBar > span { margin-inline-start:auto; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:.73rem; text-align:end; }
-.paymentBar { display:grid; min-width:0; align-items:center; grid-template-columns:minmax(0,1fr) minmax(0,.8fr) minmax(0,1.18fr); gap:6px; }
-.paymentBar > div, .paymentBar .savings { display:grid; justify-content:start; min-width:0; }
-.paymentBar > div small, .paymentBar .savings small { font-size:.7rem; color:var(--muted); }
-.paymentBar > div strong, .paymentBar .savings b { font-size:clamp(.8rem,3.8vw,1.11rem); overflow-wrap:anywhere; line-height:1.15; }
-.paymentBar .savings { display:grid; gap:2px; min-height:40px; border:0; background:#d7efdf; color:#166534; text-align:left; justify-items:start; }
-.paymentBar button { min-height:43px; white-space:normal; font-size:clamp(.71rem,3.1vw,.92rem); padding:3px 5px; }
-.paymentBar button svg { width:15px; height:15px; }
-.footer .savedNote { font-size:.71rem; color:var(--muted); overflow-wrap:anywhere; }
-:global(html[data-keyboard-open]) .fullPage .footer { display:none; }
-.inlinePrice { display:flex; align-items:center; gap:4px; min-width:0; margin-inline-start:auto; }
-.inlinePrice input { width:clamp(65px,20vw,105px); min-width:0; min-height:34px; padding:3px 5px; text-align:end; font-weight:700; font-variant-numeric:tabular-nums; }
-.inlinePrice small { color:var(--muted); overflow-wrap:anywhere; }
-.editBar { display:flex; align-items:center; justify-content:flex-end; gap:5px; padding:5px 9px; border-top:1px solid var(--line); background:var(--surface); font-size:.76rem; font-weight:700; }
-.editBar > span, .editBar .autoPrice { margin-inline-end:auto; min-width:0; }
-.editBar button { min-height:40px; font-size:.77rem; line-height:1.15; padding:4px 8px; border-radius:8px; }
-.detail textarea { display:block; width:100%; min-width:0; font-size:16px; }
-@media (min-width:560px) and (max-width:950px) and (min-aspect-ratio: 3/2) {
-  .fullPage .cartHeader { grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:center; }
-  .fullPage .cartHeader .summary { padding-block:3px; }
-  .fullPage .cartHeader .find, .fullPage .cartHeader .find input,
-  .fullPage .cartHeader .scanBtn, .fullPage .toolbar > button, .fullPage .collapse { min-height:34px; }
-}
-@media (max-width:340px) { .head .price { padding-inline:3px; } .top .thumb { width:40px; height:40px; } .paymentBar button svg { display:none; } .cartHeader .find > svg { display:none; } }
-
-.shareFallback { display:grid; gap:8px; min-width:0; margin-bottom:10px; padding:10px; border:1px solid var(--line); border-radius:12px; background:var(--surface); }
+.shareFallback { display:grid; gap:8px; min-width:0; padding:10px; border:1px solid var(--line); border-radius:12px; background:var(--surface); }
 .shareFallback label { font-weight:700; }
 .shareFallback textarea { width:100%; min-width:0; font-size:16px; }
 .shareFallback button { justify-self:start; min-height:40px; }
