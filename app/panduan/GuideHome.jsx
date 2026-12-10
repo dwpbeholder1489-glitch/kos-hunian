@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import Icon from '@/components/landing/Icon';
-import { findGuides, popular, topics } from './guide-data.mjs';
+import { kasirPath, relatedByTopic, searchForTopic, topics } from './guide-data.mjs';
 import styles from './guide.module.css';
 
 function GuideIcon({ name, size = 22 }) {
@@ -33,7 +33,7 @@ export default function GuideHome({ index }) {
   const [topic, setTopic] = useState('ritel');
   const [query, setQuery] = useState('');
   const [expanded, setExpanded] = useState(false);
-  const results = useMemo(() => findGuides(index, query), [index, query]);
+  const results = useMemo(() => searchForTopic(index, query, topic), [index, query, topic]);
   const active = topics[topic];
   const hasQuery = query.trim().length > 0;
 
@@ -60,7 +60,7 @@ export default function GuideHome({ index }) {
     };
   }, []);
 
-  const renderLink = ([title, id]) => <li key={id}><a href={'#' + id}><GuideIcon name="file" size={17}/><strong>{title}</strong><GuideIcon name="next" size={17}/></a></li>;
+  const renderLink = ([title, id, href]) => <li key={id}><a href={href || kasirPath(id) || ('#' + id)}><GuideIcon name="file" size={17}/><strong>{title}</strong><GuideIcon name="next" size={17}/></a></li>;
   return <>
     <section className={styles.hero} aria-labelledby="panduan-title">
       <div className={styles.wrap}>
@@ -78,13 +78,13 @@ export default function GuideHome({ index }) {
       {hasQuery && <section className={styles.results} aria-labelledby="hasil-panduan">
         <h2 id="hasil-panduan">Hasil pencarian</h2>
         <p role="status">{results.length ? `${results.length} panduan ditemukan` : 'Tidak ada panduan yang cocok. Coba istilah seperti stok, tagihan, atau kasir.'}</p>
-        {!!results.length && <ul className={styles.links}>{results.slice(0, expanded ? undefined : 8).map(({title,id}) => renderLink([title,id]))}</ul>}
+        {!!results.length && <ul className={styles.links}>{results.slice(0, expanded ? undefined : 8).map(({title,id,href}) => renderLink([title,id,href]))}</ul>}
         {results.length > 8 && !expanded && <button type="button" className={styles.secondary} onClick={() => setExpanded(true)}>Tampilkan semua hasil</button>}
       </section>}
       <section aria-labelledby="jenis-panduan" className={styles.discover}>
         <h2 id="jenis-panduan">Mulai sesuai jenis bisnis</h2>
         <div className={styles.topics}>
-          {Object.entries(topics).map(([key, choice]) => <button key={key} type="button" aria-pressed={topic === key} aria-controls="jalur-panduan" onClick={() => setTopic(key)}>
+          {Object.entries(topics).map(([key, choice]) => <button key={key} type="button" aria-pressed={topic === key} aria-controls="jalur-panduan" onClick={() => {setTopic(key); setExpanded(false);}}>
             <GuideIcon name={choice.icon}/>{choice.label}
           </button>)}
           <a href="#semua-panduan"><GuideIcon name="grid"/>Lihat semua</a>
@@ -94,16 +94,16 @@ export default function GuideHome({ index }) {
         <section id="jalur-panduan" className={styles.card} aria-labelledby="jalur-title">
           <h2 id="jalur-title">Mulai {active.label}</h2>
           <ol className={styles.steps}>{active.steps.map(([title, caption, id], i) => <li key={title}>
-            <a href={'#'+id}><span className={styles.number}>{i + 1}</span><span><strong>{title}</strong><small>{caption}</small></span><GuideIcon name="next" size={17}/></a>
+            <a href={kasirPath(id) || ('#'+id)}><span className={styles.number}>{i + 1}</span><span><strong>{title}</strong><small>{caption}</small></span><GuideIcon name="next" size={17}/></a>
           </li>)}</ol>
           <a className={styles.primary} href={'#' + active.href}>{topic === 'ritel' ? 'Buka panduan ritel' : 'Buka panduan ' + active.label}<GuideIcon name="arrow" size={17}/></a>
         </section>
         <aside className={styles.aside} aria-label="Pintasan panduan">
           <section className={styles.card} aria-labelledby="populer-title">
-            <h2 id="populer-title">Panduan populer</h2>
-            <ul className={styles.links}>{popular.map(renderLink)}</ul>
+            <h2 id="populer-title">Panduan terkait {active.label}</h2>
+            <ul className={styles.links}>{relatedByTopic[topic].map(renderLink)}</ul>
           </section>
-          <Link className={styles.demo} href="/panduan/demo-kasir"><GuideIcon name="register" size={28}/><span><strong>Coba Kasir DEMO</strong><small>Latihan tanpa mengubah data toko.</small></span><GuideIcon name="next" size={17}/></Link>
+          {topic === "ritel" && <Link className={styles.demo} href="/panduan/kasir"><GuideIcon name="register" size={28}/><span><strong>Buka Panduan Kasir</strong><small>Petunjuk, tangkapan layar, dan demo khusus Kasir.</small></span><GuideIcon name="next" size={17}/></Link>}
         </aside>
       </div>
     </div>

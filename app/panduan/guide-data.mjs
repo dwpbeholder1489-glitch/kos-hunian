@@ -3,7 +3,7 @@ export const topics = {
     ['Tambah produk', 'Buat data produk dan lengkapi informasi dasar.', 'langkah-25'],
     ['Atur satuan & harga', 'Tentukan pcs, renteng, dus, dan harga jual.', 'satuan-harga-ritel'],
     ['Catat penjualan pertama', 'Pilih barang, periksa keranjang, lalu bayar.', 'penjualan-pertama'],
-    ['Cek stok & struk', 'Cek stok setelah penjualan, lalu lihat atau cetak struk.', 'stok-dan-struk'],
+    ['Cek stok & struk', 'Buka panduan Barang & Stok dan Penjualan.', 'stok-dan-struk'],
   ] },
   properti: { label: 'Properti & Sewa', icon: 'bed', href: 'bagian-A', steps: [
     ['Siapkan kamar dan tarif', 'Lengkapi fasilitas, tarif sewa, dan status kamar.', 'langkah-3'],
@@ -43,11 +43,33 @@ export const quickGuides = [
   { id:'absensi-tagihan-pendidikan', title:'Catat absensi & tagihan', menu:'Pendidikan › Absensi · Tagihan & Pembayaran', keywords:'bimbel kursus murid hadir SPP bayar bukti kuitansi portal', steps:['Buka sesi di Absensi dan catat kehadiran tiap peserta.', 'Buat tagihan sesuai program atau paket. Jika pembayaran sudah diterima, catat ke Kas atau Bank dan unduh kuitansi bila dibutuhkan.'] },
 ];
 export const shortcuts = { 141:'baca-rekap-bisnis', 142:'arsip-rekap-bisnis', 144:'aktifkan-notifikasi' };
+const kasirIds = new Set(['ubah-harga-keranjang','ekspor-keranjang','penjualan-pertama']);
+export const kasirPath = (id) => id === 'langkah-26' ? '/panduan/kasir#panduan-kasir-lengkap' :
+  kasirIds.has(id) ? '/panduan/kasir#' + id : undefined;
+
+export function kasirTopic({ id, title, menu }) {
+  if (kasirPath(id)) return 'ritel';
+  if (/\b(?:kasir|keranjang)\b/i.test(title) && /\b(?:kasir|keranjang)\b/i.test(menu)) return 'ritel';
+  return undefined;
+}
+
+export function searchForTopic(index, query, topic) {
+  return findGuides(index.filter((item) => !item.topic || item.topic === topic), query);
+}
+
 export const popular = [
   ['Ubah harga jual di keranjang','ubah-harga-keranjang'],
   ['Ekspor & bagikan keranjang','ekspor-keranjang'],
   ['Baca Rekap Bisnis','baca-rekap-bisnis'],
 ];
+
+export const relatedByTopic = {
+  ritel: popular,
+  properti: [['Deposit penghuni','langkah-51'],['Booking kamar','langkah-54'],['Ingatkan penghuni','langkah-9']],
+  kuliner: [['Pesanan meja dan dapur','langkah-67'],['Reservasi dan tagihan meja','langkah-69']],
+  jasa: [['Pesanan dan nota jasa','langkah-46'],['Atur antar jemput','langkah-65']],
+  pendidikan: [['Program dan paket','program-pendidikan'],['Jadwal kelas','kelas-pendidikan'],['Absensi dan tagihan','absensi-tagihan-pendidikan']],
+};
 
 function normalize(value) {
   return value.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
