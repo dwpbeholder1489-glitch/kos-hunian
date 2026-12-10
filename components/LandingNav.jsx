@@ -20,7 +20,7 @@ function ThemeBtn() {
   return <button type="button" className="ln-burger ln-theme" onClick={flip} aria-label={light ? 'Pakai tampilan gelap' : 'Pakai tampilan terang'} title={light ? 'Tampilan gelap' : 'Tampilan terang'}><Icon name={light ? 'moon' : 'sun'} size={20} /></button>;
 }
 
-export default function LandingNav({ theme = false }) {
+export default function LandingNav({ theme = false, activeGuide = false }) {
   const { session } = useKos();
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -36,6 +36,7 @@ export default function LandingNav({ theme = false }) {
         <Link href="/" className="ln-logo" aria-label="PRASARA, beranda"><LogoMark size={34} /><span className="ln-logo-t"><b>PRASARA</b><small>Adaptive Business System</small></span></Link>
         <nav className="ln-nav-links" aria-label="Navigasi utama">
           {LINKS.map(([h, l]) => (h.startsWith('/#') ? <a key={l} href={h}>{l}</a> : <Link key={l} href={h}>{l}</Link>))}
+          {activeGuide && <Link href="/panduan" aria-current="page">Panduan</Link>}
         </nav>
         <div className="ln-nav-cta">
           {theme && <ThemeBtn />}
@@ -55,7 +56,7 @@ export default function LandingNav({ theme = false }) {
       {open && (
         <div id="ln-mobile" className="ln-mobile">
           {LINKS.map(([h, l]) => (h.startsWith('/#') ? <a key={l} href={h} onClick={() => setOpen(false)}>{l}</a> : <Link key={l} href={h} onClick={() => setOpen(false)}>{l}</Link>))}
-          <Link href="/panduan" onClick={() => setOpen(false)}>Pusat bantuan & panduan</Link>
+          <Link href="/panduan" aria-current={activeGuide ? 'page' : undefined} onClick={() => setOpen(false)}>Pusat bantuan & panduan</Link>
           {!session && <Link href="/masuk" onClick={() => setOpen(false)}>Masuk</Link>}
           {!session && <Link href="/masuk?daftar=1" className="ln-btn ln-btn-primary" style={{ marginTop: 12 }} onClick={() => setOpen(false)}>Mulai Sekarang</Link>}
         </div>

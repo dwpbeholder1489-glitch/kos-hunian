@@ -24,6 +24,7 @@ export default function Nav({ cta = 'Mulai Gratis' }) {
         <nav className="cx-nav-links" aria-label="Navigasi utama">
           {LINKS.map(([h, l]) => <a key={h} href={h}>{l}</a>)}
           <Link href="/tentang">Tentang</Link>
+          <Link href="/panduan">Panduan</Link>
         </nav>
         <div className="cx-nav-cta">
           {session ? <Link href="/buka" className="cx-btn pri sm">Buka aplikasi</Link> : (

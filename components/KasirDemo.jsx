@@ -44,7 +44,7 @@ export default function KasirDemo({ kos, userId, scope }) {
   </section>;
 }
 
-function Register({ onComplete }) {
+export function Register({ onComplete, publicDemo = false }) {
   const [step, setStep] = useState(0);
   const [quantities, setQuantities] = useState(() => fixture.items.map(() => 0));
   const [query, setQuery] = useState('');
@@ -79,6 +79,11 @@ function Register({ onComplete }) {
     event.preventDefault();
     if (busy) return;
     if (preview.error) return setError(preview.error);
+    if (publicDemo) {
+      setReceipt(preview);
+      go(2);
+      return;
+    }
     setError('');
     setBusy(true);
     try {
@@ -99,7 +104,7 @@ function Register({ onComplete }) {
   function save() {
     if (completed.current || !receipt?.demo) return;
     completed.current = true;
-    onComplete();
+    onComplete?.();
     go(3);
   }
 
@@ -171,7 +176,7 @@ function Register({ onComplete }) {
         <button type="button" className="primary" onClick={save}>Simpan transaksi DEMO</button>
         <button type="button" className="ghost" onClick={() => go(1)}>Ubah pembayaran</button>
       </> : <div className={styles.line}>
-        <Link href="/learning-center">Kembali ke materi</Link>
+        <Link href={publicDemo ? "/panduan" : "/learning-center"}>Kembali ke materi</Link>
         <button type="button" className="ghost" onClick={restart}>Ulangi latihan</button>
       </div>}
     </section>}

@@ -1,5 +1,8 @@
 import Link from 'next/link';
 import LandingNav from '@/components/LandingNav';
+import GuideHome from './GuideHome';
+import { quickGuides, shortcuts } from './guide-data.mjs';
+import styles from './guide.module.css';
 import { BUSINESS, SITE_HOST } from '@/lib/plan';
 import {
   ScrSignup, ScrHelp, ScrRoomEdit, ScrStartLease, ScrRooms, ScrInvoices, ScrPay, ScrVerify, ScrReminder, ScrExtra, ScrExpense, ScrOwner, ScrEndLease, ScrDashboard, ScrReport, ScrExport, ScrReceipt, ScrPlan, ScrPenawaran, ScrUpgradeSukses, ScrAlasanBerhenti, ScrAnggaran, ScrRekonBank, ScrAksesKaryawan, ScrPersetujuanTingkat, ScrAnalisis, ScrGrosir, ScrSDM, ScrSatuan, ScrAset, ScrResep, ScrPromo, ScrFaktur, ScrKonsinyasi, ScrVarian, ScrKomisi, ScrBeliBanyak, ScrKesehatanStok, ScrHargaPelanggan, ScrUmurPiutang, ScrPaketSeri, ScrKasirOffline, ScrProyek, ScrPenawaranProyek, ScrBiayaProyek, ScrTagihanProyek, ScrBerandaEvent, ScrRundown, ScrPortalPelanggan, ScrPortal, ScrPesanan, ScrNota, ScrDeposit, ScrPerbaikan, ScrMeteran, ScrBooking, ScrBuilder, ScrCatatan, ScrLampiran, ScrKonfirmasi, ScrAntar, ScrDapur, ScrMeja, ScrMedia, ScrNotifAktif, ScrNotifCenter, ScrNotifSet, ScrChatPelanggan, ScrTrackingPesanan, ScrPropertiIntel, ScrInventarisKamar, ScrTurPanduan, ScrTarifKalender, ScrKontrakSewa, ScrPenerimaanBarang, ScrTindakLanjut } from '@/components/demo/Screens';
@@ -7,7 +10,7 @@ import {
 import HitungKunjungan from '@/components/HitungKunjungan';
 export const metadata = {
   title: 'Panduan PRASARA — Langkah demi Langkah',
-  description: 'Panduan lengkap memakai PRASARA: kamar, penghuni, tagihan otomatis, pembayaran, pengeluaran, laporan, kwitansi, dan langganan.',
+  description: 'Cari panduan penggunaan PRASARA untuk ritel, properti, kuliner, jasa, dan pendidikan. Mulai dari persiapan sampai transaksi pertama.',
   openGraph: { title: 'Panduan PRASARA — Langkah demi Langkah', description: 'Cara memakai PRASARA dari daftar sampai laporan, lengkap dengan gambar.', url: '/panduan', images: [{ url: '/api/link-banner/image?generic=1&context=beranda', width: 1200, height: 630 }] },
 };
 
@@ -78,7 +81,7 @@ const MENUS = [
 const PARTS = [
   ['A', 'Persiapan (sekali saja)', [
     ['Daftar dan kenalkan bisnis Anda', 'Halaman depan › Mulai Sekarang', [
-      <>Buka <b>{SITE_HOST}</b>, tekan <b>Mulai Sekarang</b>. Isi <b>nama lengkap</b>, <b>email aktif</b>, <b>nomor WhatsApp</b>, dan <b>kata sandi</b> (minimal 8 karakter, berisi huruf dan angka — tombol <b>Lihat</b> menampilkan ketikan Anda), ulangi kata sandi, centang persetujuan Syarat & Privasi, lalu <b>Buat akun</b>.</>,
+      <>Buka <b>{SITE_HOST}</b>, tekan <b>Mulai Gratis</b>. Isi <b>nama lengkap</b>, <b>email aktif</b>, <b>nomor WhatsApp</b>, dan <b>kata sandi</b> (minimal 8 karakter, berisi huruf dan angka — tombol <b>Lihat</b> menampilkan ketikan Anda), ulangi kata sandi, centang persetujuan Syarat & Privasi, lalu <b>Buat akun</b>.</>,
       <>Buka email dari PRASARA dan ketuk <b>tautan verifikasi</b>. Belum masuk? Di layar <b>Cek email Anda</b> tekan <b>Kirim ulang email verifikasi</b> (bisa setelah 60 detik). Akun belum aktif sebelum diverifikasi.</>,
       <>Setelah verifikasi muncul sambutan <b>Selamat datang di PRASARA</b> → <b>Daftarkan Bisnis Saya</b>. Di <b>Apa jenis bisnis yang Anda miliki atau kelola?</b> pilih satu atau lebih kategori (mis. Properti & Hunian, Retail, Laundry), lalu <b>Lanjut</b>.</>,
       <>Untuk tiap bisnis, formulir dibagi <b>5 bagian pendek</b>: <b>Identitas</b> (nama, jenis usaha, deskripsi), <b>Operasional</b> (alamat, nomor kontak, jam buka, status bisnis), <b>Pengelolaan</b> (nama pemilik, peran Anda, dikelola sendiri atau bersama tim), <b>Kebutuhan</b> (apa saja yang ingin dikelola + pertanyaan singkat, mis. kos: jumlah kamar), dan <b>Karakter bisnis</b> (model bisnis, sumber pendapatan, karakter operasional, kanal, skala — sudah terisi dari jenis usaha, tinggal disesuaikan; menentukan menu, dashboard & tombol (+), lihat Langkah 110). Tiap isian diberi tanda <b>Wajib</b>, <b>Opsional</b>, atau <b>Bisa nanti</b>. Isian tersimpan otomatis di akun Anda (di server), jadi bisa dilanjutkan dari HP atau laptop mana pun — bila terputus, buka lagi dan lanjutkan.</>,
@@ -270,9 +273,9 @@ const PARTS = [
       <>Pilih kategori di baris atas (<b>Semua</b>, Sembako, Minuman, …) atau ketik nama/kode di kotak cari. Setiap barang tampil sebagai kartu bergambar: ketuk <b>+</b> untuk memasukkan ke keranjang, ketuk lagi untuk menambah jumlah. Barang dengan beberapa satuan (mis. pcs & dus) bertanda <b>2 satuan ›</b> — ketuk untuk memilih satuannya.</>,
       <>Barang belum ada di daftar? Tekan tombol <b>+</b> di samping tombol barcode (atau <b>+ Barang baru</b> saat pencarian tidak menemukan barang — nama atau kode yang Anda ketik ikut terisi). Isi <b>Nama Produk</b> dan <b>Satuan jual</b>; barcode, kategori, isi per satuan, harga modal & jual, dan stok sekarang boleh dikosongkan lalu dilengkapi nanti di Barang &amp; stok. Tekan <b>Simpan &amp; Tambahkan</b>: barang tersimpan di Barang &amp; stok dan langsung masuk keranjang bila Harga Jual diisi (matikan <b>Langsung masukkan ke keranjang</b> bila hanya ingin menyimpan). Keranjang yang sudah ada tidak berubah. Tombol ini hanya untuk pemilik atau karyawan dengan akses <b>Barang &amp; stok</b>, dan perlu internet.</>,
       <>Ketuk ikon <b>hati</b> di kartu produk untuk menandai favorit jika Anda memiliki akses stok. Hati hijau terisi menandakan produk favorit.</>,
-      <>Keranjang tampil di kanan pada desktop. Di HP, ketuk <b>Keranjang</b> di atas navigasi bawah untuk membuka <b>Detail Keranjang</b>. Bagian atas menampilkan jumlah produk, total barang dalam satuan dasar, <b>Subtotal</b>, dan <b>Hemat</b> (harga normal semua barang dikurangi total bayar: harga grosir otomatis, harga beli banyak, promo, dan diskon; ketuk ikon i untuk penjelasan). Di bawahnya ada tombol <b>Promo &amp; Diskon</b>, <b>Catatan</b>, <b>Simpan</b>, dan ⋯ (Kosongkan keranjang), kotak cari, serta tombol barcode untuk memindai barang berikutnya.</>,
+      <>Buka <b>Keranjang</b> untuk memeriksa jumlah, satuan, subtotal, dan promo. Di HP, ketuk bilah keranjang untuk membuka rinciannya dalam popup. Menu <b>⋯</b> di kanan atas menyediakan <a href="#ekspor-keranjang">Ekspor PDF dan Bagikan</a>; hasilnya ringkasan keranjang, bukan struk pembayaran.</>,
       <>Setiap kartu barang ringkas: nama barang memanjang dulu (baru turun bila tidak cukup) dengan harga per satuan di kanan, lalu stok tersedia dan isi per satuan; di bawahnya jumlah, Satuan Cepat, dan Subtotal. Ketik jumlah langsung di kotak angka atau pakai − / +. Di <b>Satuan Cepat</b> hanya tampil satuan yang terdaftar pada barang itu (dari yang terkecil); satuan aktif berwarna hijau dengan tanda ✓. Satu ketukan mengganti satuan dan jumlahnya dikonversi menurut isi kemasan (24 pcs menjadi 1 box, 1 box menjadi 24 pcs; 30 pcs menjadi 1 box + sisa 6 pcs; kurang dari satu kemasan dijadikan 1 kemasan), baris satuan yang sama digabung, dan harga serta <b>Subtotal</b> ikut menyesuaikan. Bila jumlah mencapai isi kemasan grosir (mis. 24 pcs = 1 box), harga grosir kemasan itu dipakai otomatis dan ditandai <b>Harga grosir otomatis</b>.</>,
-      <>Ketuk ikon kalkulator atau ⋮ pada barang untuk mengatur harga manual, mengembalikan harga normal, atau menghapus barang. Di <b>Rincian &amp; Promo</b>, ketuk <b>Pakai Promo</b> untuk memeriksa ulang promo dan <b>Diskon Manual</b> untuk mengisi potongan rupiah; <b>Total Pembayaran</b> tampil di sebelahnya. <b>Simpan Keranjang</b> menahan transaksi di perangkat. Pilih <b>Checkout</b> untuk melanjutkan pembayaran. Perubahan keranjang belum mencatat penjualan atau mengurangi stok.</>,
+      <>Untuk <a href="#ubah-harga-keranjang">ubah harga jual sementara</a>, ketuk nominal harga pada baris barang, masukkan harga untuk satuan yang sedang dipilih, lalu pilih <b>Simpan harga</b>. Harga master tidak berubah. Periksa promo, diskon, dan total sebelum menekan <b>Bayar</b>. Menyimpan, mengedit, atau membagikan keranjang belum mencatat penjualan atau mengurangi stok.</>,
       <>Tekan <b>Bayar</b> (di HP tersedia di bilah keranjang). Pilih <b>Tunai</b> (isi uang diterima → kembalian), <b>Transfer / QRIS</b>, atau <b>Kasbon</b> (pilih/isi nama pelanggan).</>,
       <>Saat keyboard HP terbuka di lembar pembayaran atau pop-up, judul dan tombol tutup tetap bisa diakses. Gulir bagian isi untuk melihat kolom lain. Geseran tetap mengikuti posisi yang Anda pilih selama keyboard terbuka. Tombol aksi pada bagian bawah lembar tetap berada di atas keyboard.</>,
       <>Pembeli bayar dengan beberapa cara? Pilih <b>Campuran</b> lalu isi bagian <b>Tunai</b>, <b>Transfer / QRIS</b>, dan/atau <b>Kasbon</b> (tombol <b>Sisa</b> mengisi kekurangannya). Baris <b>Terbagi</b> harus sama dengan total. Bila ada bagian kasbon, pilih pelanggannya. Kas, bank, kasbon, shift, dan laporan otomatis dibagi sesuai rincian.</>,
@@ -1318,16 +1321,68 @@ const RULES = [
   'Kas bersih bukan laba. Lihat Laporan untuk laba, dan Tunggakan untuk uang yang belum tertagih.',
 ];
 
+const INDEX = [
+  ...quickGuides,
+  ...PARTS.flatMap(([, part, steps]) => steps.map(([title, menu]) => ({ title, menu, keywords: part })))
+    .map((item, i) => ({ ...item, id: shortcuts[i + 1] || `langkah-${i + 1}` })),
+].map(({ id, title, menu, keywords }) => ({ id, title, menu, keywords }));
+
+function QuickArticle({ item }) {
+  return <article id={item.id} className={styles.shortArticle}>
+    <h3>{item.title}</h3>
+    <p>Menu: <b>{item.menu}</b></p>
+    <ol>{item.steps.map((s) => <li key={s}>{s}</li>)}</ol>
+    {item.more && <a href={`#${item.more}`}>Lihat panduan lengkap Kasir</a>}
+  </article>;
+}
+
+const visualSteps = [
+  { title: 'Periksa isi keranjang', file: 'keranjang-demo.webp', height: 522, alt: 'Keranjang Kasir DEMO menampilkan barang, jumlah, total bayar, dan tombol Bayar DEMO.', caption: 'Cek barang, jumlah, dan total sebelum ketuk Bayar DEMO.' },
+  { title: 'Isi pembayaran', file: 'bayar-demo.webp', height: 994, alt: 'Form pembayaran Kasir DEMO dengan cara bayar, nominal, dan tombol Isi uang pas.', caption: 'Pilih cara bayar, masukkan nominal yang diterima, lalu periksa transaksi.' },
+  { title: 'Lihat bukti transaksi', file: 'bukti-demo.webp', height: 654, alt: 'Bukti Kasir DEMO menampilkan rincian barang, total, pembayaran, dan kembalian.', caption: 'Cocokkan barang, pembayaran, dan kembalian pada bukti latihan.' },
+];
+
+function VisualGuide() {
+  return <section className={`${styles.wrap} ${styles.visual}`} aria-labelledby="contoh-kasir">
+    <p className={styles.eyebrow}>Panduan visual · Ritel &amp; Grosir</p>
+    <h2 id="contoh-kasir">Lihat cara kerja Kasir PRASARA</h2>
+    <p className={styles.lead}>Tangkapan layar asli dari Kasir DEMO. Barang, pelanggan, dan nominalnya hanya contoh.</p>
+    <div className={styles.visualGrid}>
+      {visualSteps.map(({ title, file, alt, caption, height }, i) => <figure className={styles.visualCard} key={file}>
+        <figcaption><span className={styles.number}>{i + 1}</span><div><h3>{title}</h3><p>{caption}</p></div></figcaption>
+        <div className={styles.visualScreen}><img src={`/panduan-media/${file}`} alt={alt} width={728} height={height} loading="lazy" decoding="async" /></div>
+      </figure>)}
+    </div>
+  </section>;
+}
+
 export default function Panduan() {
   let n = 0;
   return (
-    <div className="lp">
+    <div className={`lp ${styles.shell}`}>
       <HitungKunjungan path="/panduan" />
-      <LandingNav />
+      <LandingNav activeGuide />
+      <main>
+        <GuideHome index={INDEX} />
+        <VisualGuide />
+        <div className={`${styles.wrap} ${styles.ref}`}>
+          <details className={styles.library} id="panduan-tugas">
+            <summary>Panduan singkat per tugas</summary>
+            <div className={styles.quickList}>
+              {quickGuides.slice(0,5).map((item) => <QuickArticle key={item.id} item={item} />)}
+              <section id="mulai-pendidikan" className={styles.shortArticle}>
+                <h2>Mulai Pendidikan</h2>
+                {quickGuides.slice(5).map((item) => <QuickArticle key={item.id} item={item} />)}
+              </section>
+            </div>
+          </details>
+          <details className={styles.library} id="semua-panduan">
+            <summary>Semua panduan ({PARTS.reduce((total, [, , steps]) => total + steps.length, 0)} langkah)</summary>
+            <div className={styles.referenceBody}>
+              <ul className={styles.partLinks}>
+                {PARTS.map(([code, title]) => <li key={code}><a href={`#bagian-${code}`}>{title}</a></li>)}
+              </ul>
       <div className="guide">
-        <h1>Panduan PRASARA</h1>
-        <p className="muted" style={{ margin: 0 }}>Langkah demi langkah memakai PRASARA untuk kos (kamar, penghuni, tagihan, pembayaran, laporan) toko (kasir, stok, belanja, kas, laporan), dan jasa/laundry (pesanan, tahap proses, nota, keluhan), termasuk karyawan.</p>
-
         <h2 style={{ color: 'var(--brand-2)' }}>Cara berpindah menu</h2>
         <ul style={{ margin: 0, paddingLeft: 22, display: 'flex', flexDirection: 'column', gap: 6 }}>
           <li>Di HP, menu bawah berisi <b>Beranda</b>, <b>menu utama bisnis Anda</b> (toko: Transaksi, kos: Kamar, laundry/kuliner: Pesanan, bisnis kustom: jenis data utama), tombol <b>(+)</b> di tengah yang <b>selalu ada</b> (aksi cepat sesuai bisnis & halaman), <b>Laporan</b>, dan <b>Akun</b> (Langkah 109).</li>
@@ -1374,13 +1429,13 @@ export default function Panduan() {
           <div><b>Antar jemput laundry</b><span><a href="#bagian-L">Langkah 65–66</a><br />Wilayah, biaya, jadwal, jemput & antar, pesanan dari halaman bisnis</span></div>
           <div><b>Foto & media</b><span><a href="#bagian-O">Langkah 71</a><br />Foto kamar, barang, layanan, cover & galeri; pustaka media</span></div>
           <div><b>Analisis Bisnis</b><span><a href="#bagian-P">Langkah 72</a><br />Skor kesehatan, insight, tren & proyeksi, laba rugi, arus kas, produk, pelanggan, risiko, ekspor</span></div>
-          <div><b>Rekap Bisnis</b><span><a href="#langkah-138">Baca rekap periode</a><br /><a href="#langkah-139">Arsip dan ekspor</a></span></div>
+          <div><b>Rekap Bisnis</b><span><a href="#baca-rekap-bisnis">Baca rekap periode</a><br /><a href="#arsip-rekap-bisnis">Arsip dan ekspor</a></span></div>
           <div><b>Riwayat aktivitas</b><span><a href="#bagian-Q">Langkah 73</a><br />Siapa melakukan apa & kapan, tercatat otomatis</span></div>
           <div><b>Pendaftaran penghuni online</b><span><a href="#bagian-N">Langkah 70</a><br />Calon penghuni daftar & bayar DP/lunas dari halaman kos, Anda konfirmasi sekali</span></div>
           <div><b>Tampilan adaptif</b><span><a href="#bagian-AD">Langkah 109–118</a><br />Menu sesuai bisnis, tombol (+), Pusat Pengalaman, dashboard adaptif, Alur kerja: peta proses, aturan karyawan, alur siap pakai, versi & saran; Integrasi: sambungkan formulir website & aplikasi lain; Kinerja: fitur yang benar-benar dipakai</span></div>
           <div><b>Event</b><span><a href="#bagian-AU">Langkah 161–165</a><br />Beranda Event, booking &amp; status event, foto cover, kalender, jadwal &amp; tim, pelanggan &amp; vendor, rundown berversi &amp; hari-H</span></div>
           <div><b>Proyek</b><span><a href="#bagian-AH">Langkah 132–136</a><br />Event, kreatif &amp; produksi: penawaran & scope, anggaran & laba proyek, tagihan termin & pembayaran, klien, milestone, tugas tim, anggota, status</span></div>
-          <div><b>Notifikasi</b><span><a href="#bagian-AN">Langkah 141–143</a><br />Aktifkan di HP/komputer (iPhone lewat Layar Utama), Pusat Notifikasi, kategori, jam tenang, perangkat</span></div>
+          <div><b>Notifikasi</b><span><a href="#bagian-AN">Langkah 144–146</a><br />Aktifkan di HP/komputer (iPhone lewat Layar Utama), Pusat Notifikasi, kategori, jam tenang, perangkat</span></div>
           <div><b>Learning Center</b><span><a href="#langkah-147">Langkah 147</a><br />Belajar, simulasi, evaluasi, dan ulangi panduan</span></div>
           <div><b>Properti lanjutan</b><span><a href="#bagian-AR">Langkah 152–154</a><br />Multi-properti, inventaris & pemeriksaan kamar, Property Intelligence (NOI, ROI, yield, proyeksi)</span></div>
           <div><b>Sewa fleksibel & pemasaran</b><span><a href="#bagian-AT">Langkah 156–160</a><br />Sewa per jam/harian/mingguan/tahunan, tarif dinamis, kalender, kontrak digital, pembelian & supplier, referral, kampanye & voucher</span></div>
@@ -1395,7 +1450,7 @@ export default function Panduan() {
           <li>Saat penghuni <b>mulai sewa</b>, kamar menjadi Terisi dan tagihan sewa bulanan berjalan sendiri.</li>
           <li>Setiap <b>pembayaran</b> mengurangi sisa tagihan; status Lunas, Sebagian, atau Menunggak dihitung otomatis.</li>
           <li>Saat sewa <b>diakhiri</b>, kamar kembali Tersedia dan tagihan bulan berikutnya dibatalkan.</li>
-          <li><b>Laba</b> = pembayaran diterima − biaya operasional. Belanja modal dan uang yang diambil pemilik (prive) <b>bukan biaya</b>, tetapi mengurangi kas.</li>
+          <li><b>Kas masuk bukan laba.</b> Untuk mengetahui laba periode, buka Laporan atau Pembukuan dan periksa pendapatan serta beban yang tercatat. Pembelian aset tetap dan pengambilan pemilik (prive) mengurangi kas, tetapi bukan beban operasional saat dibayar.</li>
           <li>Data tersimpan aman di server dan bisa dibuka dari HP maupun laptop. Setiap pemilik hanya melihat datanya sendiri.</li>
         </ol>
 
@@ -1407,6 +1462,7 @@ export default function Panduan() {
               return (
                 <article key={title} id={`langkah-${n}`} className="g-step">
                   <div>
+                    {shortcuts[n] && <span id={shortcuts[n]} className={styles.alias} />}
                     <h3>Langkah {n} · {title}{std === 'pro' ? <Pro /> : std === 'bisnis' ? <Bis /> : std && <Std />}</h3>
                     <p className="g-menu">Menu: <b>{menu}</b></p>
                     <ol>{items.map((it, i) => <li key={i}>{it}</li>)}</ol>
@@ -1420,19 +1476,19 @@ export default function Panduan() {
         ))}
 
         <div className="g-gold" style={{ marginTop: 20 }}>
-          <h3 style={{ color: 'var(--brand-2)', fontSize: 18 }}>Empat aturan emas agar angkanya akurat</h3>
+          <h3 style={{ color: 'var(--brand-2)', fontSize: 18 }}>Lima aturan agar angkanya akurat</h3>
           <ol>{RULES.map((r, i) => <li key={r}><b>{i + 1}</b><span>{r}</span></li>)}</ol>
         </div>
 
-        <div className="panel" style={{ alignItems: 'center', textAlign: 'center' }}>
-          <b>Masih bingung?</b>
-          <span className="small muted">Tanyakan langsung, kami bantu sampai bisa.</span>
-          <div className="row" style={{ justifyContent: 'center' }}>
-            <a href={wa} target="_blank" rel="noreferrer"><button className="primary">Tanya via WhatsApp</button></a>
-            <Link href="/beranda"><button>Buka aplikasi</button></Link>
+      </div>
+            </div>
+          </details>
+          <div className={styles.helpActions}>
+            <a href={wa} target="_blank" rel="noreferrer">Tanya via WhatsApp</a>
+            <Link href="/buka">Buka aplikasi</Link>
           </div>
         </div>
-      </div>
+      </main>
     </div>
   );
 }
