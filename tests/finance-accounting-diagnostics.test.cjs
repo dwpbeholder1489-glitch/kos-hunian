@@ -139,8 +139,8 @@ test('accounting diagnostics find only evidence source rows, never post and isol
   assert.equal(after.totals.difference,0);
   assert.equal((await lookup('trial','after',null,b)).totals,null);
   await assert.rejects(lookup('journal',null,null,null,out),{code:'42501'});
-  // Proposal is evaluated in the disposable instance only, after the published read RPC.
-  await db.exec(readFileSync(join(migrations,'..','proposals','accounting_core_journal_search.sql'),'utf8'));
+  // Search RPC is evaluated in the disposable instance after its native dependencies.
+  await db.exec(migration('_finance_accounting_journal_search.sql'));
   const search=async(q,{off=0,branch=null,tenant=k,filter=null,from='2025-01-01',to='2025-01-31'}={})=>
     (await db.query('select finance_accounting_journal_search($1,$2,$3,$4,$5,$6,$7) r',
       [tenant,from,to,branch,filter,q,off])).rows[0].r;

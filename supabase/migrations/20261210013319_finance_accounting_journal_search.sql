@@ -1,4 +1,4 @@
--- Isolated staging proposal; not a production migration.
+-- Accounting Center: read-only journal search; no ledger writes or synchronizations.
 -- Search posted rows only, before pagination, using the native Finance scope.
 create or replace function public.finance_accounting_journal_search(
  p_kos uuid,p_from date,p_to date,p_branch uuid,p_filter text,p_query text,p_offset integer default 0

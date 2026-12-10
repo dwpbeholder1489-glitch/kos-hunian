@@ -17,7 +17,7 @@ const compact=new Intl.NumberFormat('id-ID',{notation:'compact',maximumFractionD
 const dt=new Intl.DateTimeFormat('id-ID',{day:'2-digit',month:'short',timeZone:'UTC'});
 const full=new Intl.DateTimeFormat('id-ID',{day:'2-digit',month:'short',year:'numeric',timeZone:'UTC'});
 const empty='—';
-const serverJournalSearch=process.env.NEXT_PUBLIC_PRASARA_JOURNAL_SEARCH==='1';
+const serverJournalSearch=process.env.NEXT_PUBLIC_PRASARA_JOURNAL_SEARCH!=='0';
 const money=(value,zeroAsDash=false)=>n(value)==null||(zeroAsDash&&n(value)===0)?empty:num.format(n(value));
 const rp=value=>n(value)==null?empty:(n(value)<0?'(Rp'+num.format(-n(value))+')':'Rp'+num.format(n(value)));
 const date=(value,withYear=false)=>{

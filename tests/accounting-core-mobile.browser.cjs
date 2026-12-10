@@ -45,7 +45,7 @@ createRoot(document.getElementById('root')).render(<Harness/>);
  try {
   await esbuild.build({absWorkingDir:root,stdin:{contents:fixture,resolveDir:root,loader:'jsx'},outfile:join(tmp,'bundle.js'),
    bundle:true,jsx:'automatic',loader:{'.module.css':'local-css','.svg':'dataurl','.png':'dataurl'},
-   define:{'process.env':'{}','process.env.NODE_ENV':'"production"','process.env.NEXT_PUBLIC_PRASARA_JOURNAL_SEARCH':'"1"'},
+   define:{'process.env':'{}','process.env.NODE_ENV':'"production"'},
    plugins:[{name:'isolated-runtime',setup(b){
     b.onResolve({filter:/^(next\/(link|navigation)|@\/lib\/supabase)$/},a=>({path:a.path,namespace:'fixture-mock'}));
     b.onLoad({filter:/.*/,namespace:'fixture-mock'},a=>({
