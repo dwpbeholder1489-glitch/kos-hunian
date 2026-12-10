@@ -1,5 +1,7 @@
 'use client';
 
+import { cashierCartSubtotal } from '@/lib/kasir-cart.mjs';
+
 // Layar pindai Kasir layar penuh (gambar acuan pemilik 5 Des 2026):
 // kamera besar + kartu "Produk ditemukan" (jumlah, satuan, harga, stok, + Keranjang) + "Terakhir dipindai" + total.
 // Kamera memakai mesin yang sama dengan lembar Pindai barcode (useBarcodeCamera).
@@ -44,7 +46,7 @@ const Icon = ({ n, size = 22 }) => <svg width={size} height={size} viewBox="0 0 
 
 const round3 = (n) => Math.round(Number(n) * 1000) / 1000;
 
-export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unitsFor, priceOf, lookup, onAdd, previewAdd, onLine, onRemove, onClose, onOpenCart,
+export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unitsFor, priceOf, lookup, onAdd, previewAdd, getPricePlan, onLine, onRemove, onClose, onOpenCart,
   canRegister = false, cats = [], onLinkBarcode, onCreateProduct, onFillPrice = null, initialMode='barcode',
   recentKeys, onRemember, summary, onVoice, onManualSearch, onVisualChange }) {
   useBackLayer(() => leave(onClose));
@@ -309,7 +311,8 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
     ? previewAdd(product, unit, qty, priceOverride)
     : cart;
   const itemCount = mode==='visual'?previewCart.reduce((n,line)=>n+Number(line.qty),0):previewCart.length;
-  const subtotal = mode==='visual'&&summary ? summary.total : previewCart.reduce((sum, line) => sum + Number(line.qty) * Number(line.price), 0);
+  const pricePlan = getPricePlan?.(previewCart);
+  const subtotal = mode==='visual'&&summary ? summary.total : cashierCartSubtotal(pricePlan?.lines || previewCart);
   const scanLabel=mode==='visual'?'Smart Scan':'Pindai Barcode';
   const cameraHint=mode==='visual'&&preview ? visual.error||visual.status||'Arahkan kamera ke depan kemasan' : camera.message;
   const logo = logoUrl(kos?.profile?.logo_path);
@@ -475,8 +478,9 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
         {lines.length ? <ul className={css.recent}>
           {lines.map((c) => <li key={c.key}>
             <span className={css.rThumb}>{thumbs[c.product_id] ? <ListThumb path={thumbs[c.product_id]} size={40} radius={8} /> : <Icon n="box" size={20} />}</span>
-            <span className={css.rName}><b>{c.name}</b><small>{angka(c.qty)} {c.unit} × {rp(c.price)} = {rp(Number(c.qty) * Number(c.price))}</small></span>
-            <b className={css.rTotal}>{rp(Number(c.qty) * Number(c.price))}</b>
+            <span className={css.rName}><b>{c.name}</b><small>{pricePlan?.byLine.get(c.key)?.map((part) => `${angka(part.qty)} ${part.unit} × ${rp(part.price)}`).join(' + ') ||
+              `${angka(c.qty)} ${c.unit} × ${rp(c.price)}`}</small></span>
+            <b className={css.rTotal}>{rp(cashierCartSubtotal(pricePlan?.byLine.get(c.key) || [c]))}</b>
             <span className={css.rQty}>{angka(c.qty)} {c.unit}</span>
             <span className={css.rMore}>
               <button type="button" aria-label={`Atur ${c.name}`} aria-expanded={menu === c.key} onClick={() => setMenu(menu === c.key ? null : c.key)}><Icon n="more" /></button>

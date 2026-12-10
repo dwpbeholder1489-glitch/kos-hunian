@@ -28,7 +28,7 @@ import { Sheet, Field, Loading, Empty, run, toast } from '@/components/ui';
 import { rp, angka, parseRp, errMsg, today } from '@/lib/format';
 import { unitsOf, stockText, isLow, unitPrice, breakPrice, uid, PAY, PAY_ALL, splitSerials } from '@/lib/retail';
 import { toBase } from '@/lib/units';
-import { cartQuantity, cartUnitLabels, convertedWholesalePrice } from '@/lib/kasir-cart.mjs';
+import { cartQuantity, cartUnitLabels, convertedWholesalePrice, planCashierPackages, cashierCartSubtotal } from '@/lib/kasir-cart.mjs';
 import { useMedia } from '@/components/Page';
 import { saveCatalog, loadCatalog, isNetErr, enqueue, deviceId, localNumber, pendingStock, pendingOf, online as isOnline } from '@/lib/offline';
 import { useNet, useQueue, AntreanSheet, OfflineStrukSheet, offlineStruk, waktu } from '@/components/KasirOffline';
@@ -52,6 +52,21 @@ function quantityPrice(d, unit, qty, tier, contactId) {
     ? convertedWholesalePrice(d.units, unit, qty, standard)
     : standard;
 }
+
+// Use the existing official price resolver for each actual unit. The legacy bulk
+// rate cannot reprice pieces left over from a full-package conversion.
+function packagePlan(cart, d, tier, contact, enabled) {
+  if (!enabled) return { lines: cart, byLine: new Map() };
+  return planCashierPackages(cart, d.units, (unit, qty, original) => {
+    if (unit.name !== original.name && listPrice(d, contact, original.product_id, original.name) !== null
+      && listPrice(d, contact, unit.product_id, unit.name) === null) return null;
+    const normal = basePrice(d, unit, tier, contact);
+    return normal > 0 ? breakPrice(d.breaks, unit.product_id, unit.name, tier, qty, normal) : null;
+  });
+}
+const checkoutPricingKey = (cart, d, tier, contact, lines) =>
+  smartCartKey(cart, tier, contact, d.autoWholesale) +
+    JSON.stringify(lines.map(({ unit, qty, price, packageSplit }) => [unit, qty, price, Boolean(packageSplit)]));
 
 // Harga otomatis mengikuti pelanggan dan jumlah beli.
 function reprice(cart, d, tier, contactId) {
@@ -323,8 +338,11 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
     setCart(next);
     return {ok:true};
   };
-  const voiceSummaryKey=smartCartKey(cart,tier,contact,d.autoWholesale)+String(discount);
-  const voiceSummaryBase=Math.max(0,cart.reduce((sum,c)=>sum+Math.round(c.qty*c.price),0)-parseRp(discount));
+  const packagePricingEnabled = kos?.profile?.cashier_auto_package === true;
+  const priced = packagePlan(cart, d, tier, contact, packagePricingEnabled);
+  const pricingKey = checkoutPricingKey(cart, d, tier, contact, priced.lines);
+  const voiceSummaryKey=pricingKey+String(discount);
+  const voiceSummaryBase=Math.max(0,cashierCartSubtotal(priced.lines)-parseRp(discount));
   const voiceSummary={
     count:cart.reduce((sum,c)=>sum+Number(c.qty),0),
     total:voiceCheckoutSummary?.key===voiceSummaryKey ? voiceCheckoutSummary.total : voiceSummaryBase,
@@ -566,7 +584,7 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
     </div>
   );
 
-  const panelProps = { onNote: () => setSheet('note'), onScan: () => openScan('barcode'), kos, kosId, d, tier, cart, setCart, lead, contact, setContact, discount, setDiscount, note, setNote, cmd, thumbs, cartOpen, setCartOpen, mobile: !desk, keyboard, onHold: hold, reloadContacts: load, offline: d.offline, onVoiceSummary:setVoiceCheckoutSummary,
+  const panelProps = { onNote: () => setSheet('note'), onScan: () => openScan('barcode'), kos, kosId, d, tier, cart, priced, pricingKey, setCart, lead, contact, setContact, discount, setDiscount, note, setNote, cmd, thumbs, cartOpen, setCartOpen, mobile: !desk, keyboard, onHold: hold, reloadContacts: load, offline: d.offline, onVoiceSummary:setVoiceCheckoutSummary,
     onDone: (r) => { clearAll(); setDone(r); setSeq((x) => x + 1); if (!r.offline) { setLastSale(r.id); try { localStorage.setItem(lastKey(accountKey), r.id); } catch {} } load(); } };
   const emptyPanel = (
     <aside className="pos-cart panel" data-guide-target="pos-cart" aria-label="Keranjang">
@@ -582,7 +600,8 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
       {cart.length>0 ? <Checkout key={seq} {...panelProps} /> : desk ? emptyPanel : null}
       {scanOpen && <KasirScanScreen kos={kos} products={d.products} thumbs={thumbs} cart={cart}
         unitsFor={(product) => unitsOf(product, d.units)} priceOf={(unit) => basePrice(d, unit, tier, contact)}
-        lookup={lookup} onAdd={add} previewAdd={(p, u, n, manual) => cartWithAddedUnit(cart, p, u, n, manual)} onLine={scanLine} onRemove={scanRemove}
+        lookup={lookup} onAdd={add} previewAdd={(p, u, n, manual) => cartWithAddedUnit(cart, p, u, n, manual)}
+        getPricePlan={(rows) => rows === cart ? priced : packagePlan(rows, d, tier, contact, packagePricingEnabled)} onLine={scanLine} onRemove={scanRemove}
         canRegister={canArea(kos, 'stock') && !d.offline} cats={d.cats || []} onLinkBarcode={linkBarcode} onCreateProduct={createProduct}
         onFillPrice={canArea(kos, 'stock') && !d.offline ? fillPrice : null}
         initialMode={scanMode} recentKeys={scanRecent} onRemember={rememberScan} summary={voiceSummary} onVisualChange={voiceAction}
@@ -607,7 +626,7 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
         {cart.length>0 && <button type="button" className="primary" onClick={() => {hold();setSheet(null);}}>Tahan transaksi sekarang</button>}
         {held.length === 0 ? <Empty title="Tidak ada transaksi ditahan" /> : <div className="list">{held.map((h) => (
           <div className="li" key={h.id}>
-            <div className="main"><b className="small">{h.label || `${h.cart.length} barang`}</b><span className="small muted">{new Date(h.at).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · {h.cart.length} barang · {rp(h.cart.reduce((s, c) => s + c.qty * c.price, 0))}</span></div>
+            <div className="main"><b className="small">{h.label || `${h.cart.length} barang`}</b><span className="small muted">{new Date(h.at).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · {h.cart.length} barang · {rp(cashierCartSubtotal(packagePlan(reprice(h.cart, d, h.tier || 'ecer', h.contact), d, h.tier || 'ecer', h.contact, packagePricingEnabled).lines))}</span></div>
             <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}><button className="sm primary" onClick={() => resume(h)}>Lanjutkan</button>
               <button className="sm ghost" aria-label="Hapus transaksi ditahan" onClick={() => saveHeld(held.filter((x) => x.id !== h.id))}>✕</button></div>
           </div>))}</div>}
@@ -657,7 +676,7 @@ function PosIcon({ n }) {
   return <svg className="pos-ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{P[n]}</svg>;
 }
 
-function Checkout({ kos, kosId, d, tier, cart, setCart, lead, contact, setContact, discount, setDiscount, note, setNote, cmd, thumbs, cartOpen, setCartOpen, mobile, keyboard, onHold, onDone, reloadContacts, offline, onNote, onScan, onVoiceSummary }) {
+function Checkout({ kos, kosId, d, tier, cart, priced, pricingKey, setCart, lead, contact, setContact, discount, setDiscount, note, setNote, cmd, thumbs, cartOpen, setCartOpen, mobile, keyboard, onHold, onDone, reloadContacts, offline, onNote, onScan, onVoiceSummary }) {
   const { session } = useKos();
   const [offReason, setOffReason] = useState('');   // offline: alasan diskon di atas batas (dicatat untuk pemilik)
   const [payOpen, setPayOpen] = useState(false);  // lembar Pembayaran (cara bayar, uang diterima, simpan)
@@ -685,7 +704,7 @@ function Checkout({ kos, kosId, d, tier, cart, setCart, lead, contact, setContac
   const [promo, setPromo] = useState({ total: 0, items: [], cartKey: null });   // promo otomatis: dihitung server, di sini hanya pratinjau
   const [promoBusy, setPromoBusy] = useState(false);
   // baris berharga otomatis tidak mengirim harga (server memakai harga resmi → ikut promo); harga yang diubah manual dikirim & tidak ikut promo
-  const lineOut = (c) => ({ product_id: c.product_id, unit: c.unit, qty: c.qty, ...(c.auto ? (d.autoWholesale ? { auto_wholesale: true } : {}) : { price: c.price }), ...(splitSerials(c.serials).length ? { serials: splitSerials(c.serials) } : {}) });
+  const lineOut = (c) => ({ product_id: c.product_id, unit: c.unit, qty: c.qty, ...(c.auto ? (d.autoWholesale && !c.packageSplit ? { auto_wholesale: true } : {}) : { price: c.price }), ...(splitSerials(c.serials).length ? { serials: splitSerials(c.serials) } : {}) });
   const [nota, setNota] = useState(null);   // nota kredit dipakai {id, number, balance, customer}
   const [notaOpen, setNotaOpen] = useState(false);
   const [notaNo, setNotaNo] = useState('');
@@ -694,14 +713,14 @@ function Checkout({ kos, kosId, d, tier, cart, setCart, lead, contact, setContac
   // Pilih pelanggan → harga dasar ikut daftar harganya (bila ada)
   // Harga otomatis selalu mengikuti pelanggan terpilih — juga untuk barang yang ditambahkan setelahnya (panel bayar laptop tetap terbuka)
   useEffect(() => { const r = reprice(cart, d, tier, contact || null); if (r.some((x, i) => x.price !== cart[i].price)) setCart(r); }, [contact, cart, d, tier]);
-  const cartKey = smartCartKey(cart,tier,contact,d.autoWholesale);
+  const cartKey = pricingKey;
   useEffect(() => {
     if (offline || !cart.length || cart.some((c) => !(c.qty > 0))) { setPromo({ total: 0, items: [] }); setPromoBusy(false); return undefined; }
     const controller = new AbortController();
     setPromoBusy(true);
     setPromoError(false);
     const t = setTimeout(async () => {
-      const { data, error } = await supabase.rpc('promo_preview', { p_kos: kosId, p_tier: tier, p_lines: cart.map(lineOut), ...(contact ? { p_contact: contact } : {}) }).abortSignal(controller.signal);
+      const { data, error } = await supabase.rpc('promo_preview', { p_kos: kosId, p_tier: tier, p_lines: priced.lines.map(lineOut), ...(contact ? { p_contact: contact } : {}) }).abortSignal(controller.signal);
       if (controller.signal.aborted) return;
       setPromoError(Boolean(error));
       setPromo(error || !data ? { total: 0, items: [], cartKey } : { total: Number(data.total) || 0, items: data.items || [], cartKey });
@@ -723,9 +742,9 @@ function Checkout({ kos, kosId, d, tier, cart, setCart, lead, contact, setContac
     return () => {clearTimeout(timer);controller.abort();};
   },[costKey,kosId,offline,canReadCost]);
 
-  const sub = cart.reduce((s, c) => s + Math.round(c.qty * c.price), 0);
+  const sub = cashierCartSubtotal(priced.lines);
   const disc = parseRp(discount);
-  const pro = Math.min(promo.total, sub);
+  const pro = promo.cartKey === cartKey && !offline ? Math.min(promo.total, sub) : 0;
   const total = Math.max(0, sub - pro - disc);
   useEffect(() => {
     const pending=!offline && (promo.cartKey!==cartKey || promoBusy);
@@ -767,7 +786,7 @@ function Checkout({ kos, kosId, d, tier, cart, setCart, lead, contact, setContac
   // Perkiraan PPN (harga termasuk PPN); angka resmi dihitung server saat disimpan
   const tax = kos?.profile?.tax;
   const rate = tax?.aktif ? Number(tax.rate) || 0 : 0;
-  const taxable = cart.filter((c) => !d.products.find((p) => p.id === c.product_id)?.tax_exempt).reduce((s, c) => s + Math.round(c.qty * c.price), 0);
+  const taxable = cashierCartSubtotal(priced.lines.filter((c) => !d.products.find((p) => p.id === c.product_id)?.tax_exempt));
   const ppn = rate && sub ? Math.round(((taxable - ((disc + pro) * taxable) / sub) * rate) / (100 + rate)) : 0;
   const setLine = (key, patch) => setCart((current) => reprice(current.map((c) => (c.key === key ? { ...c, ...patch } : c)), d, tier, contact || null));
   // bisa dijual = stok − dipesan pelanggan grosir − ditahan (rusak/karantina)
@@ -813,7 +832,7 @@ function Checkout({ kos, kosId, d, tier, cart, setCart, lead, contact, setContac
     const at = new Date().toISOString();
     const payload = {
       id: txId, client_at: at, device: dev, tier, total,
-      lines: cart.map((c) => ({ product_id: c.product_id, unit: c.unit, qty: c.qty, price: c.price, ...(c.auto ? (d.autoWholesale ? { auto_wholesale: true } : {}) : { manual: true }), ...(splitSerials(c.serials).length ? { serials: splitSerials(c.serials) } : {}) })),
+      lines: priced.lines.map((c) => ({ product_id: c.product_id, unit: c.unit, qty: c.qty, price: c.price, ...(c.auto ? (d.autoWholesale && !c.packageSplit ? { auto_wholesale: true } : {}) : { manual: true }), ...(splitSerials(c.serials).length ? { serials: splitSerials(c.serials) } : {}) })),
       discount: disc, method: total > 0 ? method : 'tunai', paid: total > 0 && cashIn ? paidN : null,
       contact: local ? null : cid || null, ...(nc ? { new_contact: nc } : {}),
       due: needContact && dueDate ? dueDate : null, note,
@@ -825,7 +844,7 @@ function Checkout({ kos, kosId, d, tier, cart, setCart, lead, contact, setContac
     const whoC = (local || (cid && d.contacts.find((x) => x.id === cid))) || (nc ? { name: nc.name, phone: nc.phone } : null);
     const entry = { id: txId, kos: kosId, user: session?.user?.id, userName: (session?.user?.email || '').split('@')[0], at, payload,
       view: { number: localNumber(dev), total, sub, contact: whoC?.name || '', phone: whoC?.phone || '',
-        lines: cart.map((c) => ({ product_id: c.product_id, name: c.name, unit: c.unit, unit_qty: c.unit_qty, qty: c.qty, price: c.price, serials: splitSerials(c.serials) })) } };
+        lines: priced.lines.map((c) => ({ product_id: c.product_id, name: c.name, unit: c.unit, unit_qty: c.unit_qty, qty: c.qty, price: c.price, serials: splitSerials(c.serials) })) } };
     await enqueue(entry);
     setPayOpen(false);
     autoPrint(kosId, (paper) => offlineStruk(kos, entry, paper), printFailed);
@@ -884,7 +903,7 @@ function Checkout({ kos, kosId, d, tier, cart, setCart, lead, contact, setContac
       const { data, error } = await supabase.rpc(override ? 'sale_create_ov' : 'sale_create', {
         ...(override ? { p_override: override } : {}),
         p_id: txId, p_kos: kosId, p_tier: tier,
-        p_lines: cart.map(lineOut),
+        p_lines: priced.lines.map(lineOut),
         p_discount: disc, p_method: pMethod, p_paid: cashIn ? paidN : null, p_contact: cid, p_due: needContact && due > 0 && dueDate ? dueDate : null, p_note: note,
         // dikirim hanya untuk Campuran / nota: penjualan biasa tetap jalan walau database belum diperbarui
         ...(pMethod === 'campuran' || pMethod === 'nota' ? { p_payments: [...notaPay, ...restPay] } : {}),
@@ -978,7 +997,7 @@ function Checkout({ kos, kosId, d, tier, cart, setCart, lead, contact, setContac
     acc[unitName] = Math.round(((acc[unitName] || 0) + toBase(line.qty, line.unit_qty)) * 1000) / 1000;
     return acc;
   }, {})).map(([unitName, qty]) => `${angka(qty)} ${unitName}`).join(' · ');
-  // Hemat = harga normal satuan × jumlah − total bayar (grosir otomatis, harga beli banyak, promo, diskon)
+  // Hemat = harga normal satuan × jumlah − total bayar (harga kemasan, grosir, promo, diskon)
   const normalSum = cart.reduce((sum, line) => sum + Math.round(line.qty * (base(line) || line.price)), 0);
   const saved = Math.max(0, normalSum - total);
   const [savedInfo, setSavedInfo] = useState(false);
@@ -997,7 +1016,7 @@ function Checkout({ kos, kosId, d, tier, cart, setCart, lead, contact, setContac
         <button type="button" className={detailStyles.saved} aria-expanded={savedInfo} onClick={() => setSavedInfo(!savedInfo)}>
           <span aria-hidden="true"><PosIcon n="coins" /></span><span><b>Hemat</b><b>{rp(saved)}</b></span><span className={detailStyles.info} aria-hidden="true">i</span>
         </button>
-        {savedInfo && <small className={detailStyles.savedNote}>Hemat = harga normal semua barang ({rp(normalSum)}) dikurangi total bayar ({rp(total)}): harga grosir otomatis, harga beli banyak, promo, dan diskon.</small>}
+        {savedInfo && <small className={detailStyles.savedNote}>Hemat = harga normal semua barang ({rp(normalSum)}) dikurangi total bayar ({rp(total)}): harga kemasan, grosir otomatis, harga beli banyak, promo, dan diskon.</small>}
       </div>
       <div className={detailStyles.toolbar}>
         <button type="button" onClick={() => { setRinci(true); setDiscOpen(true); setShowPromo(true); if (!offline) setPromoRefresh((n) => n + 1); setTimeout(() => discRef.current?.focus(), 60); }}>
@@ -1027,7 +1046,9 @@ function Checkout({ kos, kosId, d, tier, cart, setCart, lead, contact, setContac
         const baseAmount = Number(c.unit_qty);
         const stockInUnit = baseAmount > 0 ? Math.floor(Math.max(0, stockOf(c.product_id)) * 1000 / baseAmount) / 1000 : 0;
         const regularWithBreak = breakPrice(d.breaks, c.product_id, c.unit, tier, c.qty, base(c));
-        const autoWholesale = c.auto && c.price < regularWithBreak;
+        const packages = priced.byLine.get(c.key);
+        const lineAmount = cashierCartSubtotal(packages || [c]);
+        const autoWholesale = !packages && c.auto && c.price < regularWithBreak;
         return (
           <div className={detailStyles.item} key={c.key} data-open={opened}>
             <div className={detailStyles.top}>
@@ -1062,7 +1083,7 @@ function Checkout({ kos, kosId, d, tier, cart, setCart, lead, contact, setContac
                   onClick={() => applyUnit(c, unit)}>{unit.name === c.unit && <span aria-hidden="true">✓ </span>}{labels[index]}</button>
               ))}</div>
             </div>}
-            <div className={detailStyles.amounts}><small>Subtotal</small><b className={detailStyles.value}>{rp(c.qty * c.price)}</b></div>
+            <div className={detailStyles.amounts}><small>Subtotal</small><b className={detailStyles.value}>{rp(lineAmount)}</b></div>
             </div>
             {cost?.below && <span className={detailStyles.warning + ' ' + detailStyles.full} role="status">Harga jual di bawah HPP.</span>}
             <div className={detailStyles.full}>
@@ -1072,14 +1093,16 @@ function Checkout({ kos, kosId, d, tier, cart, setCart, lead, contact, setContac
               <dl className={detailStyles.preview}>
                 <div><dt>Harga normal per {c.unit}</dt><dd>{rp(base(c))}</dd></div>
                 {cost?.cost != null && <div><dt>HPP per {c.unit}</dt><dd>{rp(cost.cost)}</dd></div>}
-                <div><dt>Subtotal baris</dt><dd>{rp(c.qty*c.price)}</dd></div>
+                <div><dt>Subtotal baris</dt><dd>{rp(lineAmount)}</dd></div>
               </dl>
               <span className="small muted">Harga yang diubah manual tidak ikut promo & harga khusus.</span>
               <button type="button" className="sm ghost" style={{ color: 'var(--bad)' }} onClick={() => delLine(c.key)}>Hapus dari keranjang</button>
             </div>}
             {c.auto && listPrice(d, contact || null, c.product_id, c.unit) != null && <span className="small" style={{ color: 'var(--good)' }}>Harga khusus pelanggan{cust?.price_list ? ` (${cust.price_list})` : ''}</span>}
+            {packages && <span className={detailStyles.good}>Harga kemasan otomatis: {packages.map((part) =>
+              `${angka(part.qty)} ${unitShort(part.unit).toLowerCase()} × ${rp(part.price)}`).join(' + ')}</span>}
             {autoWholesale && <span className={detailStyles.good}>Harga grosir otomatis · biasa {rp(regularWithBreak)} / {unitShort(c.unit).toLowerCase()}</span>}
-            {c.auto && !autoWholesale && c.price < (base(c) || 0) && <span className="small" style={{ color: 'var(--good)' }}>Harga beli banyak: {rp(c.price)} per {unitShort(c.unit).toLowerCase()} (biasa {rp(base(c))})</span>}
+            {c.auto && !packages && !autoWholesale && c.price < (base(c) || 0) && <span className="small" style={{ color: 'var(--good)' }}>Harga beli banyak: {rp(c.price)} per {unitShort(c.unit).toLowerCase()} (biasa {rp(base(c))})</span>}
             {c.serials !== undefined && <div className="row" style={{ flexWrap: 'nowrap', alignItems: 'flex-end', gap: 6 }}>
               <Field label={`Nomor seri / IMEI (${splitSerials(c.serials).length}/${angka(toBase(c.qty, c.unit_qty))}, boleh menyusul)`}><input style={{ minWidth:0, fontSize:16 }} value={c.serials} onChange={(e) => setLine(c.key, { serials: e.target.value })} placeholder="scan atau ketik, pisahkan koma" /></Field>
               <ScanButton onCode={(code) => { setLine(c.key, { serials: (c.serials.trim() ? c.serials.trim() + ', ' : '') + code }); return true; }} />
