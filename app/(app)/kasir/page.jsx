@@ -8,7 +8,7 @@ import Link from 'next/link';
 import { ScanButton } from '@/components/BarcodeScan';
 import KasirScanScreen from '@/components/KasirScanScreen';
 import KasirBarcodeRegister from '@/components/KasirBarcodeRegister';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { playScanError, playScanSuccess, prepareScanSound } from '@/lib/scan-sound';
 import { lookupKasirBarcode } from '@/lib/kasir-barcode.mjs';
 import { createWedge, isTypingTarget } from '@/lib/scanner-wedge.mjs';
@@ -696,31 +696,23 @@ function Checkout({ kos, kosId, d, tier, cart, priced, pricingKey, setCart, lead
   const [selected, setSelected] = useState([]);
   const [collapsed, setCollapsed] = useState(false);
   const [costState, setCostState] = useState('loading');
+  const [noteDraft, setNoteDraft] = useState(null);
   const closeCart = useBackLayer(() => setCartOpen(false), Boolean(mobile && cartOpen));
   const unitScroll = useRef(null);
   const cartScreen = useRef(null);
+  const cartLauncher = useRef(null);
+  const priceInput = useRef(null);
+  const noteInput = useRef(null);
   useEffect(() => {
-    if (!cartOpen) { setManual(null); setLineOpen(null); setMoreOpen(false); return; }
+    if (!cartOpen) { setManual(null); setLineOpen(null); setMoreOpen(false); setNoteDraft(null); return; }
     if (!mobile) return;
-    const old = document.body.style.overflow;
-    const previousFocus = document.activeElement;
-    const viewport = window.visualViewport;
-    const sync = () => {
-      if (!viewport || viewport.scale !== 1) return;
-      const node = cartScreen.current;
-      node?.style.setProperty('--cart-viewport', viewport.height + 'px');
-      node?.style.setProperty('--cart-top', viewport.offsetTop + 'px');
-    };
-    document.body.style.overflow = 'hidden';
-    sync();
     cartScreen.current?.querySelector('h1')?.focus({ preventScroll: true });
-    viewport?.addEventListener('resize', sync);
-    viewport?.addEventListener('scroll', sync);
     return () => {
-      document.body.style.overflow = old;
-      viewport?.removeEventListener('resize', sync);
-      viewport?.removeEventListener('scroll', sync);
-      if (previousFocus?.isConnected && document.activeElement === document.body) previousFocus.focus({ preventScroll: true });
+      requestAnimationFrame(() => {
+        if (document.activeElement === document.body && !document.querySelector('[data-keyboard-screen], dialog[open]')) {
+          cartLauncher.current?.focus({ preventScroll: true });
+        }
+      });
     };
   }, [cartOpen, mobile]);
   useEffect(() => { setSelected(current => current.some(key => !cart.some(line => line.key === key)) ? current.filter(key => cart.some(line => line.key === key)) : current); }, [cart]);
@@ -983,11 +975,42 @@ function Checkout({ kos, kosId, d, tier, cart, priced, pricingKey, setCart, lead
   const cartRows = query ? cart.filter(line => [line.name, line.unit, codeFor(line),
     ...d.units.filter(u => u.product_id === line.product_id).flatMap(u => [u.barcode, ...(u.codes || [])])]
     .some(value => String(value || '').toLowerCase().includes(query))) : cart;
-  const focusDiscount = () => {
-    setRinci(true); setDiscOpen(true); setShowPromo(true);
-    if (!offline) setPromoRefresh(n => n + 1);
-    requestAnimationFrame(() => { unitScroll.current?.scrollIntoView({ block: 'nearest' }); discRef.current?.focus(); });
+  // iOS needs focus in the original tap, not a delayed autofocus. The shared
+  // keyboard layout then reveals the field inside the cart's scroll area only.
+  const showCartField = (update, ref) => {
+    flushSync(update);
+    ref.current?.focus({ preventScroll: true });
+    // With a physical keyboard there is no viewport resize to reveal it.
+    const field = ref.current;
+    const scroll = field?.closest('[data-keyboard-scroll]');
+    if (scroll && field) {
+      const box = scroll.getBoundingClientRect(), input = field.getBoundingClientRect();
+      if (input.top < box.top + 8 || input.bottom > box.bottom - 8) {
+        // The shared controller already captured the pre-focus scroll position.
+        scroll.scrollTop += input.top < box.top + 8 ? input.top - box.top - 8 : input.bottom - box.bottom + 8;
+      }
+    }
   };
+  const focusDiscount = () => {
+    const open = () => { setRinci(true); setDiscOpen(true); setShowPromo(true); };
+    if (mobile) showCartField(open, discRef);
+    else {
+      open();
+      requestAnimationFrame(() => { unitScroll.current?.scrollIntoView({ block: 'nearest' }); discRef.current?.focus(); });
+    }
+    if (!offline) setPromoRefresh(n => n + 1);
+  };
+  const editPrice = c => {
+    const open = () => { setManual({ key: c.key, value: angka(c.price) }); setLineOpen(null); setNoteDraft(null); };
+    if (manual?.key === c.key) setManual(null);
+    else if (mobile) showCartField(open, priceInput);
+    else open();
+  };
+  const editNote = () => {
+    if (!mobile) return onNote();
+    showCartField(() => { setNoteDraft(note); setManual(null); }, noteInput);
+  };
+  const editedLine = mobile ? cartRows.find(c => c.key === manual?.key) : null;
   const savePrice = c => {
     const input = String(manual?.value ?? '').trim();
     if (!/^(?:rp\s*)?[0-9][0-9.,\s]*(?:rb|ribu|k|jt|juta)?$/i.test(input)) { toast('Masukkan nominal harga jual yang valid.'); return; }
@@ -1088,7 +1111,7 @@ function Checkout({ kos, kosId, d, tier, cart, priced, pricingKey, setCart, lead
     catch (error) { toast('Gagal menyiapkan PDF: ' + errMsg(error)); }
     finally { setExporting(false); }
   };
-  const footer = <footer className={detailStyles.footer} data-keyboard-footer data-keyboard={keyboard && mobile}>
+  const footer = <footer className={detailStyles.footer} data-keyboard-footer>
     <div className={detailStyles.selectionBar}>
       <label><input type="checkbox" checked={cart.length > 0 && picked.size === cart.length} onChange={e => setSelected(e.target.checked ? cart.map(row => row.key) : [])} /> Pilih semua</label>
       <button type="button" className={detailStyles.warning} disabled={!picked.size || busy} onClick={deletePicked}><PosIcon n="trash" /> Hapus ({picked.size})</button>
@@ -1102,7 +1125,7 @@ function Checkout({ kos, kosId, d, tier, cart, priced, pricingKey, setCart, lead
     {savedInfo && <small className={detailStyles.savedNote}>Harga normal {rp(normalSum)} dikurangi total {rp(total)}, termasuk penghematan harga kemasan, grosir, promo, dan diskon.</small>}
   </footer>;
   const cartPanel = (
-    <section className={detailStyles.panel} data-guide-target="pos-cart" data-mobile={mobile} data-keyboard={keyboard && mobile} aria-label="Keranjang">
+    <section className={detailStyles.panel} data-guide-target="pos-cart" data-mobile={mobile} aria-label="Keranjang">
       <header className={detailStyles.cartHeader}>
         <div className={detailStyles.heading}>
           {mobile && <button type="button" aria-label="Kembali ke Kasir" onClick={closeCart}>←</button>}
@@ -1131,7 +1154,7 @@ function Checkout({ kos, kosId, d, tier, cart, priced, pricingKey, setCart, lead
         <div className={detailStyles.featureRow}>
           {!collapsed && <div className={detailStyles.toolbar}>
             <button type="button" onClick={focusDiscount}><PosIcon n="tag" /> Promo &amp; Diskon{(pro > 0 || disc > 0) && <i className={detailStyles.dot} aria-label="ada potongan" />}</button>
-            <button type="button" onClick={onNote}><PosIcon n="note" /> Catatan{note.trim() ? ' ✓' : ''}</button>
+            <button type="button" onClick={editNote}><PosIcon n="note" /> Catatan{note.trim() ? ' ✓' : ''}</button>
             <button type="button" onClick={onCustomer} title={cust?.name} aria-label={cust ? `Pelanggan: ${cust.name}` : 'Pelanggan'}><PosIcon n="user" /> <span>{cust ? 'Pelanggan ✓' : 'Pelanggan'}</span></button>
             <button type="button" role="switch" aria-label="Harga Grosir" aria-checked={tier === 'grosir'} onClick={() => onTier(tier === 'grosir' ? 'ecer' : 'grosir')}>% <span>Harga Grosir</span></button>
           </div>}
@@ -1139,6 +1162,9 @@ function Checkout({ kos, kosId, d, tier, cart, priced, pricingKey, setCart, lead
         </div>
       </header>
       <div className={detailStyles.scroll} data-keyboard-scroll>
+      {mobile && noteDraft !== null && <div className={detailStyles.detail}>
+        <Field label="Catatan (tercetak di struk)"><textarea ref={noteInput} rows={3} value={noteDraft} onChange={e => setNoteDraft(e.target.value)} placeholder="mis. titip, diambil sore" /></Field>
+      </div>}
       {shareFallback?.key === cartKey && shareFallback.discount === discount && <div className={detailStyles.shareFallback}>
         <label htmlFor="cart-share-summary">Salin ringkasan keranjang</label>
         <textarea id="cart-share-summary" readOnly rows={4} value={shareFallback.text} onFocus={e => e.currentTarget.select()} />
@@ -1166,7 +1192,14 @@ function Checkout({ kos, kosId, d, tier, cart, priced, pricingKey, setCart, lead
               <div className={detailStyles.name}>
                 <div className={detailStyles.head}>
                   <b>{c.name}</b>
-                  <button type="button" className={detailStyles.price} aria-label={`Ubah harga jual ${c.name} per ${c.unit}`} aria-expanded={manual?.key === c.key} disabled={busy} onClick={() => { setManual(manual?.key === c.key ? null : { key: c.key, value: angka(c.price) }); setLineOpen(null); }}><b>{rp(c.price)}/{unitShort(c.unit).toLowerCase()}</b>{!c.auto && <small>manual</small>}</button>
+                  {mobile && manual?.key === c.key
+                    ? <div className={detailStyles.inlinePrice}>
+                        <input ref={priceInput} inputMode="numeric" aria-label={`Harga jual baru ${c.name}`} value={manual.value}
+                          onChange={e => setManual({ key: c.key, value: e.target.value })}
+                          onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); savePrice(c); } if (e.key === 'Escape') setManual(null); }} />
+                        <small>/{unitShort(c.unit).toLowerCase()}</small>
+                      </div>
+                    : <button type="button" className={detailStyles.price} aria-label={`Ubah harga jual ${c.name} per ${c.unit}`} aria-expanded={manual?.key === c.key} disabled={busy} onClick={() => editPrice(c)}><b>{rp(c.price)}/{unitShort(c.unit).toLowerCase()}</b>{!c.auto && <small>manual</small>}</button>}
                 </div>
                 <span className={detailStyles.meta}>
                   {codeFor(c) && <span>Kode: {codeFor(c)}</span>}
@@ -1209,7 +1242,7 @@ function Checkout({ kos, kosId, d, tier, cart, priced, pricingKey, setCart, lead
             </div>
             {cost?.below && <span className={detailStyles.warning + ' ' + detailStyles.full} role="status">Harga jual di bawah HPP.</span>}
             <div className={detailStyles.full}>
-            {manual?.key === c.key && <div className={detailStyles.detail}>
+            {!mobile && manual?.key === c.key && <div className={detailStyles.detail}>
               <Field label={`Harga jual per ${c.unit}`}><input autoFocus inputMode="numeric" aria-label={`Harga jual baru ${c.name}`} value={manual.value} onChange={(e) => setManual({ key: c.key, value: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') savePrice(c); if (e.key === 'Escape') setManual(null); }} /></Field>
               <div className={detailStyles.editorActions}>
                 <button type="button" className="primary sm" onClick={() => savePrice(c)}>Simpan harga</button>
@@ -1238,7 +1271,7 @@ function Checkout({ kos, kosId, d, tier, cart, priced, pricingKey, setCart, lead
           <button type="button" className={detailStyles.rinciHead} aria-expanded={rinci} onClick={() => setRinci(!rinci)}><PosIcon n="note" /> <b>Rincian &amp; Promo</b> <span aria-hidden="true">{rinci ? '⌃' : '⌄'}</span></button>
           {rinci && <>
             <button type="button" disabled={offline || promoBusy} onClick={()=>{setShowPromo(true);setPromoRefresh(n=>n+1);}}><PosIcon n="tag" /> Pakai Promo <span aria-hidden="true">›</span></button>
-            <button type="button" aria-pressed={discOpen} onClick={() => { setDiscOpen(!discOpen); setTimeout(() => discRef.current?.focus(), 30); }}><span aria-hidden="true" className={detailStyles.pct}>%</span> Diskon Manual <span aria-hidden="true">›</span></button>
+            <button type="button" aria-pressed={discOpen} onClick={() => { if (mobile && !discOpen) showCartField(() => setDiscOpen(true), discRef); else { setDiscOpen(!discOpen); if (!mobile && !discOpen) setTimeout(() => discRef.current?.focus(), 30); } }}><span aria-hidden="true" className={detailStyles.pct}>%</span> Diskon Manual <span aria-hidden="true">›</span></button>
             {offline && <small className="muted">Promo tersedia saat online.</small>}
             {showPromo && !offline && <small role="status" className="muted">{promoBusy?'Memeriksa promo…':promoError?'Promo belum bisa diperiksa. Coba lagi.':promo.items.length?'Promo yang berlaku tercantum di rincian.':'Tidak ada promo yang berlaku.'}</small>}
           </>}
@@ -1257,7 +1290,21 @@ function Checkout({ kos, kosId, d, tier, cart, priced, pricingKey, setCart, lead
         {note.trim() && <small className={detailStyles.full + ' muted'}>Catatan: {note}</small>}
       </div>
       </div>
-      {footer}
+      <div className={detailStyles.bottomDock}>
+        {editedLine && <div className={detailStyles.editBar} role="group" aria-label="Ubah harga jual, hanya untuk transaksi ini">
+          {!editedLine.auto
+            ? <button type="button" className={detailStyles.autoPrice} onClick={() => { setLine(editedLine.key, { auto: true }); setManual(null); }}>Harga otomatis</button>
+            : <span>Ubah harga jual</span>}
+          <button type="button" onClick={() => setManual(null)}>Batal</button>
+          <button type="button" className="primary" onClick={() => savePrice(editedLine)}>Simpan harga</button>
+        </div>}
+        {mobile && noteDraft !== null && <div className={detailStyles.editBar} role="group" aria-label="Edit catatan transaksi">
+          <span>Catatan</span>
+          <button type="button" onClick={() => setNoteDraft(null)}>Batal</button>
+          <button type="button" className="primary" onClick={() => { setNote(noteDraft); setNoteDraft(null); }}>Simpan catatan</button>
+        </div>}
+        {footer}
+      </div>
     </section>
   );
 
@@ -1347,7 +1394,7 @@ function Checkout({ kos, kosId, d, tier, cart, priced, pricingKey, setCart, lead
     {cartOpen && (mobile ? createPortal(<main ref={cartScreen} className={detailStyles.fullPage} data-keyboard-screen aria-label="Halaman keranjang">{cartPanel}</main>, document.body)
       : <Sheet title="Keranjang" icon="cart" wide onClose={() => setCartOpen(false)}>{cartPanel}</Sheet>)}
     {mobile && !keyboard && !cartOpen && <div className={`cartbar ${styles.cartBar}`} aria-label="Ringkasan keranjang">
-      <button type="button" className={styles.expand} data-guide-target="pos-cart" aria-expanded={cartOpen} onClick={() => setCartOpen(true)}>
+      <button type="button" className={styles.expand} data-guide-target="pos-cart" ref={cartLauncher} aria-expanded={cartOpen} onClick={() => setCartOpen(true)}>
         <NavIcon name="cart" size={20} /><span><small>Keranjang ({productCount} produk)</small><b>{promoBusy ? "Menghitung promo…" : rp(total)}</b></span>
       </button>
       <button type="button" className={styles.pay} data-guide-target="pos-pay" onClick={openPayment} disabled={busy}>
