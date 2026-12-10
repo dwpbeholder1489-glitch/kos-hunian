@@ -24,4 +24,4 @@ jobs:
           DOCS_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
         run: node scripts/check-learning-docs.mjs "$(git merge-base "$DOCS_BASE" "$DOCS_HEAD")" "$DOCS_HEAD"
       - name: Uji aturan pembelajaran
-        run: node --test tests/learning-center.test.mjs
+        run: node --test tests/learning-center.test.mjs tests/guide-center.test.mjs
