@@ -37,3 +37,9 @@ test('scrolls only as far as needed to reveal a field, including tall inputs', (
   assert.equal(scrollDelta(70, 115, 90, 280), -20);
   assert.equal(scrollDelta(130, 400, 90, 280), 40);
 });
+
+test('entering a full-page screen without an editable focus keeps the keyboard flag off', () => {
+  const input = { ...mobile, focused: null };
+  assert.equal(keyboardGeometry(input).keyboard, false);
+  assert.equal(keyboardGeometry({ ...input, visual: { height: 520 }, wasOpen: undefined }).keyboard, false);
+});
