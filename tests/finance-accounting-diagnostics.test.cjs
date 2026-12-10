@@ -139,4 +139,43 @@ test('accounting diagnostics find only evidence source rows, never post and isol
   assert.equal(after.totals.difference,0);
   assert.equal((await lookup('trial','after',null,b)).totals,null);
   await assert.rejects(lookup('journal',null,null,null,out),{code:'42501'});
+  // Proposal is evaluated in the disposable instance only, after the published read RPC.
+  await db.exec(readFileSync(join(migrations,'..','proposals','accounting_core_journal_search.sql'),'utf8'));
+  const search=async(q,{off=0,branch=null,tenant=k,filter=null,from='2025-01-01',to='2025-01-31'}={})=>
+    (await db.query('select finance_accounting_journal_search($1,$2,$3,$4,$5,$6,$7) r',
+      [tenant,from,to,branch,filter,q,off])).rows[0].r;
+  await db.query("update acct_entries set description='Old batch 100%_literal' where id=$1",[uid(901)]);
+  for(let n=1000;n<1045;n++)
+    await entry(n,null,'manual','2025-01-25',[[n*2,10,11,0],[n*2+1,12,0,11]],'manual');
+  assert.equal((await lookup('journal')).rows.some(r=>r.number==='J901'),false);
+  const old=await search('   OLD batch  ');
+  assert.equal(old.rows.length,1);
+  assert.equal(old.rows[0].number,'J901');
+  assert.equal(old.rows[0].category,'adjustment');
+  assert.equal(old.rows[0].debit,12);
+  assert.equal(old.rows[0].credit,12);
+  assert.equal((await search('%_literal')).rows.length,1);
+  assert.equal((await search('%_missing')).rows.length,0);
+  assert.equal((await search('j901',{filter:'manual'})).rows.length,0);
+  assert.equal((await search('j901',{filter:'adjustment'})).rows.length,1);
+  assert.equal((await search('j901',{from:'2025-01-21'})).rows.length,0);
+  const first=await search('j10');
+  const second=await search('j10',{off:first.next_offset});
+  assert.equal(first.rows.length,40); assert.equal(first.next_offset,40);
+  assert.equal(second.rows.length,5); assert.equal(second.next_offset,null);
+  assert.equal(new Set([...first.rows,...second.rows].map(r=>r.id)).size,45);
+  await assert.rejects(search('x'),{code:'22023'});
+  await assert.rejects(search('x'.repeat(129)),{code:'22023'});
+  await assert.rejects(search('j901',{off:10001}),{code:'22023'});
+  await assert.rejects(search('j901',{tenant:out}),{code:'42501'});
+  await db.query('insert into member_locations values ($1,$2,$3,true)',[k,uid(900),b]);
+  await db.exec('set role authenticated');
+  const locked=await search('j901');
+  assert.equal(locked.branch_id,b);
+  assert.equal(locked.rows.length,0); assert.equal(locked.location_gap,true);
+  await assert.rejects(search('j901',{branch:a}),{code:'42501'});
+  await db.exec("set test.auth='no'");
+  await assert.rejects(search('j901'),{code:'42501'});
+  await db.exec('reset role; reset test.auth; set role anon');
+  await assert.rejects(search('j901'),{code:'42501'});
 });

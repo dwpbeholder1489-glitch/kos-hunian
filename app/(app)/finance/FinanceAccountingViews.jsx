@@ -17,6 +17,7 @@ const compact=new Intl.NumberFormat('id-ID',{notation:'compact',maximumFractionD
 const dt=new Intl.DateTimeFormat('id-ID',{day:'2-digit',month:'short',timeZone:'UTC'});
 const full=new Intl.DateTimeFormat('id-ID',{day:'2-digit',month:'short',year:'numeric',timeZone:'UTC'});
 const empty='—';
+const serverJournalSearch=process.env.NEXT_PUBLIC_PRASARA_JOURNAL_SEARCH==='1';
 const money=(value,zeroAsDash=false)=>n(value)==null||(zeroAsDash&&n(value)===0)?empty:num.format(n(value));
 const rp=value=>n(value)==null?empty:(n(value)<0?'(Rp'+num.format(-n(value))+')':'Rp'+num.format(n(value)));
 const date=(value,withYear=false)=>{
@@ -48,7 +49,7 @@ function Table({head,type,children,footer,title}){
    <tbody role={ledger?'rowgroup':undefined}>{children}</tbody>{footer&&<tfoot>{footer}</tfoot>}
  </table></div>;
 }
-function Journal({rows,kos,onAuthor,onReverse,rpcArgs,onDetail,opened,selected,openEntry,closeEntry,isFiltered}){
+function Journal({rows,kos,onAuthor,onReverse,rpcArgs,onDetail,opened,selected,openEntry,closeEntry,isFiltered,periodSearch}){
  const allowed=kos&&!rpcArgs.p_branch&&canArea(kos,'finance')&&hasFeature(kos,'jurnal_manual');
  const focus=rows.find((row,i)=>String(row.id??rowId(row,i))===opened);
  const focusKind=focus&&tag(focus)[0];
@@ -65,7 +66,7 @@ function Journal({rows,kos,onAuthor,onReverse,rpcArgs,onDetail,opened,selected,o
      <span className={s.right}><strong>{rp(value)}</strong><span className={s.badge} data-kind="posted">Terposting</span><span className={s.entryType} data-kind={kind}>{name}</span></span><i aria-hidden="true">›</i>
     </button>
    </article>;
-  })}</div>:<p className={s.message}>{isFiltered?'Tidak ada kecocokan pada halaman ini.':'Tidak ada jurnal pada halaman ini untuk filter dan periode terpilih.'}</p>}
+  })}</div>:<p className={s.message}>{isFiltered?(periodSearch?'Tidak ada jurnal yang cocok di periode dan cakupan ini.':'Tidak ada kecocokan pada halaman ini.'):'Tidak ada jurnal pada halaman ini untuk filter dan periode terpilih.'}</p>}
   {focus&&<Sheet title={focus.number??'Rincian jurnal'} subtitle={focus.description??'Jurnal terposting'} onClose={closeEntry} icon="/pembukuan">
    <div className={s.screen}><p className={s.helper}>Total debit {rp(focus.debit)} · Total kredit {rp(focus.credit)}</p>
     <Entry key={opened} {...{kos,row:focus,rpcArgs,onDetail,onReverse:allowed&&['manual','adjustment'].includes(focusKind)&&focus.kind==='manual'?onReverse:undefined}}/>
@@ -207,6 +208,7 @@ export function FinanceAccountingViews({view,kos,kosId,branch,from,to,onDetail,o
  const [ledgerTab,setLedgerTab]=useNavigationState('accounting.ledger.tab','movement');
  const [paging,setPaging]=useNavigationState('accounting.read.pages',null);
  const [journalSearch,setJournalSearch]=useNavigationState('accounting.journal.search',null);
+ const [appliedSearch,setAppliedSearch]=useNavigationState('accounting.journal.applied-search',null);
  const [entry,setSelectedEntry]=useNavigationState('accounting.journal.entry',null);
  const [sheetEntry,setSheetEntry]=useState(null);
  const [response,setResponse]=useState(null);
@@ -216,8 +218,11 @@ export function FinanceAccountingViews({view,kos,kosId,branch,from,to,onDetail,o
  const urlCode=ledgerAccountCode(initialLedgerCode);
  const invalidUrl=view==='ledger'&&Boolean(initialLedgerCode)&&!urlCode;
  const wantedCode=view==='ledger'?(urlCode??(!onOpenLedgerAccount?ledgerAccountCode(code):null)):null;
- const scope=JSON.stringify([kosId,from,to,branch??null,view,filter,wantedCode]);
- const query=journalSearch?.scope===scope?journalSearch.text:'';
+ const baseScope=JSON.stringify([kosId,from,to,branch??null,view,filter,wantedCode]);
+ const query=journalSearch?.scope===baseScope?journalSearch.text:'';
+ const periodSearch=serverJournalSearch&&view==='journal';
+ const applied=periodSearch&&appliedSearch?.scope===baseScope?appliedSearch.text:'';
+ const scope=applied?JSON.stringify([baseScope,applied]):baseScope;
  const history=paging?.scope===scope?paging.pages:[0];
  const offset=history.at(-1)??0;
  const token=JSON.stringify([scope,offset,version,revision]);
@@ -225,7 +230,10 @@ export function FinanceAccountingViews({view,kos,kosId,branch,from,to,onDetail,o
  useEffect(()=>{
   if(!viewValid||invalidUrl||!kosId||!from||!to)return;
   let alive=true;
-  supabase.rpc('finance_accounting_read',{...rpcArgs,p_view:view,p_filter:filter,p_code:wantedCode,p_offset:offset}).then(({data,error})=>{
+  const searchArgs={...rpcArgs,p_filter:filter,p_offset:offset};
+  const request=applied?supabase.rpc('finance_accounting_journal_search',{...searchArgs,p_query:applied}):
+   supabase.rpc('finance_accounting_read',{...searchArgs,p_view:view,p_code:wantedCode});
+  request.then(({data,error})=>{
    if(alive)setResponse({token,data,error:error||!data||data.ok===false});
   }).catch(()=>{if(alive)setResponse({token,error:true});});
   return()=>{alive=false;};
@@ -255,15 +263,27 @@ export function FinanceAccountingViews({view,kos,kosId,branch,from,to,onDetail,o
     <div className={s.viewTitle}><div><h3>Daftar Jurnal Terposting</h3><p>{date(from,true)} – {date(to,true)}</p></div>
      {draftAction&&<button type="button" className={s.secondary} onClick={draftAction}>Draf & Pengajuan</button>}</div>
     <Tabs options={JOURNAL} active={journal} label="Jenis jurnal terposting" onChange={v=>{if(v!==journal){setJournal(v);resetPaging();}}}/>
-    <label className={s.search}>Cari pada halaman ini<input type="search" value={query} maxLength={128} placeholder="Nomor, uraian, tanggal, atau jenis" onChange={e=>setJournalSearch({scope,text:e.target.value})}/></label>
-    <p className={s.helper}>Pencarian memeriksa maksimal 40 jurnal yang dimuat pada halaman ini, bukan seluruh periode.</p>
+    {periodSearch?<form onSubmit={ev=>{
+     ev.preventDefault();
+     const term=query.trim();
+     if(Array.from(term).length<2||term===applied)return;
+     closeEntry();resetPaging();setAppliedSearch({scope:baseScope,text:term});
+    }}>
+     <label className={s.search}>Cari jurnal pada periode ini<input type="search" value={query} maxLength={128} placeholder="Nomor atau uraian" onChange={e=>setJournalSearch({scope:baseScope,text:e.target.value})}/></label>
+     <div className={s.actions}><button type="submit" className={s.secondary} disabled={Array.from(query.trim()).length<2}>Cari</button>
+      {applied&&<button type="button" className={s.trace} onClick={()=>{closeEntry();resetPaging();setAppliedSearch(null);setJournalSearch(null);}}>Hapus pencarian</button>}</div>
+     <p className={s.helper}>{applied?'Hasil pencarian untuk “'+applied+'”.':'Minimal 2 karakter. Pencarian mengikuti periode, cabang, dan jenis jurnal.'}</p>
+    </form>:<>
+     <label className={s.search}>Cari pada halaman ini<input type="search" value={query} maxLength={128} placeholder="Nomor, uraian, tanggal, atau jenis" onChange={e=>setJournalSearch({scope:baseScope,text:e.target.value})}/></label>
+     <p className={s.helper}>Pencarian memeriksa maksimal 40 jurnal yang dimuat pada halaman ini, bukan seluruh periode.</p>
+    </>}
    </>}
    {view==='trial'&&<Tabs options={TRIAL} active={trial} label="Jenis neraca saldo" onChange={v=>{if(v!==trial){setTrial(v);resetPaging();}}}/>}
    {invalidUrl||ledgerError?<div className={s.warning} role="alert">Kode akun dari tautan tidak tersedia pada bisnis ini. <button type="button" className={s.retry} onClick={()=>pickCode(null)}>Lihat akun bawaan</button></div>:
     !state?<p className={s.message} role="status">Memuat {labels[view].toLowerCase()}…</p>:state.error?<div className={s.warning} role="alert">Laporan tidak dapat dimuat untuk cakupan ini.<br/>
      <button type="button" className={s.retry} onClick={()=>setVersion(x=>x+1)}>Coba lagi</button></div>:<>
      {model.location_gap&&<p className={s.warning} role="status">Sebagian jurnal belum memiliki lokasi. Data cabang ini belum mewakili seluruh jurnal yang mungkin terkait.</p>}
-     {view==='journal'&&<Journal rows={postedJournalMatches(list,query)} isFiltered={Boolean(query.trim())} {...{kos,onAuthor,onReverse,rpcArgs,onDetail,opened,openEntry,closeEntry}} selected={selectedEntry}/>}
+     {view==='journal'&&<Journal rows={periodSearch?list:postedJournalMatches(list,query)} isFiltered={Boolean(periodSearch?applied:query.trim())} periodSearch={periodSearch} {...{kos,onAuthor,onReverse,rpcArgs,onDetail,opened,openEntry,closeEntry}} selected={selectedEntry}/>}
      {view==='ledger'&&<Ledger {...{selected,accounts,kos,from,to,model,offset,ledgerTab,setLedgerTab}} rows={list} setCode={pickCode}/>}
      {view==='trial'&&<Trial rows={list} {...{model,filter}} openLedger={pickCode}/>}
      {(next>offset||history.length>1)&&<nav className={s.pages} aria-label="Halaman laporan">
