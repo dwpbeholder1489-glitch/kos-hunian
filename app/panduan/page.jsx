@@ -268,7 +268,7 @@ const PARTS = [
       <>Untuk memeriksa barang yang baru dimasukkan, buka <b>Lainnya → Produk Baru</b>. Pilih <b>Hari Ini</b>, <b>3 Hari</b>, atau <b>1 Minggu</b>. Di halaman Produk Baru, pilih <b>Perlu dilengkapi</b> untuk melihat data yang masih kosong. Buka <b>Detail satuan &amp; barcode</b> untuk meninjau harga per satuan, atau pilih <b>Ubah</b> untuk melengkapi produk.</>,
     ], <>Scanner barcode Bluetooth/USB bekerja di iPhone maupun Android. Tombol kamera 📷 Pindai bisa dipakai di iPhone dan Android (izinkan akses kamera). Stok tidak bisa diketik langsung — setiap perubahan tercatat di <b>Riwayat stok</b> agar selisihnya bisa ditelusuri. Satuan utama tidak bisa diganti setelah barang punya stok/riwayat (angka lama tercatat dalam satuan itu) — tambahkan satuan lain sebagai satuan jual. Semua menu (Kasir, Belanja, Retur, Mutasi, Pesanan grosir, Stok) memakai isi satuan yang sama, sehingga stok, HPP, dan laba selalu cocok. Kode barang hanya penanda sendiri, bukan tempat satuan.</>, null, <ScrSatuan />],
     ['Jualan di kasir', 'Kasir', [
-      <>Buka <Link href="/panduan/kasir#panduan-kasir-lengkap">panduan khusus Kasir</Link> untuk petunjuk penjualan, pembayaran, struk, dan pemindaian.</>,
+      <>Buka <Link href="/panduan/kasir#panduan-kasir-lengkap">panduan khusus Kasir</Link> untuk petunjuk penjualan, pembayaran, struk, dan pemindaian. Di mode <b>Visual</b>, arahkan nama atau varian pada kemasan ke kotak hijau, lalu konfirmasi produk yang sesuai.</>,
     ]],
     ['Belanja ke supplier', 'Menu Belanja', [
       <>Buka <b>Belanja</b>, tekan <b>+ Belanja</b>. Pada tahap <b>Detail Pembelian</b>, isi tanggal dan pilih supplier atau ketik nama supplier baru.</>,
