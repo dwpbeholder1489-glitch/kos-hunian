@@ -136,12 +136,10 @@ export default function KasirBarcodeRegister({ code = '', quick = false, prefill
       names.add(name.toLowerCase());
       extraUnits.push({ name, content_qty: qty, content_unit: baseUnit, price_retail: parseRp(row.price), price_wholesale: 0, barcode: code });
     }
-    if (quick) {
-      const draft = { products: [{ id: 'draft' }], units: [{ barcode }, ...extraUnits].map((row) => ({ ...row, product_id: 'draft' })) };
-      if (draft.units.some((row) => lookupKasirBarcode(draft, row.barcode)?.reason === 'duplikat')) {
-        setError('Gunakan barcode yang berbeda untuk tiap satuan.');
-        return;
-      }
+    const draft = { products: [{ id: 'draft' }], units: [{ barcode }, ...extraUnits].map((row) => ({ ...row, product_id: 'draft' })) };
+    if (draft.units.some((row) => lookupKasirBarcode(draft, row.barcode)?.reason === 'duplikat')) {
+      setError('Gunakan barcode yang berbeda untuk tiap satuan.');
+      return;
     }
     saving.current = true;
     setBusy(true); setError('');
@@ -248,7 +246,7 @@ export default function KasirBarcodeRegister({ code = '', quick = false, prefill
             <input value={f.name} onChange={set('name')} placeholder="mis. Beng-Beng Original 22G" autoComplete="off" /></label>
           {cats.length > 0 && <label className={css.field}><span>Kategori</span>
             <select value={f.cat} onChange={set('cat')}><option value="">Tanpa kategori</option>{cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}
-          {quick && <div className={css.field}>
+          <div className={css.field}>
             <span>Foto produk (opsional)</span>
             <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => {
               const files = Array.from(e.target.files || []);
@@ -264,7 +262,7 @@ export default function KasirBarcodeRegister({ code = '', quick = false, prefill
             </div>
             {photoFiles && <MediaUploader kosId={kosId} category="produk" title="Foto produk" multiple={false} max={1}
               initialFiles={photoFiles} onClose={() => setPhotoFiles(null)} onDone={([saved]) => { setPhoto(saved); setPhotoFiles(null); }} />}
-          </div>}
+          </div>
           <div className={css.row2}>
             <label className={css.field}><span>{quick ? 'Satuan jual' : 'Satuan yang dipindai'} <i>*</i></span>
               <input value={f.unit} onChange={set('unit')} list={unitListId} autoComplete="off" /></label>
@@ -285,29 +283,27 @@ export default function KasirBarcodeRegister({ code = '', quick = false, prefill
           <label className={css.field}><span>Stok sekarang ({f.unit.trim() || 'satuan'}, opsional)</span>
             <input value={f.stock} onChange={set('stock')} inputMode="decimal" placeholder="0" /></label>
           {hasIsi && <small className={css.hint}>Tersimpan sebagai satuan dasar {f.base || 'pcs'}; 1 {f.unit} = {angka(isi)} {f.base || 'pcs'}. Harga per {f.base || 'pcs'} bisa diisi nanti di Barang &amp; stok.</small>}
-          {quick && <>
-            {extra.map((row, index) => <fieldset className={css.extraUnit} key={row.id}>
-              <legend>Satuan tambahan {index + 1}</legend>
-              <div className={css.row2}>
-                <label className={css.field}><span>Nama satuan</span>
-                  <input value={row.name} onChange={(e) => changeExtra(row.id, 'name', e.target.value)} list={unitListId} maxLength={20} placeholder="mis. Dus" /></label>
-                <label className={css.field}><span>Isi dalam {((hasIsi ? f.base : f.unit).trim() || 'satuan dasar')}</span>
-                  <input value={row.qty} onChange={(e) => changeExtra(row.id, 'qty', e.target.value)} inputMode="decimal" placeholder="mis. 24" /></label>
-              </div>
-              <label className={css.field}><span>Harga jual (opsional)</span>
-                <input value={row.price} onChange={(e) => changeExtra(row.id, 'price', e.target.value)} inputMode="numeric" placeholder="Rp" /></label>
-              <BarcodeField value={row.code} onChange={(code) => changeExtra(row.id, 'code', code)}
-                unit={row.name.trim() || 'tambahan'} disabled={busy} />
-              <button type="button" className={css.link + ' ' + css.removeUnit} disabled={busy}
-                aria-label={`Hapus satuan ${row.name.trim() || 'tambahan ' + (index + 1)}`}
-                onClick={() => setExtra((rows) => rows.filter(({ id }) => id !== row.id))}>Hapus satuan</button>
-            </fieldset>)}
-            <button type="button" className={css.action} disabled={busy || extra.length >= maxExtra} onClick={() => {
-              const id = nextUnit.current++;
-              setExtra((rows) => [...rows, { id, name: '', qty: '', price: '', code: '' }]);
-            }}>+ Tambah satuan lain</button>
-            {extra.length >= maxExtra && <small className={css.hint}>Maksimal 8 satuan per produk, termasuk satuan dasar.</small>}
-          </>}
+          {extra.map((row, index) => <fieldset className={css.extraUnit} key={row.id}>
+            <legend>Satuan tambahan {index + 1}</legend>
+            <div className={css.row2}>
+              <label className={css.field}><span>Nama satuan</span>
+                <input value={row.name} onChange={(e) => changeExtra(row.id, 'name', e.target.value)} list={unitListId} maxLength={20} placeholder="mis. Dus" /></label>
+              <label className={css.field}><span>Isi dalam {((hasIsi ? f.base : f.unit).trim() || 'satuan dasar')}</span>
+                <input value={row.qty} onChange={(e) => changeExtra(row.id, 'qty', e.target.value)} inputMode="decimal" placeholder="mis. 24" /></label>
+            </div>
+            <label className={css.field}><span>Harga jual (opsional)</span>
+              <input value={row.price} onChange={(e) => changeExtra(row.id, 'price', e.target.value)} inputMode="numeric" placeholder="Rp" /></label>
+            <BarcodeField value={row.code} onChange={(code) => changeExtra(row.id, 'code', code)}
+              unit={row.name.trim() || 'tambahan'} disabled={busy} />
+            <button type="button" className={css.link + ' ' + css.removeUnit} disabled={busy}
+              aria-label={`Hapus satuan ${row.name.trim() || 'tambahan ' + (index + 1)}`}
+              onClick={() => setExtra((rows) => rows.filter(({ id }) => id !== row.id))}>Hapus satuan</button>
+          </fieldset>)}
+          <button type="button" className={css.action} disabled={busy || extra.length >= maxExtra} onClick={() => {
+            const id = nextUnit.current++;
+            setExtra((rows) => [...rows, { id, name: '', qty: '', price: '', code: '' }]);
+          }}>+ Tambah satuan lain</button>
+          {extra.length >= maxExtra && <small className={css.hint}>Maksimal 8 satuan per produk, termasuk satuan dasar.</small>}
           <AddToggle on={addOn} setOn={setAddOn} label={f.price.trim() && parseRp(f.price) > 0 ? `Tambah 1 ${f.unit.trim() || 'satuan'} ke keranjang setelah disimpan.` : 'Isi Harga Jual agar bisa langsung masuk keranjang.'} />
         </div>}
 

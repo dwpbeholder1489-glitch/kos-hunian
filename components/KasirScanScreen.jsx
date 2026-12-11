@@ -57,6 +57,7 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
   const [visualProblem,setVisualProblem]=useState('');
   const [scannerDebug,setScannerDebug]=useState(false);
   const [visualTips,setVisualTips]=useState(true);
+  const [registerWarning, setRegisterWarning] = useState('');
   const [reg, setReg] = useState(null); // { code, start } — daftarkan barcode belum terdaftar
   const [video, setVideo] = useState(null);
   const [facing, setFacing] = useState('environment');
@@ -117,6 +118,7 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
   }, []);
 
   function show(code) {
+    setRegisterWarning('');
     commitPending(); // barang sebelumnya yang belum ditekan + Keranjang ikut ditumpuk, tidak hilang
     const hit = lookup(code);
     if (!hit?.product) {
@@ -148,7 +150,7 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
 
   scanRef.current = show;
   const { camera, preview, zoom, setZoomLevel, torch, toggleTorch } = useBarcodeCamera({
-    video, format: 'linear', attempt, facing, paused, guideRef, decode:mode==='barcode',
+    video: reg ? null : video, format: 'linear', attempt, facing, paused, guideRef, decode:mode==='barcode',
     onFrame: (code) => isTypingTarget(document.activeElement) ? false : cameraGate(code),
     onCode: code=>{if (modeRef.current==='barcode') show(code);},
   });
@@ -266,8 +268,9 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
   }
 
   // Barcode baru tersimpan (dihubungkan / barang baru) → tutup lembar, kamera aktif lagi; masuk keranjang bila dipilih.
-  function registered({ product: p, unit: u, add, refresh }, code = reg?.code) {
+  function registered({ product: p, unit: u, add, refresh, warning }, code = reg?.code) {
     setReg(null);
+    if (warning) setRegisterWarning(warning);
     cameraGate(code); // barcode yang masih di depan kamera tidak terbaca dua kali
     if (!p || !u) { setFound({ unknown: code, reason: 'katalog', refresh, add }); return; }
     setQty(1); setUnitName(u.name); setPrice(null); setEditPrice(false);
@@ -358,6 +361,7 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
       </div>
 
       <div className={css.body}>
+        {registerWarning && <div className="notice" role="status">{registerWarning}</div>}
         {mode==='visual'&&preview&&visual.diagnostics.ocr==='error'&&
           <button className="sm ghost" type="button" onClick={visual.retry}>Muat ulang pengenalan</button>}
         {mode==='visual'&&scannerDebug&&<details className={css.card}>
@@ -516,7 +520,7 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
         <button type="button" className={css.done} onClick={() => leave(mode==='visual' ? onOpenCart : onClose)}><Icon n="check" size={26} /> {mode==='visual'?'Selesaikan':'Selesai'}</button>
       </footer>
 
-      {reg && <KasirBarcodeRegister code={reg.code} start={reg.start} kosName={kos?.name || 'bisnis ini'} products={products} unitsFor={unitsFor}
+      {reg && <KasirBarcodeRegister code={reg.code} start={reg.start} kosId={kos?.id} kosName={kos?.name || 'bisnis ini'} products={products} unitsFor={unitsFor}
         thumbs={thumbs} cats={cats} priceOf={priceOf} onLink={onLinkBarcode} onCreate={onCreateProduct}
         onDone={registered} onCancel={() => { cameraGate(reg.code); setReg(null); setFound(null); }} />}
 
