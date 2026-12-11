@@ -592,12 +592,6 @@ function ProductForm({ kosId, p, units, kitCost, canSetMargin, defaultMargin, ca
         const nm = String(r.name).trim() || 'satuan ini';
         return (
           <div className={`unitbox ${formStyles.extraUnit}`} key={i}>
-            <div className={formStyles.unitHeading}>
-              <b>{r.name.trim() || `Satuan tambahan ${i}`}</b>
-              <button type="button" className="sm ghost danger" disabled={busy}
-                aria-label={`Hapus satuan ${r.name.trim() || 'tambahan ' + i}`}
-                onClick={() => setRows((current) => current.filter((_, j) => j !== i))}>Hapus satuan</button>
-            </div>
             <Field label="Nama satuan / kemasan"><input value={r.name} maxLength={20} onChange={(e) => setUnitName(i, e.target.value)} placeholder="mis. Dus, Kemasan 250 gram" /></Field>
             <div className="row" style={{ flexWrap: 'nowrap' }}>
               <Field label={`Isi 1 ${nm}`}><input inputMode="decimal" value={r.content_qty} onChange={(e) => set(i, { content_qty: e.target.value, auto: false })} placeholder="mis. 24" /></Field>
@@ -618,6 +612,9 @@ function ProductForm({ kosId, p, units, kitCost, canSetMargin, defaultMargin, ca
               <Field label={`Barcode ${nm} (opsional)`}><input inputMode="numeric" value={r.barcode || ''} maxLength={40} onChange={(e) => set(i, { barcode: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} placeholder="scan / ketik angka" /></Field>
               <ScanButton productUnit={nm} onCode={(code) => set(i, { barcode: code })} />
             </div>}
+            <button type="button" className="sm ghost danger" disabled={busy}
+              aria-label={`Hapus satuan ${r.name.trim() || 'tambahan ' + i}`}
+              onClick={() => setRows((current) => current.filter((_, j) => j !== i))}>Hapus satuan ini</button>
           </div>
         );
       })}
