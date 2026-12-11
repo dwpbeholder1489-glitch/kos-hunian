@@ -600,7 +600,7 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
     <div className={styles.workspace} data-desktop={desk} data-cart={!desk && cart.length>0}>
       {catalog}
       {cart.length>0 ? <Checkout key={seq} {...panelProps} /> : desk ? emptyPanel : null}
-      {scanOpen && <KasirScanScreen visualAccount={accountId} catalogVersion={ver} refreshCatalog={load} kos={kos} products={d.products} thumbs={thumbs} cart={cart}
+      {scanOpen && <KasirScanScreen visualAccount={accountId} kos={kos} products={d.products} thumbs={thumbs} cart={cart}
         unitsFor={(product) => unitsOf(product, d.units)} priceOf={(unit) => basePrice(d, unit, tier, contact)}
         lookup={lookup} onAdd={add} previewAdd={(p, u, n, manual) => cartWithAddedUnit(cart, p, u, n, manual)}
         getPricePlan={(rows) => rows === cart ? priced : packagePlan(rows, d, tier, contact, packagePricingEnabled)} onLine={scanLine} onRemove={scanRemove}

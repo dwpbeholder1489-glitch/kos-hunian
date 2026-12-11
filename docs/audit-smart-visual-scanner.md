@@ -1,5 +1,7 @@
 # Audit Smart Visual Scanner PRASARA
 
+Mode Visual produksi kemudian disederhanakan menjadi OCR teks dan angka dengan warna dari foto maksimal lima kandidat sebagai pembeda opsional. Pemindaian tidak lagi memuat CLIP atau membangun indeks foto. Temuan dan hasil benchmark di bawah mendokumentasikan implementasi hybrid sebelumnya.
+
 Audit dilakukan pada 11 Desember 2026 terhadap basis commit `32a64e8` pada `main`, proyek Supabase PRASARA yang terhubung, dan perubahan pada workspace ini. Status fitur adalah **kandidat pilot dengan konfirmasi kasir**. Penambahan otomatis belum diaktifkan. Audit produksi menggunakan akses baca dan perubahan kode belum dideploy ke produksi.
 
 ## Temuan berdasarkan alur

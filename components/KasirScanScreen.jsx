@@ -48,7 +48,7 @@ const round3 = (n) => Math.round(Number(n) * 1000) / 1000;
 
 export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unitsFor, priceOf, lookup, onAdd, previewAdd, getPricePlan, onLine, onRemove, onClose, onOpenCart,
   canRegister = false, cats = [], onLinkBarcode, onCreateProduct, onFillPrice = null, initialMode='barcode',
-  recentKeys, onRemember, summary, onVoice, onManualSearch, onVisualChange, visualAccount, catalogVersion, refreshCatalog }) {
+  recentKeys, onRemember, summary, onVoice, onManualSearch, onVisualChange, visualAccount }) {
   useBackLayer(() => leave(onClose));
   const [mode,setMode]=useState(initialMode==='visual'?'visual':'barcode');
   const modeRef=useRef(mode);
@@ -153,7 +153,7 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
     onCode: code=>{if (modeRef.current==='barcode') show(code);},
   });
   const visual=useLiveVisualProduct({
-    enabled:mode==='visual'&&camera.mode!=='error',video,products,scope:kos?.id,account:visualAccount,catalogVersion,guideRef,paused,refreshCatalog,
+    enabled:mode==='visual'&&camera.mode!=='error',video,products,thumbs,scope:kos?.id,account:visualAccount,guideRef,paused,
     onDetect:result=>{
       if (closed.current || modeRef.current!=='visual' || paused.current) return;
       if (result.kind==='certain' && result.choices?.[0]?.product) presentVisual(result.choices[0].product,'certain');
@@ -358,7 +358,7 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
       </div>
 
       <div className={css.body}>
-        {mode==='visual'&&preview&&(visual.diagnostics.model==='error'||visual.diagnostics.ocr==='error'||visual.diagnostics.catalog==='error')&&
+        {mode==='visual'&&preview&&visual.diagnostics.ocr==='error'&&
           <button className="sm ghost" type="button" onClick={visual.retry}>Muat ulang pengenalan</button>}
         {mode==='visual'&&scannerDebug&&<details className={css.card}>
           <summary>Diagnostik pemindai visual</summary>
