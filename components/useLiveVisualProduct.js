@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { mediaUrl } from '@/lib/media';
 import { createLiveTextReader } from '@/lib/product-photo-ocr';
-import { buildVisualSignature, packagingColorDistance, quickVisualCandidates, visualDistance } from '@/lib/kasir-visual-match.mjs';
+import { buildVisualSignature, createQuickVisualEvidence, packagingColorDistance, quickOcrRegion, quickVisualCandidates, visualDistance } from '@/lib/kasir-visual-match.mjs';
 import { createVisualSessionGate, liveVisualCrop, liveVisualFrameMarker } from '@/lib/kasir-visual-session.mjs';
 
 const REVIEW_AGE = 20000;
@@ -52,6 +52,7 @@ export default function useLiveVisualProduct({ enabled, video, products, thumbs,
     const product = latest.current.products.find(p=>p.id===productId && activeProduct(p));
     if (!product) return null;
     state.gate.lock(productId,pending.signature);
+    state.evidence.reset();
     state.pending = null;
     return product;
   }
@@ -62,6 +63,7 @@ export default function useLiveVisualProduct({ enabled, video, products, thumbs,
     state.dismissed = state.pending?.signature;
     state.pending = null;
     state.gate.clearStreak();
+    state.evidence.reset();
   }
 
   useEffect(() => {
@@ -71,7 +73,7 @@ export default function useLiveVisualProduct({ enabled, video, products, thumbs,
     if (!enabled || !video || !scope || !account) return;
     const controller = new AbortController();
     const {signal} = controller;
-    const state = {scope,account,gate:createVisualSessionGate(visualDistance),pending:null,dismissed:null};
+    const state = {scope,account,gate:createVisualSessionGate(visualDistance),pending:null,dismissed:null,evidence:createQuickVisualEvidence()};
     runtime.current = state;
     const active = () => !signal.aborted && latest.current.enabled && latest.current.scope===scope && latest.current.account===account;
     const publish = data => { if (active()) setDiagnostics(previous=>({...previous,...data})); };
@@ -141,8 +143,9 @@ export default function useLiveVisualProduct({ enabled, video, products, thumbs,
         canvas.height = Math.round(box.height*scale);
         context.drawImage(video,box.x,box.y,box.width,box.height,0,0,canvas.width,canvas.height);
         const signature = sampleColors(canvas,small,colors);
+        const {area,profile} = quickOcrRegion(canvas.width,canvas.height,frameCount);
         const text = await Promise.race([
-          reader.read(canvas,{x:0,y:0,width:canvas.width,height:canvas.height}),
+          reader.read(canvas,area,{profile}),
           new Promise((_,reject)=>{deadline=setTimeout(()=>reject(new Error('Waktu baca OCR habis')),5000);}),
         ]);
         clearTimeout(deadline);
@@ -152,7 +155,8 @@ export default function useLiveVisualProduct({ enabled, video, products, thumbs,
           catalog = latest.current.products;
           candidates = (catalog || []).filter(activeProduct);
         }
-        const choices = await rankColors(quickVisualCandidates(text,candidates),signature);
+        const matches = quickVisualCandidates(text,candidates);
+        const choices = await rankColors(state.evidence.accept(matches,signature,performance.now()),signature);
         if (!active()) return;
         if (paused.current || document.visibilityState==='hidden') { later(); return; }
         const accepted = state.gate.evaluate({kind:'suggestions',choices},signature,marker);
@@ -164,9 +168,9 @@ export default function useLiveVisualProduct({ enabled, video, products, thumbs,
         }
         const read = String(text || '').replace(/\s+/g,' ').trim().slice(0,160);
         setLastRead(read);
-        setStatus(state.pending ? 'Periksa pilihan produk.' : 'Arahkan kamera ke tulisan depan kemasan.');
+        setStatus(state.pending ? 'Periksa pilihan produk.' : matches.length ? 'Tahan sebentar, sedang mencocokkan tulisan.' : 'Arahkan kamera ke nama atau varian pada kemasan.');
         publish({ocr:'ready',text:read,frameCount:++frameCount,frameRate:fps,latencyMs:Math.round(performance.now()-start),
-          failure:choices.length ? null : 'no_match',top5:choices.map(({product,score,colorScore})=>({name:product.name,score,colorScore}))});
+          profile,failure:choices.length ? null : matches.length ? 'insufficient_evidence' : 'no_match',top5:matches.map(({product,score,colorScore})=>({name:product.name,score,colorScore}))});
       } catch (error) {
         clearTimeout(deadline);
         reader?.terminate();

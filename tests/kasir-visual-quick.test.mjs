@@ -26,3 +26,15 @@ test('color distance compares package hue distributions',()=>{
   assert.equal(packagingColorDistance(red,red),0);
   assert.equal(packagingColorDistance(red,green),1);
 });
+
+test('weak readings need a second matching frame within the retry window', async()=>{
+  const {createQuickVisualEvidence} = await import('../lib/kasir-visual-match.mjs');
+  const guard = createQuickVisualEvidence();
+  const choices = quickVisualCandidates('MI INSTAN AL GENTON 4 BARAT',products);
+  const sig = {v:1,n:12,l:Array(144).fill(128),a:Array(144).fill(128),b:Array(144).fill(128),h:Array(13).fill(0),m:128,s:24};
+  assert.deepEqual(guard.accept(choices,sig,0),[]);
+  assert.deepEqual(guard.accept(choices,sig,600),choices);
+  guard.reset();
+  assert.deepEqual(guard.accept(choices,sig,900),[]);
+  assert.deepEqual(guard.accept(choices,sig,6500),[]);
+});
