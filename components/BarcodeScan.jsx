@@ -11,10 +11,10 @@ const SAME_CODE_MS = 2500;
 
 // codes="product": kode barang (barcode garis EAN/UPC/Code 128) — kamera tajam, fokus terus, area pindai di tengah.
 // continuous: pemindai tetap terbuka setelah kode diterima (Kasir: pindai beberapa barang tanpa membuka kamera lagi).
-export function ScanButton({ onCode, label = 'Pindai', icon = '📷', className = 'sm', productUnit, codes, continuous = false }) {
+export function ScanButton({ onCode, label = 'Pindai', icon = '📷', className = 'sm', productUnit, codes, continuous = false, disabled = false }) {
   const [open, setOpen] = useState(false);
   return <>
-    <button type="button" className={className} onClick={() => { prepareScanSound(); setOpen(true); }} aria-label="Pindai barcode atau ketik kodenya">{icon} {label}</button>
+    <button type="button" className={className} disabled={disabled} onClick={() => { prepareScanSound(); setOpen(true); }} aria-label="Pindai barcode atau ketik kodenya">{icon} {label}</button>
     {open && <Scanner onClose={() => setOpen(false)} onCode={onCode} productUnit={productUnit} product={Boolean(productUnit) || codes === 'product'} continuous={continuous} />}
   </>;
 }

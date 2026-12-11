@@ -147,7 +147,8 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
   const who = (() => { const u = session?.user; return u?.user_metadata?.name || u?.user_metadata?.full_name || (u?.email || '').split('@')[0] || ''; })();
   const desk = useMedia('(min-width: 1024px)');
   const [seq, setSeq] = useState(0); // naik setiap transaksi tersimpan → panel bayar dibuat ulang (nomor transaksi baru)
-  const thumbs = useThumbs(kosId, 'product', ver);
+  const [photoVersion, setPhotoVersion] = useState(0);
+  const thumbs = useThumbs(kosId, 'product', ver + ':' + photoVersion);
   useEffect(() => {
     const viewport = window.visualViewport;
     if (!viewport) return;
@@ -378,14 +379,23 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
       : [{ name: f.unit, price_retail: f.price, price_wholesale: 0, barcode: f.code }];
     const per = f.isi || 1;
     const { data: id, error } = await supabase.rpc('product_save', { p_kos: kosId, p_id: null, p_name: f.name, p_base: f.base, p_cost: f.cost / per, p_min: 0,
-      p_units: units, p_initial_stock: f.stock * per, p_sku: null, p_density: null });
+      p_units: [...units, ...f.extraUnits], p_initial_stock: f.stock * per, p_sku: null, p_density: null });
     if (error) throw new Error(errMsg(error));
+    const warnings = [];
     if (f.cat) {
       const c = await supabase.rpc('product_set_category', { p_products: [id], p_category: f.cat });
-      if (c.error) toast('Produk tersimpan, tetapi kategori belum: ' + errMsg(c.error));
+      if (c.error) warnings.push('Kategori belum tersimpan.');
     }
-    toast(`${f.name} ditambahkan ke Barang & stok`);
-    return freshHit(id, f.unit);
+    if (f.photoId) {
+      const { error: photoError } = await supabase.rpc('media_link', {
+        p_media: f.photoId, p_entity: 'product', p_entity_id: id, p_main: true,
+      });
+      if (photoError) warnings.push('Foto belum tertaut. Pilih kembali dari Pustaka media di Barang & stok.');
+      else setPhotoVersion((current) => current + 1);
+    }
+    const warning = warnings.length ? `Produk tersimpan. ${warnings.join(' ')}` : '';
+    toast(warning || `${f.name} ditambahkan ke Barang & stok`);
+    return { ...(await freshHit(id, f.unit)), warning };
   };
   const fillPrice = async (product, unitName, price) => {
     const { error } = await supabase.rpc('unit_price_fill', { p_product: product.id, p_unit: unitName, p_price: price });
@@ -406,9 +416,13 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
     const t = String(text || '').trim();
     setQuickNew(/^[0-9A-Za-z-]{6,40}$/.test(t) && /\d/.test(t) && !/\s/.test(t) ? { code: t } : { name: t });
   };
-  const quickDone = ({ product, unit, add: put }) => {
+  const quickDone = async ({ product, unit, add: put, refresh, warning }) => {
     setQuickNew(null); setQ('');
-    if (put && basePrice(d, unit, tier, contact) > 0) add(product, unit);
+    if (put && refresh) ({ product, unit } = await refresh());
+    if (put && unit && basePrice(d, unit, tier, contact) > 0) add(product, unit);
+    if (warning || (put && !unit)) {
+      toast([warning, put && !unit ? 'Katalog belum termuat. Cari kembali barang untuk menambahkannya ke keranjang.' : ''].filter(Boolean).join(' '));
+    }
   };
   const toggleFavorite = async (product) => {
     if (!canFavorite || favoriteBusy) return;
@@ -611,7 +625,7 @@ function KasirWorkspace({ accountKey, uid: accountId }) {
         onManualSearch={()=>{setScanOpen(false);setCatF('');requestAnimationFrame(()=>searchInput.current?.focus());}}
         onClose={() => { setScanOpen(false); if (scanFromCart.current) setCartOpen(true); }} onOpenCart={(hasItems) => { setScanOpen(false); if (!desk && hasItems) setCartOpen(true); }} />}
       {quickNew && typeof document !== 'undefined' && createPortal(<div className={styles.quickNew} data-scan-screen data-keyboard-screen>
-        <KasirBarcodeRegister quick start="new" prefill={quickNew} kosName={kos?.name || 'bisnis ini'} products={d.products} unitsFor={(product) => unitsOf(product, d.units)}
+        <KasirBarcodeRegister quick start="new" prefill={quickNew} kosId={kosId} kosName={kos?.name || 'bisnis ini'} products={d.products} unitsFor={(product) => unitsOf(product, d.units)}
           thumbs={thumbs} cats={d.cats || []} priceOf={(unit) => basePrice(d, unit, tier, contact)} onLink={linkBarcode} onCreate={createProduct}
           onDone={quickDone} onCancel={() => setQuickNew(null)} />
       </div>, document.body)}
