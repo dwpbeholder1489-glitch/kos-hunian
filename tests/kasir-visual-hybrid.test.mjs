@@ -61,3 +61,24 @@ test('quality diagnostics distinguish a dark frame, glare and low detail', () =>
   assert.equal(inspectVisualFrame(frame(255)).reason,'glare');
   assert.equal(inspectVisualFrame(frame(120)).reason,'low_detail');
 });
+
+test('a distinctive partially read label can be reviewed before its photo is indexed', () => {
+  const catalog = [
+    { id:'empal', name:'Indomie empal gentong' },
+    { id:'soto', name:'Indomie soto ayam' },
+  ];
+  const result = rankVisualFrame({
+    products:catalog, text:'A hy > aL Mi Instan oe ai AL GENTON 4 dain BARAT ZV',
+    similarities:new Map(),
+  });
+  assert.deepEqual(result.referencePriority,['empal']);
+  assert.equal(result.earlyReview,true);
+  assert.deepEqual(result.choices.map(candidate=>candidate.productId),['empal']);
+  assert.equal(result.kind,'suggestions');
+  const ambiguous = rankVisualFrame({
+    products:[...catalog,{ id:'other',name:'Mie kuah gentong' }],
+    text:'GENTON',similarities:new Map(),
+  });
+  assert.deepEqual(ambiguous.referencePriority,[]);
+  assert.equal(ambiguous.kind,'none');
+});

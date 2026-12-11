@@ -194,8 +194,13 @@ export default function useLiveVisualProduct({ enabled, video, products, scope, 
 
     function later(delay = FRAME_DELAY) { if (active()) timer = setTimeout(loop, delay); }
 
-    async function indexNext() {
-      const reference = encode && catalogStatus === 'ready' ? queue.shift() : null;
+    async function indexNext(priority = []) {
+      let reference;
+      if (encode && catalogStatus === 'ready') {
+        const preferred = priority.find(id => queue.some(ref => ref.productId === id));
+        const index = preferred ? queue.findIndex(ref => ref.productId === preferred) : 0;
+        [reference] = queue.splice(index, 1);
+      }
       if (reference) {
         try {
           const entry = await indexReference(reference, stored[reference.id], encode, signal);
@@ -307,7 +312,7 @@ export default function useLiveVisualProduct({ enabled, video, products, scope, 
           recent = [...recent.slice(-1), { at:started, signature:frameSignature, scores:result.frameScores }];
         }
         const accepted = state.gate.evaluate(result, frameSignature, marker);
-        const ready = state.review.allow(result, false, marker);
+        const ready = state.review.allow(result, false, marker) || result.earlyReview;
         const coverage = new Set([...state.entries.values()].map(entry => entry.productId)).size;
         const withPhotos = manifest.filter(ref => ids.has(ref.productId));
         const coverageComplete = catalogStatus === 'ready' && state.entries.size === withPhotos.length;
@@ -338,10 +343,10 @@ export default function useLiveVisualProduct({ enabled, video, products, scope, 
           vectorSearch:vector ? 'cosine_exact' : 'waiting', latencyMs:Math.round(performance.now() - started),
           coverage:{ products:ids.size, productsWithPhotos:new Set(withPhotos.map(ref=>ref.productId)).size,
             indexedProducts:coverage, refs:withPhotos.length, indexedRefs:state.entries.size, failedRefs:failedRefs.size },
-          confidence:result.confidence, margin:result.margin, failure,
+          confidence:result.confidence, margin:result.margin, failure, referencePriority:result.referencePriority,
           top5:result.top.map(({product,visualScore,ocrScore,score}) => ({ id:product.id, name:product.name, visualScore, ocrScore, score })),
         });
-        await indexNext();
+        await indexNext(result.referencePriority);
       } catch (error) {
         fail('frame',error);
         setStatus('Bingkai kamera gagal diproses. Geser kamera atau coba lagi.');
