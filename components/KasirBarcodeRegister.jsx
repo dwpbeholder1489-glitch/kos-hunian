@@ -288,6 +288,9 @@ export default function KasirBarcodeRegister({ code = '', quick = false, prefill
           {quick && <>
             {extra.map((row, index) => <fieldset className={css.extraUnit} key={row.id}>
               <legend>Satuan tambahan {index + 1}</legend>
+              <button type="button" className={css.removeUnit} disabled={busy}
+                aria-label={`Hapus satuan ${row.name.trim() || 'tambahan ' + (index + 1)}`}
+                onClick={() => setExtra((rows) => rows.filter(({ id }) => id !== row.id))}>Hapus satuan</button>
               <div className={css.row2}>
                 <label className={css.field}><span>Nama satuan</span>
                   <input value={row.name} onChange={(e) => changeExtra(row.id, 'name', e.target.value)} list={unitListId} maxLength={20} placeholder="mis. Dus" /></label>
@@ -298,7 +301,6 @@ export default function KasirBarcodeRegister({ code = '', quick = false, prefill
                 <input value={row.price} onChange={(e) => changeExtra(row.id, 'price', e.target.value)} inputMode="numeric" placeholder="Rp" /></label>
               <BarcodeField value={row.code} onChange={(code) => changeExtra(row.id, 'code', code)}
                 unit={row.name.trim() || 'tambahan'} disabled={busy} />
-              <button type="button" className={css.link} disabled={busy} onClick={() => setExtra((rows) => rows.filter(({ id }) => id !== row.id))}>Hapus satuan</button>
             </fieldset>)}
             <button type="button" className={css.action} disabled={busy || extra.length >= maxExtra} onClick={() => {
               const id = nextUnit.current++;
