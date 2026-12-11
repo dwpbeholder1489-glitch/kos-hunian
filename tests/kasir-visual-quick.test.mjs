@@ -38,3 +38,17 @@ test('weak readings need a second matching frame within the retry window', async
   assert.deepEqual(guard.accept(choices,sig,900),[]);
   assert.deepEqual(guard.accept(choices,sig,6500),[]);
 });
+
+test('two adjacent exact words uniquely identify the sachet despite missing type and size',async()=>{
+  const {createQuickVisualEvidence} = await import('../lib/kasir-visual-match.mjs');
+  const catalog = [
+    {id:'active',name:'So Klin Softener Active 12 ml'},
+    {id:'pink',name:'So Klin Softener CC Pink 12 ml'},
+    {id:'liquid',name:'So Klin Liquid Soft 20 ml'},
+  ];
+  const choices = quickVisualCandidates('ED (= B13 Klin Active a! + MOC,',catalog);
+  assert.deepEqual(createQuickVisualEvidence().accept(choices,null,0).map(choice=>choice.productId),['active']);
+  const ambiguous = quickVisualCandidates('Klin Active',[...catalog,{id:'larger',name:'So Klin Softener Active 20 ml'}]);
+  assert.deepEqual(createQuickVisualEvidence().accept(ambiguous,null,0),[]);
+  assert.deepEqual(quickVisualCandidates('Klin',catalog),[]);
+});
