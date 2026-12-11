@@ -1,282 +1,370 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { mediaUrl } from '@/lib/media';
 import { createLiveTextReader } from '@/lib/product-photo-ocr';
-import { buildVisualSignature, visualDistance, matchLiveVisual } from '@/lib/kasir-visual-match.mjs';
-import { createVisualReviewGate, createVisualSessionGate, liveVisualCrop, liveVisualFrameMarker, directVisualReview } from '@/lib/kasir-visual-session.mjs';
+import { buildVisualSignature, visualDistance } from '@/lib/kasir-visual-match.mjs';
+import { createVisualReviewGate, createVisualSessionGate, liveVisualCrop, liveVisualFrameMarker } from '@/lib/kasir-visual-session.mjs';
+import { inspectVisualFrame, rankVisualFrame } from '@/lib/kasir-visual-hybrid.mjs';
+import { catalogReferences, framePixels, indexReference, openVisualWorker, readVisualIndex, saveVisualIndex, searchVisualIndex } from '@/lib/kasir-visual-index';
 
-const FRAME_DELAY = 430;
-const CATALOG_LIMIT = 128;
-const LEARNED_LIMIT = 36;
-const SUGGESTION_MAX_AGE = 12000;
-const empty = {kind:'none', choices:[]};
-const idOf = choice => choice?.productId ?? choice?.product?.id;
-const isPaused = paused => typeof paused === 'object' ? Boolean(paused?.current) : Boolean(paused);
-const storageKey = scope => scope ? `prasara.visual.products.v1.${scope}` : null;
+const FRAME_DELAY = 320;
+const MANIFEST_INTERVAL = 30000;
+const REVIEW_AGE = 20000;
+const activeProduct = p => p?.id && p.active !== false && p.active !== 0 && p.is_active !== false;
+const qualityHints = {
+  dark:'Tambah pencahayaan atau nyalakan senter.',
+  glare:'Miringkan kemasan sedikit agar pantulan berkurang.',
+  low_detail:'Dekatkan kemasan dan tahan kamera hingga fokus.',
+};
 
-function loadLearned(key) {
-  if (!key) return {};
-  try {
-    const data = JSON.parse(window.localStorage.getItem(key) || '{}');
-    if (!data || Array.isArray(data) || typeof data !== 'object') return {};
-    return Object.fromEntries(Object.entries(data).slice(-LEARNED_LIMIT)
-      .map(([id, signatures]) => [id, Array.isArray(signatures) ? signatures.filter(s => s && visualDistance(s, s) < 0.001).slice(-2) : []]));
-  } catch { return {}; }
-}
-
-function remember(key, learned, id, signature) {
-  if (!key || !signature) return learned;
-  try {
-    const json = JSON.stringify(signature);
-    if (!json || json.length > 4200) return learned;
-    const before = Object.entries(learned).filter(([pid]) => pid !== id);
-    const old = learned[id] || [];
-    const samples = old.some(sample => visualDistance(sample, signature) < 0.045) ? old : [...old, signature].slice(-2);
-    const next = Object.fromEntries([...before, [id,samples]].slice(-LEARNED_LIMIT));
-    window.localStorage.setItem(key, JSON.stringify(next));
-    return next;
-  } catch { return learned; }
-}
-
-function imageSignature(path, signal) {
-  return new Promise(resolve => {
-    const url = mediaUrl(path);
-    if (!url || signal.aborted) return resolve(null);
-    const image = new Image();
-    let finished = false;
-    const done = sig => {
-      if (finished) return;
-      finished = true;
-      clearTimeout(timeout);
-      signal.removeEventListener('abort',abort);
-      image.onload = image.onerror = null;
-      resolve(sig);
-    };
-    const abort = () => { done(null); image.removeAttribute('src'); };
-    const timeout = setTimeout(abort, 3200);
-    signal.addEventListener('abort',abort,{once:true});
-    image.crossOrigin = 'anonymous';
-    image.onload = () => {
-      let signature = null;
-      try {
-        if (image.naturalWidth && image.naturalHeight) {
-          const canvas = document.createElement('canvas');
-          const factor = Math.min(1, 128 / Math.max(image.naturalWidth, image.naturalHeight));
-          canvas.width = Math.max(1, Math.round(image.naturalWidth * factor));
-          canvas.height = Math.max(1, Math.round(image.naturalHeight * factor));
-          const ctx = canvas.getContext('2d',{willReadFrequently:true});
-          if (ctx) {
-            ctx.fillStyle = 'white';
-            ctx.fillRect(0,0,canvas.width,canvas.height);
-            ctx.drawImage(image,0,0,canvas.width,canvas.height);
-            signature = buildVisualSignature(ctx.getImageData(0,0,canvas.width,canvas.height));
-          }
-          canvas.width = 0; canvas.height = 0;
-        }
-      } catch {} // Missing or non-CORS thumbs may inform OCR suggestions, never a claimed visual match.
-      done(signature);
-    };
-    image.onerror = () => done(null);
-    image.src = url;
-  });
-}
-
-export default function useLiveVisualProduct({enabled,video,products,thumbs,scope,guideRef,paused,onDetect}) {
-  const [status,setStatus] = useState('');
-  const [error,setError] = useState('');
-  const [lastRead,setLastRead] = useState(null);
-  const latest = useRef(null);
-  latest.current = {products,thumbs,paused,onDetect,enabled,scope};
+export default function useLiveVisualProduct({ enabled, video, products, scope, account, catalogVersion, guideRef, paused, onDetect, refreshCatalog }) {
+  const [status, setStatus] = useState('');
+  const [lastRead, setLastRead] = useState(null);
+  const [diagnostics, setDiagnostics] = useState({});
+  const [attempt, setAttempt] = useState(0);
+  const latest = useRef({});
+  latest.current = { enabled, scope, account, products, paused, onDetect, catalogVersion, refreshCatalog };
   const runtime = useRef(null);
-  const cache = useRef({scope, entries:new Map()});
 
-  const confirm = (productId) => {
+  function confirm(productId) {
     const state = runtime.current;
     const candidate = state?.pending;
-    if (!state || state.scope !== latest.current.scope || !latest.current.enabled || !candidate
-        || Date.now() - candidate.at > SUGGESTION_MAX_AGE || !candidate.ids.includes(productId)) return null;
-    const product = latest.current.products?.find(p => p.id === productId && p.active !== false && p.active !== 0 && p.is_active !== false);
+    if (!candidate || !latest.current.enabled || latest.current.scope !== state.scope
+        || latest.current.account !== state.account || Date.now() - candidate.at > REVIEW_AGE) return null;
+    const choice = candidate.choices.find(item => item.productId === productId);
+    const product = choice && (latest.current.products || []).find(p => p.id === productId && activeProduct(p));
     if (!product) return null;
-    state.learned = remember(state.key, state.learned, productId, candidate.signature);
+    // Only keep an exemplar when the existing photo and independently read
+    // identity agree with the choice. A learned exemplar cannot seed itself.
+    if (candidate.vector && candidate.coverageComplete && choice.textStrong && choice.visualScore >= .84 && candidate.quality.box) {
+      const photos = [...state.entries.values()].filter(entry => entry.productId === productId);
+      const fingerprint = photos.map(entry => entry.id + ':' + entry.path + ':' + entry.version).sort().join('|');
+      if (fingerprint) {
+        state.learned.set(productId, { productId, vector:candidate.vector, fingerprint });
+        if (state.learned.size > 36) state.learned.delete(state.learned.keys().next().value);
+        state.persist();
+      }
+    }
     state.gate.lock(productId, candidate.signature);
     state.pending = null;
-    state.lastEmitted = '';
     return product;
-  };
+  }
 
-  const clear = () => {
+  function clear() {
     const state = runtime.current;
-    if (state) {
-      if (state.pending) state.dismissed = state.pending;
-      state.pending = null;
-      state.lastEmitted = '';
-      state.gate.clearStreak();
-      state.review.reset();
-    }
-  };
+    if (!state) return;
+    state.dismissed = state.pending?.signature;
+    state.pending = null;
+    state.gate.clearStreak();
+    state.review.reset();
+  }
 
   useEffect(() => {
-    if (!enabled || !video) { setStatus(''); setError(''); setLastRead(null); return; }
-    if (cache.current.scope !== scope) cache.current = {scope, entries:new Map()};
-    const entries = cache.current.entries;
-    const controller = new AbortController();
-    const {signal} = controller;
-    const key = storageKey(scope);
-    const state = {scope,key, gate:createVisualSessionGate(visualDistance), review:createVisualReviewGate(), learned:loadLearned(key), pending:null, dismissed:null, lastEmitted:''};
-    runtime.current = state;
-    let reader, timer, lastMarker = null, loading = 0, readCount=0, weakStreak=0;
-    let canvas, context, small, rc;
-    setError('');
+    setStatus('');
     setLastRead(null);
-    setStatus('Menyiapkan pemindai visual…');
-
-    const active = () => !signal.aborted && latest.current.enabled && latest.current.scope === scope;
-    const later = delay => { if (active()) timer = setTimeout(loop, delay); };
-    const loadThumbs = (choices, currentThumbs) => {
-      for (const c of choices.slice(0,6)) {
-        if (loading >= 4) return;
-        const pid = idOf(c);
-        const path = pid && currentThumbs?.[pid];
-        if (!path || entries.has(path)) continue;
-        const entry = {sig:null,pending:true};
-        entries.set(path,entry);
-        loading++;
-        imageSignature(path,signal).then(sig => {
-          if (signal.aborted) { if (entries.get(path) === entry) entries.delete(path); return; }
-          entry.sig = sig;
-          entry.pending = false;
-        }).finally(() => { loading--; });
-      }
-      if (entries.size > CATALOG_LIMIT) {
-        for (const [path,value] of entries) {
-          if (entries.size <= CATALOG_LIMIT) break;
-          if (!value.pending) entries.delete(path);
-        }
-      }
+    setDiagnostics({});
+    if (!enabled || !video || !scope || !account) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const state = {
+      scope, account, entries:new Map(), learned:new Map(), pending:null, dismissed:null,
+      gate:createVisualSessionGate(visualDistance), review:createVisualReviewGate(),
     };
-
-    function signaturesFor(validProducts,currentThumbs) {
-      return Object.fromEntries(validProducts.flatMap(product => {
-        const sig = entries.get(currentThumbs?.[product.id])?.sig;
-        return sig ? [[product.id,[sig]]] : [];
-      }));
+    runtime.current = state;
+    const canvas = document.createElement('canvas');
+    const small = document.createElement('canvas');
+    small.width = small.height = 96;
+    const context = canvas.getContext('2d');
+    const sampleContext = small.getContext('2d', { willReadFrequently:true });
+    const active = () => !signal.aborted && latest.current.enabled && latest.current.scope === scope && latest.current.account === account;
+    const publish = patch => { if (active()) setDiagnostics(old => ({ ...old, ...patch })); };
+    const fail = (stage, error) => {
+      if (!active()) return;
+      const detail = { stage, message:String(error?.message || error).slice(0, 350) };
+      setDiagnostics(old => ({ ...old, errors:[...(old.errors || []), detail].slice(-12) }));
+    };
+    if (!context || !sampleContext) {
+      fail('frame', 'Canvas tidak tersedia');
+      setStatus('Bingkai kamera tidak dapat diproses.');
+      return () => { controller.abort(); runtime.current = null; };
     }
 
-    function emit(result,signature) {
-      const ids = result.choices.map(idOf).filter(Boolean);
-      if (state.dismissed) {
-        const sameChoices = ids.length === state.dismissed.ids.length && ids.every(id => state.dismissed.ids.includes(id));
-        const sameView = !signature || !state.dismissed.signature || visualDistance(signature,state.dismissed.signature) <= 0.24;
-        if (result.kind === 'suggestions' && sameChoices && sameView) return;
-        state.dismissed = null;
+    let timer, reader, encode, marker, lastFrameAt, frameCount = 0, rawEncode;
+    let ocrReads = 0;
+    let recent = [];
+    let sourceProducts, candidates = [], ids = new Set();
+    let download = null;
+    let modelStatus = 'loading', ocrStatus = 'loading', catalogStatus = 'loading';
+    let manifest = [], signature = null, queue = [], failedRefs = new Set(), manifestAt = 0, syncedVersion;
+    let stored = {};
+    let saved = Promise.resolve();
+    let dirty = false;
+    let lastFlush = 0;
+    state.persist = () => {
+      if (!active() || catalogStatus !== 'ready') return;
+      const snapshot = [...state.entries, ...[...state.learned].map(([id, entry]) => ['learned:' + id, entry])];
+      saved = saved.then(() => active() && saveVisualIndex(account, scope, snapshot)).catch(error => fail('cache_write', error));
+      dirty = false;
+      lastFlush = Date.now();
+    };
+
+    const cached = readVisualIndex(account, scope).then(entries => { stored = entries; })
+      .catch(error => fail('cache_read', error));
+    try {
+      rawEncode = openVisualWorker(signal, percent => {
+        if (!active() || percent === download) return;
+        download = percent;
+        publish({ downloadPercent:percent });
+        if (percent < 100) setStatus('Mengunduh model visual (' + percent + '%)…');
+      });
+      rawEncode().then(() => { if (active()) { encode = rawEncode; modelStatus = 'ready'; publish({ model:modelStatus }); } })
+        .catch(error => { modelStatus = 'error'; fail('model_load',error); publish({ model:modelStatus }); });
+    } catch (error) { modelStatus = 'error'; fail('model_load',error); }
+    let readerExpired = false;
+    const ocrInit = setTimeout(() => {
+      readerExpired = true; ocrStatus = 'error';
+      fail('ocr_load', 'Waktu pemuatan OCR habis'); publish({ ocr:ocrStatus });
+    }, 25000);
+    createLiveTextReader({ signal }).then(result => {
+      if (!active() || readerExpired) { result.terminate(); return; }
+      reader = result; ocrStatus = 'ready'; publish({ ocr:ocrStatus });
+    }).catch(error => { ocrStatus = 'error'; fail('ocr_load',error); publish({ ocr:ocrStatus }); })
+      .finally(() => clearTimeout(ocrInit));
+    publish({ model:modelStatus, ocr:ocrStatus, catalog:catalogStatus });
+    setStatus('Menyiapkan pengenalan kemasan…');
+
+    async function syncCatalog() {
+      const version = latest.current.catalogVersion;
+      const refreshProducts = manifestAt && version === syncedVersion;
+      manifestAt = Date.now();
+      if (refreshProducts) Promise.resolve().then(() => latest.current.refreshCatalog?.())
+        .catch(error => fail('catalog_products', error));
+      try {
+        const refs = await catalogReferences(scope, signal);
+        await cached;
+        if (!active()) return;
+        manifest = refs;
+        catalogStatus = 'ready';
+        syncedVersion = version;
+        if (failedRefs.size) signature = null;
+        failedRefs.clear();
+      } catch (error) {
+        catalogStatus = 'error';
+        syncedVersion = version;
+        fail('catalog_network', error);
       }
-      if (result.kind === 'suggestions' && ids.length) state.pending = {ids,at:Date.now(),signature};
-      else state.pending = null;
-      const sig = result.kind + ':' + ids.join('|');
-      if (sig !== state.lastEmitted) {
-        const had = Boolean(state.lastEmitted);
-        state.lastEmitted = sig;
-        if (result.kind !== 'none' || had) latest.current.onDetect?.(result);
+    }
+
+    function reconcile(ids) {
+      const next = manifest.filter(ref => ids.has(ref.productId));
+      const tag = next.map(ref => [ref.id,ref.productId,ref.path,ref.version].join(':')).join('|');
+      if (tag === signature) return;
+      signature = tag;
+      recent = [];
+      const older = state.entries;
+      state.entries = new Map();
+      queue = [];
+      const photoTags = new Map();
+      const byProduct = new Map();
+      for (const ref of next) {
+        const entry = older.get(ref.id) || stored[ref.id];
+        if (!photoTags.has(ref.productId)) photoTags.set(ref.productId, []);
+        photoTags.get(ref.productId).push(ref.id + ':' + ref.path + ':' + ref.version);
+        if (entry?.path === ref.path && entry.version === ref.version && entry.productId === ref.productId && validStored(entry.vector)) {
+          state.entries.set(ref.id, entry);
+        } else if (!failedRefs.has(ref.id)) {
+          if (!byProduct.has(ref.productId)) byProduct.set(ref.productId, []);
+          byProduct.get(ref.productId).push(ref);
+        }
       }
+      // Give each product a searchable reference before processing extra views.
+      while (byProduct.size) for (const [id, refs] of byProduct) {
+        queue.push(refs.shift());
+        if (!refs.length) byProduct.delete(id);
+      }
+      for (const [id, tags] of photoTags) {
+        const exemplar = state.learned.get(id) || stored['learned:' + id];
+        if (exemplar?.productId === id && exemplar.fingerprint === tags.sort().join('|') && validStored(exemplar.vector)) {
+          state.learned.set(id, exemplar);
+        } else state.learned.delete(id);
+      }
+      for (const id of state.learned.keys()) if (!photoTags.has(id)) state.learned.delete(id);
+      if (next.length !== older.size || [...older].some(([id,entry]) => state.entries.get(id) !== entry)) dirty = true;
+    }
+
+    function later(delay = FRAME_DELAY) { if (active()) timer = setTimeout(loop, delay); }
+
+    async function indexNext() {
+      const reference = encode && catalogStatus === 'ready' ? queue.shift() : null;
+      if (reference) {
+        try {
+          const entry = await indexReference(reference, stored[reference.id], encode, signal);
+          if (active()) { state.entries.set(reference.id, entry); dirty = true; }
+        } catch (error) {
+          failedRefs.add(reference.id);
+          if (error?.cause === 'catalog_storage') fail('catalog_storage', error);
+          else if (active()) {
+            encode = null;
+            modelStatus = 'error';
+            fail('catalog_embedding', error);
+            publish({ model:modelStatus });
+          }
+        }
+      }
+      if (dirty && (!queue.length || Date.now() - lastFlush > 5000)) state.persist();
     }
 
     async function loop() {
       if (!active()) return;
-      if (document.visibilityState === 'hidden' || isPaused(latest.current.paused) || video.readyState < 2
-          || !(video.videoWidth > 0 && video.videoHeight > 0)) { later(220); return; }
-      const marker = liveVisualFrameMarker(video);
-      if (marker == null || marker === lastMarker) { later(190); return; }
-      lastMarker = marker;
+      if (document.visibilityState === 'hidden') { later(500); return; }
+      if (paused.current || video.readyState < 2 || !video.videoWidth) {
+        await indexNext();
+        later(250);
+        return;
+      }
+      const nextMarker = liveVisualFrameMarker(video);
+      if (nextMarker == null || nextMarker === marker) {
+        if (lastFrameAt && performance.now() - lastFrameAt > 2500) {
+          publish({ failure:'frame_stalled' });
+          setStatus('Bingkai kamera berhenti. Coba buka kembali kamera.');
+        }
+        later(200);
+        return;
+      }
+      marker = nextMarker;
+      const started = performance.now();
+      const frameRate = lastFrameAt ? +(1000 / (started - lastFrameAt)).toFixed(2) : null;
+      lastFrameAt = started;
       try {
-        const guide = guideRef?.current;
-        const crop = liveVisualCrop(video.videoWidth,video.videoHeight,video.getBoundingClientRect(),guide?.getBoundingClientRect());
-        if (!crop) { later(220); return; }
-        const factor = Math.min(1, 960/Math.max(crop.width,crop.height));
-        canvas.width = Math.max(1,Math.round(crop.width*factor));
-        canvas.height = Math.max(1,Math.round(crop.height*factor));
-        context.drawImage(video,crop.x,crop.y,crop.width,crop.height,0,0,canvas.width,canvas.height);
-        const scale = Math.min(1, 112/Math.max(canvas.width,canvas.height));
-        small.width = Math.max(1,Math.round(canvas.width*scale));
-        small.height = Math.max(1,Math.round(canvas.height*scale));
-        rc.drawImage(canvas,0,0,small.width,small.height);
-        const signature = buildVisualSignature(rc.getImageData(0,0,small.width,small.height));
-        const readIndex=readCount++;
-        const warmLabel=weakStreak>=2 && readIndex%2===1;
-        const tighter=readIndex%4===3;
-        const area=warmLabel
-          ? {x:Math.floor(canvas.width*(tighter ? .313 : .23)),y:Math.floor(canvas.height*(tighter ? .541 : .46)),width:Math.floor(canvas.width*(tighter ? .329 : .50)),height:Math.floor(canvas.height*(tighter ? .237 : .36))}
-          : readIndex%3===2
-            ? {x:Math.floor(canvas.width*.08),y:0,width:Math.floor(canvas.width*.84),height:Math.floor(canvas.height*.78)}
-            : {x:0,y:0,width:canvas.width,height:canvas.height};
-        const text = await reader.read(canvas,area,{warmText:warmLabel});
-        if (!active() || isPaused(latest.current.paused) || document.visibilityState === 'hidden') { later(220); return; }
-        const sample=String(text||'').replace(/[^\p{L}\p{N}\s.’'-]+/gu,' ').replace(/\s+/g,' ').trim().slice(0,60);
-        setLastRead(sample.length>=3?sample:'');
-        const currentThumbs = latest.current.thumbs || {};
-        const validProducts = (latest.current.products || []).filter(product => product.active !== false && product.active !== 0 && product.is_active !== false);
-        const signatures = signaturesFor(validProducts, currentThumbs);
-        const raw = matchLiveVisual({text,frameSignature:signature,products:validProducts,signatures,learned:state.learned}) || empty;
-        const catalog = new Map(validProducts.map(product => [product.id,product]));
-        let choices = (raw.choices || []).filter(c => catalog.has(idOf(c))).map(c => ({...c,product:catalog.get(idOf(c)),productId:idOf(c)}));
-        if (raw.kind === 'certain' && !catalog.has(idOf(raw.choices?.[0]))) choices = [];
-        // A color-isolated label is a useful clue, never an automatic add.
-        const kind=choices.length ? (warmLabel?'suggestions':raw.kind) : 'none';
-        const result={...raw,kind,choices};
-        weakStreak=kind==='certain'?0:Math.min(20,weakStreak+1);
-        loadThumbs(choices,currentThumbs);
-        const waitingForThumbs = choices.slice(0,6).some(choice => {
-          const path = currentThumbs[idOf(choice)];
-          return path && mediaUrl(path) && (!entries.has(path) || entries.get(path).pending);
+        if (sourceProducts !== latest.current.products) {
+          sourceProducts = latest.current.products;
+          candidates = (sourceProducts || []).filter(activeProduct);
+          ids = new Set(candidates.map(p => p.id));
+        }
+        // Fetch the manifest independently so a slow catalogue cannot stop OCR.
+        if ((!manifestAt || Date.now() - manifestAt >= MANIFEST_INTERVAL || syncedVersion !== latest.current.catalogVersion)
+            && !syncing) {
+          syncing = syncCatalog().finally(() => { syncing = null; });
+        }
+        if (catalogStatus === 'ready') reconcile(ids);
+
+        const roi = liveVisualCrop(video.videoWidth, video.videoHeight, video.getBoundingClientRect(), guideRef.current?.getBoundingClientRect());
+        if (!roi) { publish({ failure:'invalid_roi' }); later(); return; }
+        const downscale = Math.min(1, 960 / Math.max(roi.width, roi.height));
+        canvas.width = Math.round(roi.width * downscale);
+        canvas.height = Math.round(roi.height * downscale);
+        context.drawImage(video, roi.x, roi.y, roi.width, roi.height, 0, 0, canvas.width, canvas.height);
+        sampleContext.drawImage(canvas, 0, 0, small.width, small.height);
+        const sample = sampleContext.getImageData(0, 0, small.width, small.height);
+        const quality = inspectVisualFrame(sample);
+        const frameSignature = buildVisualSignature(sample);
+        const bounded = quality.box;
+        const useCrop = bounded && frameCount % 3 !== 0;
+        const x = useCrop ? Math.floor(bounded.x * canvas.width) : 0;
+        const y = useCrop ? Math.floor(bounded.y * canvas.height) : 0;
+        const box = { x, y,
+          width:useCrop ? Math.min(canvas.width - x, Math.ceil(bounded.width * canvas.width)) : canvas.width,
+          height:useCrop ? Math.min(canvas.height - y, Math.ceil(bounded.height * canvas.height)) : canvas.height,
+        };
+        let vector = null;
+        let text = '';
+        let inference = quality.reason ? 'quality_rejected' : 'waiting';
+        if (!quality.reason) {
+          const tasks = [];
+          if (encode && state.entries.size) {
+            tasks.push((async () => {
+              try { vector = await encode(framePixels(canvas, box)); inference = 'ready'; }
+              catch (error) { inference = 'error'; fail('frame_embedding',error); encode = null; modelStatus = 'error'; }
+            })());
+          }
+          if (reader) {
+            tasks.push((async () => {
+              let deadline;
+              try {
+                text = await Promise.race([reader.read(canvas, box), new Promise((_, reject) => {
+                  deadline = setTimeout(() => reject(new Error('OCR melewati batas waktu')), 5000);
+                })]);
+                ocrReads++;
+              } catch (error) {
+                reader.terminate();
+                reader = null;
+                ocrStatus = 'error';
+                fail('ocr_read', error);
+              } finally { clearTimeout(deadline); }
+            })());
+          }
+          await Promise.all(tasks);
+        }
+        if (!active()) return;
+        if (paused.current || document.visibilityState === 'hidden') { later(); return; }
+        const visual = searchVisualIndex(vector, state.entries, ids);
+        const learned = searchVisualIndex(vector, state.learned, ids);
+        recent = quality.reason || !frameSignature ? [] : recent.filter(frame =>
+          started - frame.at < 4500 && visualDistance(frameSignature, frame.signature) <= .24);
+        const result = rankVisualFrame({ products:candidates, text, similarities:visual, learned,
+          history:recent.map(frame => frame.scores) });
+        if (frameSignature && !quality.reason) {
+          recent = [...recent.slice(-1), { at:started, signature:frameSignature, scores:result.frameScores }];
+        }
+        const accepted = state.gate.evaluate(result, frameSignature, marker);
+        const ready = state.review.allow(result, false, marker);
+        const coverage = new Set([...state.entries.values()].map(entry => entry.productId)).size;
+        const withPhotos = manifest.filter(ref => ids.has(ref.productId));
+        const coverageComplete = catalogStatus === 'ready' && state.entries.size === withPhotos.length;
+        const dismissed = state.dismissed && frameSignature && visualDistance(state.dismissed, frameSignature) <= .24;
+        if (!dismissed) state.dismissed = null;
+        if (ready && accepted?.choices.length && !dismissed) {
+          state.pending = { at:Date.now(), choices:accepted.choices, signature:frameSignature, vector, quality, coverageComplete };
+          latest.current.onDetect?.(accepted);
+        }
+        const lastText = String(text || '').replace(/\s+/g,' ').trim().slice(0,160);
+        if (reader || lastText) setLastRead(lastText);
+        const failure = quality.reason || (result.kind !== 'none' ? null
+          : modelStatus === 'error' ? 'model_unavailable'
+          : catalogStatus === 'error' ? 'catalog_unavailable'
+          : queue.length ? 'catalog_indexing'
+          : !state.entries.size ? 'no_indexed_references' : 'low_match');
+        const hint = qualityHints[quality.reason] || (state.pending ? 'Periksa pilihan produk.'
+          : modelStatus === 'error' ? 'Model visual gagal dimuat. Pembacaan tulisan tetap tersedia jika OCR aktif.'
+          : catalogStatus === 'error' ? 'Foto katalog belum dapat dimuat. Periksa koneksi.'
+          : queue.length ? 'Mengindeks foto katalog (' + state.entries.size + '/' + withPhotos.length + ')…'
+          : modelStatus === 'loading' ? (download !== null && download < 100 ? 'Mengunduh model visual (' + download + '%)…' : 'Memuat model visual…')
+          : 'Arahkan kamera ke bagian depan kemasan.');
+        setStatus(hint);
+        publish({
+          frameRate, frameCount:++frameCount, resolution:video.videoWidth + '×' + video.videoHeight,
+          model:modelStatus, catalog:catalogStatus, inference, ocr:ocrStatus, ocrReads, text:lastText,
+          detector:bounded ? 'edge_proposal' : 'guide', box, quality,
+          vectorSearch:vector ? 'cosine_exact' : 'waiting', latencyMs:Math.round(performance.now() - started),
+          coverage:{ products:ids.size, productsWithPhotos:new Set(withPhotos.map(ref=>ref.productId)).size,
+            indexedProducts:coverage, refs:withPhotos.length, indexedRefs:state.entries.size, failedRefs:failedRefs.size },
+          confidence:result.confidence, margin:result.margin, failure,
+          top5:result.top.map(({product,visualScore,ocrScore,score}) => ({ id:product.id, name:product.name, visualScore, ocrScore, score })),
         });
-        const direct=directVisualReview(result);
-        if (waitingForThumbs && !direct) state.gate.clearStreak();
-        const accepted = waitingForThumbs && !direct ? null : state.gate.evaluate(direct||result,signature,marker);
-        const reviewReady=direct ? true : state.review.allow(result,waitingForThumbs,marker);
-        if (reviewReady && accepted) emit(accepted,signature);
-        setStatus(accepted?.kind === 'certain' ? 'Kemasan cocok'
-          : state.pending ? 'Periksa pilihan produk'
-          : result.choices.length ? 'Mencocokkan tulisan dan foto katalog…'
-          : 'Arahkan kamera ke bagian depan kemasan');
-        later(FRAME_DELAY);
-      } catch {
-        if (active()) {
-          setError('Pemindai visual tidak dapat membaca kamera. Gunakan pencarian manual atau mode barcode.');
-          setStatus('');
-          reader?.terminate();
-        }
+        await indexNext();
+      } catch (error) {
+        fail('frame',error);
+        setStatus('Bingkai kamera gagal diproses. Geser kamera atau coba lagi.');
       }
+      later();
     }
-
-    (async () => {
-      try {
-        canvas = document.createElement('canvas');
-        context = canvas.getContext('2d');
-        small = document.createElement('canvas');
-        rc = small.getContext('2d',{willReadFrequently:true});
-        if (!context || !rc) throw new Error('Canvas tidak tersedia');
-        reader = await createLiveTextReader({signal});
-        if (!active()) { reader.terminate(); return; }
-        setStatus('Arahkan kamera ke bagian depan kemasan');
-        later(0);
-      } catch {
-        if (active()) {
-          setError('Pembaca kemasan tidak dapat dimulai. Gunakan pencarian manual atau mode barcode.');
-          setStatus('');
-        }
-      }
-    })();
-
+    let syncing;
+    later(0);
     return () => {
       controller.abort();
-      clearTimeout(timer);
       reader?.terminate();
-      for (const [path, e] of entries) if (e.pending) entries.delete(path);
-      if (canvas) { canvas.width = 0; canvas.height = 0; }
-      if (small) { small.width = 0; small.height = 0; }
+      clearTimeout(ocrInit);
+      clearTimeout(timer);
       if (runtime.current === state) runtime.current = null;
+      canvas.width = canvas.height = small.width = small.height = 0;
     };
-  },[enabled,video,scope,guideRef]);
+  }, [enabled, video, scope, account, guideRef, paused, attempt]);
 
-  return {status,error,lastRead,confirm,clear};
+  return { status, lastRead, confirm, clear, diagnostics, retry:() => setAttempt(n => n + 1) };
+}
+
+function validStored(vector) {
+  if (!(vector instanceof Float32Array) || vector.length !== 512) return false;
+  const magnitude = Math.hypot(...vector);
+  return Math.abs(magnitude - 1) < .01;
 }

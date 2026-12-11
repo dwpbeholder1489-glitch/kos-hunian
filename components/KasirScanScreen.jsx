@@ -48,13 +48,14 @@ const round3 = (n) => Math.round(Number(n) * 1000) / 1000;
 
 export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unitsFor, priceOf, lookup, onAdd, previewAdd, getPricePlan, onLine, onRemove, onClose, onOpenCart,
   canRegister = false, cats = [], onLinkBarcode, onCreateProduct, onFillPrice = null, initialMode='barcode',
-  recentKeys, onRemember, summary, onVoice, onManualSearch, onVisualChange }) {
+  recentKeys, onRemember, summary, onVoice, onManualSearch, onVisualChange, visualAccount, catalogVersion, refreshCatalog }) {
   useBackLayer(() => leave(onClose));
   const [mode,setMode]=useState(initialMode==='visual'?'visual':'barcode');
   const modeRef=useRef(mode);
   modeRef.current=mode;
   const [visualChoices,setVisualChoices]=useState(null);
   const [visualProblem,setVisualProblem]=useState('');
+  const [scannerDebug,setScannerDebug]=useState(false);
   const [visualTips,setVisualTips]=useState(true);
   const [reg, setReg] = useState(null); // { code, start } — daftarkan barcode belum terdaftar
   const [video, setVideo] = useState(null);
@@ -87,6 +88,7 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
 
   useEffect(() => {
     setMounted(true);
+    setScannerDebug(new URLSearchParams(window.location.search).get('scannerDebug') === '1');
     closed.current = false;
     // Bip tidak boleh "kadang hilang": jalur suara dijaga hidup selama layar pindai terbuka,
     // dan setiap ketukan di layar ini membangunkan suara lagi (iPhone menahan suara setelah kamera/panggilan).
@@ -151,7 +153,7 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
     onCode: code=>{if (modeRef.current==='barcode') show(code);},
   });
   const visual=useLiveVisualProduct({
-    enabled:mode==='visual'&&preview,video,products,thumbs,scope:kos?.id,guideRef,paused,
+    enabled:mode==='visual'&&camera.mode!=='error',video,products,scope:kos?.id,account:visualAccount,catalogVersion,guideRef,paused,refreshCatalog,
     onDetect:result=>{
       if (closed.current || modeRef.current!=='visual' || paused.current) return;
       if (result.kind==='certain' && result.choices?.[0]?.product) presentVisual(result.choices[0].product,'certain');
@@ -177,9 +179,9 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
     const actual=products.find(p=>p.id===hit.id);
     if (!actual) return;
     setVisualChoices(null);setVisualProblem('');setQty(1);setPrice(null);setEditPrice(false);
-    const options=unitsFor(actual).filter(u=>priceOf(u)>0);
-    const base=options.filter(u=>Number(u.qty)===1);
-    const picked=base.find(u=>String(u.name).toLowerCase()===String(actual.base_unit).toLowerCase()) || (base.length===1?base[0]:null);
+    const productUnits=unitsFor(actual);
+    const options=productUnits.filter(u=>priceOf(u)>0);
+    const picked=productUnits.length===1 ? options[0] : null;
     const option=picked||options[0];
     if (!option) {setFound(null);setVisualProblem('Harga jual '+actual.name+' belum tersedia. Belum masuk keranjang.');return;}
     setUnitName(option.name);
@@ -314,7 +316,7 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
   const pricePlan = getPricePlan?.(previewCart);
   const subtotal = mode==='visual'&&summary ? summary.total : cashierCartSubtotal(pricePlan?.lines || previewCart);
   const scanLabel=mode==='visual'?'Smart Scan':'Pindai Barcode';
-  const cameraHint=mode==='visual'&&preview ? visual.error||visual.status||'Arahkan kamera ke depan kemasan' : camera.message;
+  const cameraHint=mode==='visual'&&preview ? visual.status||'Arahkan kamera ke depan kemasan' : camera.message;
   const logo = logoUrl(kos?.profile?.logo_path);
 
   const screen = (
@@ -356,6 +358,17 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
       </div>
 
       <div className={css.body}>
+        {mode==='visual'&&preview&&(visual.diagnostics.model==='error'||visual.diagnostics.ocr==='error'||visual.diagnostics.catalog==='error')&&
+          <button className="sm ghost" type="button" onClick={visual.retry}>Muat ulang pengenalan</button>}
+        {mode==='visual'&&scannerDebug&&<details className={css.card}>
+          <summary>Diagnostik pemindai visual</summary>
+          <pre style={{overflow:'auto', maxHeight:'45vh'}}>{JSON.stringify({
+            camera:{ status:camera.mode, preview, error:camera.error, message:camera.message,
+              settings:video?.srcObject?.getVideoTracks?.()[0]?.getSettings?.()
+                ? { width:video.videoWidth,height:video.videoHeight,frameRate:video.srcObject.getVideoTracks()[0].getSettings().frameRate } : null },
+            ...visual.diagnostics,
+          },null,2)}</pre>
+        </details>}
         {mode==='visual'&&visualProblem&&<p className={css.visualEvidence} role="status">{visualProblem}</p>}
         {mode==='visual'&&visualChoices&&<KasirVisualChoices choices={visualChoices} thumbs={thumbs} unitsFor={unitsFor} priceOf={priceOf}
           onPick={p=>{const chosen=visual.confirm(p.id);if(chosen) presentVisual(chosen,'selected');else {setVisualChoices(null);setVisualProblem('Saran sudah berubah. Arahkan kamera ke kemasan lagi.');}}}

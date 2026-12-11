@@ -50,14 +50,14 @@ export function useBarcodeCamera({ video, format, onCode, onFrame, paused, guide
       if (element.srcObject === stream) element.srcObject = null;
       stream = null;
     }
-    function fail(message) {
+    function fail(message, error) {
       if (signal.aborted) return;
       release();
       setConnection(null);
-      setCamera({ mode: 'error', message });
+      setCamera({ mode: 'error', message, error });
     }
     function ended() {
-      fail('Koneksi kamera terputus. Coba buka kamera lagi atau ketik kode di bawah.');
+      fail('Koneksi kamera terputus. Coba buka kamera lagi atau ketik kode di bawah.', 'TrackEnded');
     }
 
     async function start() {
@@ -82,7 +82,7 @@ export function useBarcodeCamera({ video, format, onCode, onFrame, paused, guide
         if (signal.aborted) return;
         setConnection({ video: element, attempt, facing, fail });
       } catch (error) {
-        fail(cameraMessage(error));
+        fail(cameraMessage(error), error?.name);
         return;
       }
     }
