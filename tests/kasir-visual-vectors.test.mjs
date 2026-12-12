@@ -118,3 +118,10 @@ test('saran dari nama saja perlu dua pembacaan tulisan yang berbeda (bacaan sama
   assert.equal(gate.accept(named, 1), false);
   assert.equal(gate.accept(named, 2), true);
 });
+
+test('"Nama lain di kemasan" ikut dicocokkan: tulisan kemasan yang berbeda dari nama barang tetap mengenali barangnya', () => {
+  const catalog = [...shop, { id: 'tehbotol', name: 'Teh Manis Botol 350 ml', packaging_aliases: ['Sosro Teh Botol'] }];
+  const ids = text => rankVisualCandidates({ products: catalog, text }).choices.map(c => c.productId);
+  assert.deepEqual(ids('SOSRO'), ['tehbotol']);
+  assert.deepEqual(rankVisualCandidates({ products: shop, text: 'SOSRO' }).choices, []);
+});
