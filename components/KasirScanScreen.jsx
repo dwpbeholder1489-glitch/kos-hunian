@@ -385,7 +385,7 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
             {visual.coverage.withPhoto===0
               ? 'Belum ada foto produk: barang dikenali dari nama yang tertulis di kemasan, dicocokkan dengan nama barang di katalog. Tambahkan foto di Barang & stok agar lebih cepat dan tepat.'
               : visual.coverage.pending>0
-                ? 'Menyiapkan foto katalog: '+visual.coverage.ready+' dari '+visual.coverage.refs+' foto. Sementara itu barang dikenali dari nama di kemasan.'
+                ? 'Menyiapkan foto katalog: '+visual.coverage.ready+' dari '+visual.coverage.refs+' foto. Biarkan layar ini terbuka sampai selesai — cukup sekali, hasilnya dipakai semua HP. Selama disiapkan, barang dikenali dari nama di kemasan saja (tebakan dari foto belum dipakai agar tidak salah).'
                 : 'Siap mengenali '+visual.coverage.withPhoto+' barang dari fotonya.'+(visual.coverage.withoutPhoto>0
                   ? ' '+visual.coverage.withoutPhoto+' barang belum punya foto — dikenali dari nama di kemasan. Tambahkan foto agar lebih tepat.' : '')}
           </span>}
