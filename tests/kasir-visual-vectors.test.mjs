@@ -82,3 +82,39 @@ test('cakupan katalog dari data server', () => {
   assert.deepEqual(visualCoverage({ products: 10, with_photo: 7, refs: [1, 2, 3, 4, 5, 6, 7, 8] }, 5),
     { products: 10, withPhoto: 7, withoutPhoto: 3, refs: 8, ready: 5, pending: 3 });
 });
+
+const shop = [
+  { id: 'rendang', name: 'Indomie Goreng Rendang 91g' }, { id: 'ori', name: 'Indomie Goreng Original 85g' },
+  { id: 'aqua6', name: 'Aqua Air Mineral 600 ml' }, { id: 'aqua15', name: 'Aqua Air Mineral 1500 ml' },
+  { id: 'chitato', name: 'Chitato Sapi Panggang 68g' }, { id: 'pepsodent', name: 'Pepsodent Pencegah Gigi Berlubang 190g' },
+  { id: 'kopi', name: 'Kopi Kapal Api Special Mix 25g' },
+];
+
+test('barang TANPA foto dikenali dari nama katalog: satu kata khas (merek) atau dua kata nama sudah cukup untuk saran', () => {
+  const ids = text => rankVisualCandidates({ products: shop, text }).choices.map(c => c.productId);
+  assert.deepEqual(ids('CHITATO'), ['chitato']);
+  assert.deepEqual(ids('Pepsodent'), ['pepsodent']);
+  assert.equal(ids('INDOMIE mi goreng rasa RENDANG')[0], 'rendang');
+  assert.deepEqual(ids('AQUA').sort(), ['aqua15', 'aqua6']);
+  assert.deepEqual(ids('AQUA 1500ml'), ['aqua15']);         // ukuran terbaca menyingkirkan yang lain
+  assert.equal(ids('lndomie goreng rendang')[0], 'rendang'); // salah baca satu huruf
+  assert.deepEqual(ids('mi instan air mineral'), []);       // hanya kata umum → tidak ada saran
+  const named = rankVisualCandidates({ products: shop, text: 'CHITATO' }).choices[0];
+  assert.equal(named.byName, true);
+  assert.equal(named.visualScore, null);
+});
+
+test('saran dari nama tidak menimpa gambar: barang berfoto yang gambarnya jauh berbeda tidak disarankan dari kata lemah', () => {
+  const far = rankVisualCandidates({ products: shop, text: 'CHITATO', scores: new Map([['chitato', .30]]) });
+  assert.deepEqual(far.choices, []);
+  const both = rankVisualCandidates({ products: shop, text: 'Pepsodent', scores: new Map([['kopi', .8]]) });
+  assert.deepEqual(both.choices.map(c => c.productId), ['kopi', 'pepsodent']);
+});
+
+test('saran dari nama saja perlu dua pembacaan tulisan yang berbeda (bacaan sama tidak dihitung dua kali)', () => {
+  const gate = createVisualStability(2);
+  const named = { choices: [{ productId: 'chitato', byName: true }] };
+  assert.equal(gate.accept(named, 1), false);
+  assert.equal(gate.accept(named, 1), false);
+  assert.equal(gate.accept(named, 2), true);
+});

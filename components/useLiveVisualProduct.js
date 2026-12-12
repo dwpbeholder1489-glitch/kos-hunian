@@ -1,8 +1,11 @@
 'use client';
 
 // Kasir › Visual: kenali kemasan dari kamera TANPA barcode dan tanpa memotret.
-// Bukti utama = model gambar di HP (sidik jari bingkai kamera vs sidik jari foto produk di katalog);
-// tulisan kemasan (OCR) dibaca sesekali sebagai pelengkap (pembeda varian/ukuran, barang tanpa foto).
+// Dua jalur, berjalan bersamaan dan saling melengkapi:
+// 1. Model gambar di HP (sidik jari bingkai kamera vs sidik jari foto produk di katalog) — untuk barang berfoto.
+// 2. Tulisan kemasan (OCR) dicocokkan dengan NAMA barang di katalog — juga untuk barang yang BELUM punya foto.
+//    Jalur ini tetap bekerja selama model gambar masih diunduh, gagal dimuat, atau katalog belum punya foto sama sekali
+//    (model gambar tidak diunduh bila tidak ada foto).
 // Foto katalog yang belum punya sidik jari dihitung bergiliran di HP ini lalu disimpan ke server (visual_vector_save)
 // agar HP lain tinggal memakai. Bingkai kamera TIDAK disimpan atau dikirim ke mana pun.
 import { useEffect, useRef, useState } from 'react';
@@ -13,7 +16,7 @@ import { createVisualStability, rankVisualCandidates, searchVisualIndex, visualC
 import { createVectorSaver, encodeReference, framePixels, loadVisualCatalog, openVisualWorker } from '@/lib/kasir-visual-index.js';
 
 const REVIEW_AGE = 20000;
-const OCR_EVERY = 3;          // tulisan dibaca tiap bingkai ke-3 (model gambar setiap bingkai)
+const OCR_EVERY = 3;          // tulisan dibaca tiap bingkai ke-3 bila gambar sudah mengenali barang
 const activeProduct = p => p?.id && p.active !== false && p.active !== 0 && p.is_active !== false;
 
 function sampleColors(source, canvas, ctx) {
@@ -73,7 +76,8 @@ export default function useLiveVisualProduct({ enabled, video, products, scope, 
     const context = canvas.getContext('2d');
     const colors = small.getContext('2d', { willReadFrequently: true });
     let encode = null, reader = null, catalog = null, refs = [], todo = [], saver = null;
-    let timer, marker, lastFrameAt, backfillTurn = false, frameCount = 0, text = '', candidates = [], activeIds = new Set(), catalogOf = null;
+    let timer, marker, lastFrameAt, backfillTurn = false, frameCount = 0, text = '', textRead = 0, visualHit = false, candidates = [], activeIds = new Set(), catalogOf = null;
+    let modelState = 'none', readerState = 'loading';
     const later = (delay = 120) => { if (active()) timer = setTimeout(loop, delay); };
     const report = () => { if (catalog) setCoverage(visualCoverage(catalog, refs.filter(ref => ref.vector).length)); };
 
@@ -86,6 +90,7 @@ export default function useLiveVisualProduct({ enabled, video, products, scope, 
 
     // Satu foto katalog per giliran: tidak menghambat kamera, berlanjut saat kasir sedang memilih saran.
     async function backfillStep() {
+      if (!encode) return false;
       const ref = todo.shift();
       if (!ref) return false;
       try {
@@ -124,10 +129,14 @@ export default function useLiveVisualProduct({ enabled, video, products, scope, 
         canvas.height = Math.round(box.height * scale);
         context.drawImage(video, box.x, box.y, box.width, box.height, 0, 0, canvas.width, canvas.height);
         const signature = sampleColors(canvas, small, colors);
-        const query = await encode(framePixels(canvas));
-        if (reader && frameCount % OCR_EVERY === 0) {
-          const { area, profile } = quickOcrRegion(canvas.width, canvas.height, frameCount / OCR_EVERY);
+        const vectorsReady = encode && refs.some(ref => ref.vector);
+        const query = vectorsReady ? await encode(framePixels(canvas)) : null;
+        // Belum ada foto / model belum siap: tulisan dibaca setiap bingkai. Gambar belum mengenali apa pun: tiap bingkai ke-2.
+        // Gambar sudah mengenali: tiap bingkai ke-3 (hanya pelengkap pembeda varian/ukuran).
+        if (reader && (!vectorsReady || frameCount % (visualHit ? OCR_EVERY : 2) === 0)) {
+          const { area, profile } = quickOcrRegion(canvas.width, canvas.height, textRead);
           text = await reader.read(canvas, area, { profile }).catch(() => '');
+          textRead++;
           setLastRead(String(text || '').replace(/\s+/g, ' ').trim().slice(0, 160));
         }
         frameCount++;
@@ -135,7 +144,8 @@ export default function useLiveVisualProduct({ enabled, video, products, scope, 
         if (paused.current || document.visibilityState === 'hidden') { later(); return; }
         syncProducts();
         const result = rankVisualCandidates({ products: candidates, scores: searchVisualIndex(query, refs, activeIds), text });
-        const stable = state.stability.accept(result);
+        visualHit = result.choices.some(choice => choice.visualScore != null && !choice.byName);
+        const stable = state.stability.accept(result, textRead);
         const accepted = stable ? state.gate.evaluate({ kind: 'suggestions', choices: result.choices }, signature, marker) : null;
         const dismissed = state.dismissed && signature && visualDistance(state.dismissed, signature) <= .24;
         if (!dismissed) state.dismissed = null;
@@ -144,9 +154,10 @@ export default function useLiveVisualProduct({ enabled, video, products, scope, 
           latest.current.onDetect?.({ ...accepted, sure: result.sure });
         }
         setStatus(state.pending ? 'Periksa pilihan produk.' : result.choices.length ? 'Tahan sebentar, sedang memastikan barangnya.' : 'Arahkan bagian depan kemasan ke kotak.');
-        publish({ engine: 'ready', frameCount, frameRate: fps, latencyMs: Math.round(performance.now() - start), text: text.slice(0, 160),
+        publish({ engine: 'ready', model: modelState, reader: readerState, frameCount, frameRate: fps, latencyMs: Math.round(performance.now() - start), text: text.slice(0, 160),
           margin: +result.margin.toFixed(3), sure: result.sure,
-          top5: result.top.map(row => ({ name: row.product.name, visual: +row.visualScore.toFixed(3), score: +row.score.toFixed(3) })) });
+          top5: result.top.map(row => ({ name: row.product.name, visual: +row.visualScore.toFixed(3), score: +row.score.toFixed(3) })),
+          names: result.choices.filter(choice => choice.byName).map(choice => choice.product.name) });
       } catch (error) {
         if (!active()) return;
         publish({ engine: 'error', failure: 'frame', error: error?.message || String(error) });
@@ -156,41 +167,71 @@ export default function useLiveVisualProduct({ enabled, video, products, scope, 
       later();
     }
 
+    function fail(message) {
+      publish({ engine: 'error', failure: 'load', model: modelState, reader: readerState });
+      setStatus(message);
+    }
+
     (async () => {
       if (!context || !colors) { publish({ engine: 'error', failure: 'canvas' }); return; }
       publish({ engine: 'loading' });
       setStatus('Menyiapkan pengenal kemasan…');
-      // Katalog, model gambar, dan pembaca tulisan disiapkan bersamaan; pembaca tulisan boleh gagal.
+      let started = false;
+      const start = () => { if (!started && active()) { started = true; later(0); } };
+      // Pembaca tulisan: cukup ini saja sudah bisa mengenali barang dari NAMA di katalog.
       const textReader = createLiveTextReader({ signal }).then(result => {
         if (!active()) { result.terminate(); return; }
         reader = result;
-      }).catch(() => publish({ ocr: 'unavailable' }));
+        readerState = 'ready';
+        start();
+      }).catch(() => { readerState = 'error'; publish({ ocr: 'unavailable' }); });
+      // Katalog foto; gagal (mis. offline tanpa salinan) = lanjut dengan tulisan saja.
       try {
-        const worker = openVisualWorker(signal, percent => {
-          if (!active()) return;
-          publish({ download: percent });
-          setStatus('Mengunduh pengenal kemasan (sekali saja)… ' + percent + '%');
-        });
-        const [loaded] = await Promise.all([loadVisualCatalog(scope, account), worker(null)]);
-        if (!active()) return;
-        encode = worker;
-        catalog = loaded;
-        refs = loaded.refs.map(ref => ({ ...ref }));
-        // Foto barang yang belum punya sidik jari sama sekali didahulukan, baru foto tambahan.
-        const covered = new Set(refs.filter(ref => ref.vector).flatMap(ref => ref.products));
-        todo = refs.filter(ref => !ref.vector).sort((a, b) =>
-          Number(a.products.some(id => covered.has(id))) - Number(b.products.some(id => covered.has(id))));
-        saver = createVectorSaver(scope);
-        report();
-        publish({ engine: 'ready', refs: refs.length, vectors: refs.length - todo.length });
-        setStatus('Arahkan bagian depan kemasan ke kotak.');
-        later(0);
+        catalog = await loadVisualCatalog(scope, account);
       } catch (error) {
-        if (!active()) return;
-        publish({ engine: 'error', failure: 'load', error: error?.message || String(error) });
-        setStatus('Pengenal kemasan belum bisa dimuat. Periksa internet lalu ketuk Muat ulang pengenalan.');
+        publish({ catalogError: error?.message || String(error) });
+        catalog = null;
+      }
+      if (!active()) return;
+      refs = (catalog?.refs || []).map(ref => ({ ...ref }));
+      report();
+      if (refs.length) {
+        // Model gambar hanya diunduh bila ada foto katalog. Selama diunduh, pengenalan lewat nama sudah berjalan.
+        modelState = 'loading';
+        try {
+          const worker = openVisualWorker(signal, percent => {
+            if (!active()) return;
+            publish({ download: percent });
+            if (!reader) setStatus('Mengunduh pengenal kemasan (sekali saja)… ' + percent + '%');
+          });
+          await worker(null);
+          if (!active()) return;
+          encode = worker;
+          modelState = 'ready';
+          // Foto barang yang belum punya sidik jari sama sekali didahulukan, baru foto tambahan.
+          const covered = new Set(refs.filter(ref => ref.vector).flatMap(ref => ref.products));
+          todo = refs.filter(ref => !ref.vector).sort((a, b) =>
+            Number(a.products.some(id => covered.has(id))) - Number(b.products.some(id => covered.has(id))));
+          saver = createVectorSaver(scope);
+          publish({ refs: refs.length, vectors: refs.length - todo.length });
+          start();
+        } catch (error) {
+          if (!active()) return;
+          modelState = 'error';
+          publish({ modelError: error?.message || String(error) });
+        }
       }
       await textReader;
+      if (!active()) return;
+      if (!encode && !reader) {
+        fail(refs.length
+          ? 'Pengenal kemasan belum bisa dimuat. Periksa internet lalu ketuk Muat ulang pengenalan.'
+          : 'Pembaca tulisan kemasan belum bisa dimuat. Periksa internet lalu ketuk Muat ulang pengenalan.');
+        return;
+      }
+      publish({ engine: 'ready', model: modelState, reader: readerState });
+      if (!started) start();
+      setStatus('Arahkan bagian depan kemasan ke kotak.');
     })();
 
     return () => {
