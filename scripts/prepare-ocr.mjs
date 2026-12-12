@@ -13,3 +13,9 @@ const files = {
 
 await mkdir(assets, { recursive: true });
 await Promise.all(Object.entries(files).map(([name, source]) => copyFile(new URL(source, modules), new URL(name, assets))));
+
+// Kasir › Visual: runtime ONNX (WASM) dari pustaka model yang dikunci, disajikan dari origin aplikasi.
+const visualRuntime = new URL('../public/visual-runtime-3.8.1/', import.meta.url);
+await mkdir(visualRuntime, { recursive: true });
+await Promise.all(['ort-wasm-simd-threaded.jsep.mjs', 'ort-wasm-simd-threaded.jsep.wasm'].map((file) =>
+  copyFile(new URL('@huggingface/transformers/dist/' + file, modules), new URL(file, visualRuntime))));

@@ -54,7 +54,7 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   if (u.pathname.startsWith('/api/')) return;
-  if (u.pathname.startsWith('/_next/static/') || /^\/(icon|apple-icon|badge)[^/]*\.png$|^\/manifest\.webmanifest$/.test(u.pathname)) { e.respondWith(cacheFirst(r)); return; }
+  if (u.pathname.startsWith('/_next/static/') || u.pathname.startsWith('/visual-runtime-') || /^\/(icon|apple-icon|badge)[^/]*\.png$|^\/manifest\.webmanifest$/.test(u.pathname)) { e.respondWith(cacheFirst(r)); return; }
   if (r.mode === 'navigate') e.respondWith(page(r, u));
   // selain itu (data halaman Next, gambar unggahan, dll.) langsung ke jaringan
 });

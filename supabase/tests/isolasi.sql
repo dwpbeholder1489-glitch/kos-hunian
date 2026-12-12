@@ -30,6 +30,8 @@ begin
   for t in select * from (values
       ('retail_report', format('select public.retail_report(%L, current_date - 30, current_date)', k)),
       ('biz_search', format('select public.biz_search(%L, %L, array[''penjualan'',''kasbon'',''stok_habis'',''tagihan''])', k, 'a')),
+      ('visual_catalog', format('select public.visual_catalog(%L, ''dino-test'')', k)),
+      ('visual_vector_save', format('select public.visual_vector_save(%L, ''dino-test'', 384, ''[]'')', k)),
       ('fund_overview', format('select public.fund_overview(%L)', k)),
       ('fund_history', format('select public.fund_history(%L, current_date - 30, current_date)', k)),
       ('fund_outflows', format('select public.fund_outflows(%L, current_date - 30, current_date)', k)),

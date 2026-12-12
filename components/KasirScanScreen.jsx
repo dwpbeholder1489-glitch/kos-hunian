@@ -362,7 +362,7 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
 
       <div className={css.body}>
         {registerWarning && <div className="notice" role="status">{registerWarning}</div>}
-        {mode==='visual'&&preview&&visual.diagnostics.ocr==='error'&&
+        {mode==='visual'&&preview&&visual.diagnostics.engine==='error'&&
           <button className="sm ghost" type="button" onClick={visual.retry}>Muat ulang pengenalan</button>}
         {mode==='visual'&&scannerDebug&&<details className={css.card}>
           <summary>Diagnostik pemindai visual</summary>
@@ -379,10 +379,14 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
           onDismiss={()=>{visual.clear?.();setVisualChoices(null);}} />}
         {mode==='visual'&&!found&&!visualChoices&&<div className={css.card + ' ' + css.empty}>
           <b>Belum ada produk dikenali</b>
-          <span>Arahkan bagian depan satu kemasan ke kotak hijau. Tahan sejenak di tempat terang.</span>
-          {visual.lastRead!==null&&visual.lastRead!==undefined&&<span className={css.visualEvidence}>
-            {visual.lastRead ? 'Tulisan terbaca: “'+visual.lastRead+'”' : 'Kamera aktif, tetapi tulisan belum terbaca.'}
+          <span>Arahkan bagian depan satu kemasan ke kotak hijau, tanpa perlu memotret atau mencari barcode. Tahan sejenak di tempat terang.</span>
+          {visual.coverage&&<span className={css.visualEvidence}>
+            {visual.coverage.pending>0
+              ? 'Menyiapkan foto katalog untuk pengenalan: '+visual.coverage.ready+' dari '+visual.coverage.refs+' foto.'
+              : 'Siap mengenali '+visual.coverage.withPhoto+' dari '+visual.coverage.products+' barang berfoto.'}
+            {visual.coverage.withoutPhoto>0&&' '+visual.coverage.withoutPhoto+' barang belum punya foto — hanya dikenali dari tulisan kemasan. Tambahkan foto di Barang & stok.'}
           </span>}
+          {visual.lastRead&&<span className={css.visualEvidence}>{'Tulisan terbaca: “'+visual.lastRead+'”'}</span>}
           <button type="button" onClick={()=>switchMode('barcode')}>Gunakan barcode</button>
           {onManualSearch&&<button type="button" onClick={onManualSearch}>Cari produk manual</button>}
         </div>}
@@ -509,7 +513,7 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
             </span>
           </li>)}
         </ul> : <p className={css.none}>Barang yang dipindai dari layar ini muncul di sini.</p>}
-        {mode==='visual'&&visualTips&&<aside className={css.visualTips}><div><b>Tips Smart Scan</b><small>Gunakan bagian depan kemasan dan pencahayaan yang baik. Angkat produk dari kamera sebelum memindai ulang.</small></div><button type="button" aria-label="Tutup tips" onClick={()=>setVisualTips(false)}>×</button></aside>}
+        {mode==='visual'&&visualTips&&<aside className={css.visualTips}><div><b>Tips Smart Scan</b><small>Cukup arahkan bagian depan kemasan ke kotak di tempat terang. Barang dikenali dari foto produk di katalog, jadi pastikan tiap barang punya foto. Angkat produk dari kamera sebelum memindai barang yang sama lagi.</small></div><button type="button" aria-label="Tutup tips" onClick={()=>setVisualTips(false)}>×</button></aside>}
       </div>
 
       <footer className={css.foot}>
@@ -527,7 +531,7 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
       {opts && <div className={css.optsWrap} onClick={(e) => { if (e.target === e.currentTarget) setOpts(false); }}>
         <div className={css.opts} role="dialog" aria-label="Opsi pemindai">
           <b>Opsi pemindai</b>
-          {mode==='visual'&&<small className={css.note}>Mode Visual menambah barang hanya saat cocok kuat atau saat Bapak memilih hasil. Kamera tidak menyimpan foto.</small>}
+          {mode==='visual'&&<small className={css.note}>Mode Visual mengenali kemasan dari foto produk di katalog. Barang masuk keranjang hanya setelah Anda memilih hasilnya. Kamera tidak menyimpan atau mengirim foto.</small>}
           {mode==='barcode'&&<label className={css.toggle}>
             <input type="checkbox" checked={auto} onChange={(e) => { setAuto(e.target.checked); try { localStorage.setItem(AUTO_KEY, e.target.checked ? '1' : '0'); } catch { /* perangkat menolak penyimpanan */ } }} />
             <span><b>Langsung masuk keranjang</b><small>Barang yang terpindai langsung ditambah 1 tanpa menekan + Keranjang.</small></span>

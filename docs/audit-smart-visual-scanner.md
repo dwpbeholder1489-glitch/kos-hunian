@@ -1,6 +1,30 @@
 # Audit Smart Visual Scanner PRASARA
 
-Mode Visual produksi kemudian disederhanakan menjadi OCR teks dan angka dengan warna dari foto maksimal lima kandidat sebagai pembeda opsional. Pemindaian tidak lagi memuat CLIP atau membangun indeks foto. Temuan dan hasil benchmark di bawah mendokumentasikan implementasi hybrid sebelumnya.
+## Pembaruan 12 Desember 2026 — kenali kemasan dari gambar (model DINOv2-small)
+
+**Masalah (audit 11–12 Des):** mode Visual produksi hanya mencocokkan TULISAN kemasan (OCR); warna dipakai sekadar mengurutkan kandidat yang tulisannya sudah terbaca. Tulisan kecil, miring, mengkilap, atau bergaya artistik = tidak ada saran sama sekali walaupun kemasannya jelas. Pemilik meminta: cukup arahkan kamera ke produk, tanpa barcode dan tanpa memotret.
+
+**Keputusan pemilik:** pengenalan di HP (tanpa biaya per pindaian, tetap jalan saat offline setelah model & katalog termuat, gambar kamera tidak keluar dari HP).
+
+**Pemilihan model** — uji 300 produk ritel nyata dari set RP2K (2 foto referensi + 2 foto uji per produk, 600 foto uji; set ini sulit karena banyak varian satu merek dengan kemasan mirip), satu bingkai, CPU Cloud:
+
+| Model | Unduhan | Benar urutan 1 | Ada di 5 teratas | Waktu/gambar | Catatan |
+| --- | ---: | ---: | ---: | ---: | --- |
+| CLIP ViT-B/32 q8 (percobaan lama) | 89 MB | 38,2% | 55,0% | 16 ms | |
+| MobileCLIP-S0 uint8 | 12 MB | ±35% (sampel 20) | — | 90 ms | versi int8 tidak didukung ONNX Runtime |
+| **DINOv2-small q8 (dipakai)** | **24 MB** | **58,7%** | **76,2%** | **35 ms** | lewat jalur simpan int8 hasilnya sama (352/600) |
+
+Dengan bingkai yang diberi gangguan (miring, latar, blur, terang/gelap) DINOv2: 43,8% / 64,5%.
+
+**Ambang (`VISUAL_RULES`)**: saran bila skor gambar ≥ 0,55 (kandidat dalam selisih 0,06 dari teratas, maks. 5); "paling mungkin" bila ≥ 0,60 dan selisih ≥ 0,05 → 252 dari 289 benar (87%). Barang di luar katalog lolos ±15–19% per bingkai pada ambang itu; ditekan dengan syarat kandidat teratas sama pada 2 bingkai berturut-turut. Tetap WAJIB konfirmasi kasir.
+
+**Arsitektur**: sidik jari foto katalog dihitung sekali (bergiliran oleh HP yang memakai Visual, juga saat kasir sedang memilih saran) lalu disimpan di server (`product_visual_vectors`, int8 384 byte/foto, ±0,5 MB per 1.000 foto) sehingga HP lain tidak menghitung ulang. Foto diganti → dihitung ulang otomatis. OCR berjalan tiap bingkai ke-3 sebagai pelengkap.
+
+**Belum terverifikasi**: kamera fisik di iPhone/Android (Cloud tidak punya kamera), waktu unduh pertama di jaringan seluler (model ±24 MB + runtime ±21 MB tanpa kompresi), akurasi pada katalog toko nyata (foto katalog sering berlatar putih, berbeda dengan bingkai kamera), serta kemasan yang hanya beda ukuran. Ambang perlu ditinjau ulang setelah data uji dari toko nyata tersedia.
+
+---
+
+Catatan lama (11 Des): Mode Visual produksi kemudian disederhanakan menjadi OCR teks dan angka dengan warna dari foto maksimal lima kandidat sebagai pembeda opsional. Pemindaian tidak lagi memuat CLIP atau membangun indeks foto. Temuan dan hasil benchmark di bawah mendokumentasikan implementasi hybrid sebelumnya.
 
 Audit dilakukan pada 11 Desember 2026 terhadap basis commit `32a64e8` pada `main`, proyek Supabase PRASARA yang terhubung, dan perubahan pada workspace ini. Status fitur adalah **kandidat pilot dengan konfirmasi kasir**. Penambahan otomatis belum diaktifkan. Audit produksi menggunakan akses baca dan perubahan kode belum dideploy ke produksi.
 

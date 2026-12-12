@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { rankVisualFrame, inspectVisualFrame } from '../lib/kasir-visual-hybrid.mjs';
-import { normalizeVisualVector, visualCosine } from '../lib/kasir-visual-embedding.mjs';
+import { DIMENSIONS, normalizeVisualVector, visualCosine } from '../lib/kasir-visual-embedding.mjs';
 
 const products = [
   { id:'mint',name:'Sabun Selaras Mint 75 g',variant_label:'Mint',variant_group_id:'selaras' },
@@ -45,11 +45,11 @@ test('earlier evidence and learned scores cannot reintroduce a conflicting or un
 });
 
 test('normalization rejects malformed embeddings and keeps cosine scale', () => {
-  const a = new Float32Array(512);
-  const b = new Float32Array(512);
+  const a = new Float32Array(DIMENSIONS);
+  const b = new Float32Array(DIMENSIONS);
   a[0] = 12;
   b[1] = 5;
-  assert.equal(normalizeVisualVector(new Float32Array(512)),null);
+  assert.equal(normalizeVisualVector(new Float32Array(DIMENSIONS)),null);
   assert.equal(normalizeVisualVector([2,3]),null);
   assert.equal(visualCosine(normalizeVisualVector(a),normalizeVisualVector(a)),1);
   assert.equal(visualCosine(normalizeVisualVector(a),normalizeVisualVector(b)),0);
