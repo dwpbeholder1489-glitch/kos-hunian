@@ -107,8 +107,41 @@ test('barang TANPA foto dikenali dari nama katalog: satu kata khas (merek) atau 
 test('saran dari nama tidak menimpa gambar: barang berfoto yang gambarnya jauh berbeda tidak disarankan dari kata lemah', () => {
   const far = rankVisualCandidates({ products: shop, text: 'CHITATO', scores: new Map([['chitato', .30]]) });
   assert.deepEqual(far.choices, []);
+  // Tulisan "Pepsodent" menunjuk keluarga nama Pepsodent: gambar kopi yang mirip bukan barang ini.
   const both = rankVisualCandidates({ products: shop, text: 'Pepsodent', scores: new Map([['kopi', .8]]) });
-  assert.deepEqual(both.choices.map(c => c.productId), ['kopi', 'pepsodent']);
+  assert.deepEqual(both.choices.map(c => c.productId), ['pepsodent']);
+});
+
+// Kasus nyata 12 Des 2026: kemasan Good Day Freeze, OCR hanya membaca "GoedDay" (huruf bergaya), sidik jari foto baru 48/538.
+const goodday = [
+  { id: 'gdf', name: 'Good Day Freeze Hazelnut Macchiato 30 g' },
+  { id: 'gdm', name: 'GOOD DAY FREEZE MOCAFRIO' },
+  { id: 'gdc', name: 'Good Day Cappuccino dengan Coklat Granul 25 g' },
+  { id: 'gdv', name: 'Good Day Vanilla Latte 20 g' },
+  { id: 'gtd', name: 'GOOD TIME DOUBLE CHOC 26,5G' },
+  { id: 'top', name: 'TOP WHITE COFFE 3in1' },
+  { id: 'tong', name: 'Tong Tji Jasmine Tea Melati 4 Kantong' },
+  { id: 'racik', name: 'Indofood Racik Bumbu Sayur Sop 20 g' },
+];
+
+test('tulisan merek menyingkirkan tebakan gambar dari merek lain (Good Day bukan Top White)', () => {
+  const scores = new Map([['top', .58], ['tong', .57], ['racik', .56], ['gdv', .52]]);
+  const read = rankVisualCandidates({ products: goodday, text: 'GoedDay) PEEL)', scores });
+  const ids = read.choices.map(c => c.productId);
+  assert.ok(!ids.some(id => ['top', 'tong', 'racik', 'gtd'].includes(id)), ids.join());
+  assert.equal(ids[0], 'gdv');                       // anggota keluarga dengan gambar paling mirip lebih dulu
+  assert.ok(ids.includes('gdf') && ids.includes('gdm'));
+  // Kata lebih banyak terbaca → keluarga menyempit.
+  assert.deepEqual(rankVisualCandidates({ products: goodday, text: 'Good Day Freeze', scores }).choices.map(c => c.productId).sort(), ['gdf', 'gdm']);
+  assert.deepEqual(rankVisualCandidates({ products: goodday, text: 'Good Day Freeze HAZELNUT MACCHIATO', scores }).choices.map(c => c.productId), ['gdf']);
+});
+
+test('sidik jari foto belum lengkap: tebakan yang hanya dari gambar tidak ditampilkan', () => {
+  const scores = new Map([['top', .62], ['tong', .58]]);
+  assert.deepEqual(rankVisualCandidates({ products: goodday, scores, complete: false }).choices, []);
+  assert.deepEqual(rankVisualCandidates({ products: goodday, scores, complete: true }).choices.map(c => c.productId), ['top', 'tong']);
+  // Tulisan tetap bisa menyarankan selama indeks disiapkan.
+  assert.ok(rankVisualCandidates({ products: goodday, scores, complete: false, text: 'Good Day Freeze' }).choices.length > 0);
 });
 
 test('saran dari nama saja perlu dua pembacaan tulisan yang berbeda (bacaan sama tidak dihitung dua kali)', () => {
@@ -124,4 +157,19 @@ test('"Nama lain di kemasan" ikut dicocokkan: tulisan kemasan yang berbeda dari 
   const ids = text => rankVisualCandidates({ products: catalog, text }).choices.map(c => c.productId);
   assert.deepEqual(ids('SOSRO'), ['tehbotol']);
   assert.deepEqual(rankVisualCandidates({ products: shop, text: 'SOSRO' }).choices, []);
+});
+
+test('saran dari gambar menunggu satu pembacaan tulisan sejak kandidat muncul', () => {
+  const gate = createVisualStability(2);
+  const seen = { choices: [{ productId: 'top', visualScore: .6 }] };
+  assert.equal(gate.accept(seen, 3, false), false);     // muncul di bingkai tanpa pembacaan baru
+  assert.equal(gate.waitingRead(3), true);
+  assert.equal(gate.accept(seen, 3, false), false);     // 2 bingkai, tetapi tulisan belum dibaca
+  assert.equal(gate.accept(seen, 4, true), true);       // tulisan sudah dibaca → boleh tampil
+  const fresh = createVisualStability(2);
+  assert.equal(fresh.accept(seen, 7, true), false);
+  assert.equal(fresh.accept(seen, 7, false), true);     // bingkai pertama sudah ikut dibaca
+  const noReader = createVisualStability(2);            // pembaca tulisan gagal dimuat → gambar tetap bisa menyarankan
+  assert.equal(noReader.accept(seen, undefined), false);
+  assert.equal(noReader.accept(seen, undefined), true);
 });

@@ -76,7 +76,7 @@ export default function useLiveVisualProduct({ enabled, video, products, scope, 
     const context = canvas.getContext('2d');
     const colors = small.getContext('2d', { willReadFrequently: true });
     let encode = null, reader = null, catalog = null, refs = [], todo = [], saver = null;
-    let timer, marker, lastFrameAt, backfillTurn = false, frameCount = 0, text = '', textRead = 0, visualHit = false, candidates = [], activeIds = new Set(), catalogOf = null;
+    let timer, marker, lastFrameAt, backfillTurn = false, backfillTick = 0, frameCount = 0, text = '', textRead = 0, visualHit = false, candidates = [], activeIds = new Set(), catalogOf = null;
     let modelState = 'none', readerState = 'loading';
     const later = (delay = 120) => { if (active()) timer = setTimeout(loop, delay); };
     const report = () => { if (catalog) setCoverage(visualCoverage(catalog, refs.filter(ref => ref.vector).length)); };
@@ -111,8 +111,9 @@ export default function useLiveVisualProduct({ enabled, video, products, scope, 
       try {
         const idle = document.visibilityState === 'hidden' || paused.current || video.readyState < 2 || !video.videoWidth;
         const nextMarker = idle ? null : liveVisualFrameMarker(video);
-        // Foto katalog yang belum siap dikerjakan bergiliran dengan bingkai kamera (1 : 1), dan terus saat kamera diam.
-        backfillTurn = !backfillTurn;
+        // Foto katalog yang belum siap dikerjakan bergiliran dengan bingkai kamera (2 foto : 1 bingkai — selama belum lengkap,
+        // tebakan gambar belum dipakai dan bingkai kamera hanya untuk membaca tulisan), dan terus saat kamera diam.
+        backfillTurn = (backfillTick = (backfillTick + 1) % 3) !== 0;
         if (idle || !nextMarker || marker === nextMarker || (backfillTurn && todo.length)) {
           if (!(await backfillStep())) later(idle ? 220 : 160);
           else later(0);
@@ -133,19 +134,24 @@ export default function useLiveVisualProduct({ enabled, video, products, scope, 
         const query = vectorsReady ? await encode(framePixels(canvas)) : null;
         // Belum ada foto / model belum siap: tulisan dibaca setiap bingkai. Gambar belum mengenali apa pun: tiap bingkai ke-2.
         // Gambar sudah mengenali: tiap bingkai ke-3 (hanya pelengkap pembeda varian/ukuran).
-        if (reader && (!vectorsReady || frameCount % (visualHit ? OCR_EVERY : 2) === 0)) {
+        const mustRead = state.stability.waitingRead(textRead);
+        let fresh = false;
+        if (reader && (mustRead || !vectorsReady || frameCount % (visualHit ? OCR_EVERY : 2) === 0)) {
           const { area, profile } = quickOcrRegion(canvas.width, canvas.height, textRead);
           text = await reader.read(canvas, area, { profile }).catch(() => '');
           textRead++;
+          fresh = true;
           setLastRead(String(text || '').replace(/\s+/g, ' ').trim().slice(0, 160));
         }
         frameCount++;
         if (!active()) return;
         if (paused.current || document.visibilityState === 'hidden') { later(); return; }
         syncProducts();
-        const result = rankVisualCandidates({ products: candidates, scores: searchVisualIndex(query, refs, activeIds), text });
+        // Sidik jari semua foto katalog sudah ada (foto yang gagal dihitung dilewati)? Belum → tebakan gambar saja tidak ditampilkan.
+        const complete = refs.every(ref => ref.vector || ref.failed);
+        const result = rankVisualCandidates({ products: candidates, scores: searchVisualIndex(query, refs, activeIds), text, complete });
         visualHit = result.choices.some(choice => choice.visualScore != null && !choice.byName);
-        const stable = state.stability.accept(result, textRead);
+        const stable = state.stability.accept(result, reader ? textRead : undefined, fresh);
         const accepted = stable ? state.gate.evaluate({ kind: 'suggestions', choices: result.choices }, signature, marker) : null;
         const dismissed = state.dismissed && signature && visualDistance(state.dismissed, signature) <= .24;
         if (!dismissed) state.dismissed = null;
