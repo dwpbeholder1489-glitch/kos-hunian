@@ -7,6 +7,7 @@ import { supabase } from '@/lib/supabase';
 import { notifSignOut } from '@/lib/notif';
 import { useKos } from '@/components/KosProvider';
 import ThemeSwitch from '@/components/ThemeSwitch';
+import RenderStudioLink from '@/components/RenderStudioAccess';
 import NavIcon from '@/components/NavIcon';
 import { typeOf, roleOf, ROLES, homeOf, canArea, isDraft, SETUP_STATUS } from '@/lib/business';
 import { planOf, PLANS } from '@/lib/plan';
@@ -48,6 +49,7 @@ export default function Akun() {
       </section>
       <section className="panel"><ThemeSwitch /><span className="small muted">Terang adalah tampilan bawaan. Pilihan ini hanya untuk HP/perangkat ini.</span></section>
       <div className="modlist">
+        <RenderStudioLink />
         <Link href="/bantuan" className="modrow"><span className="modic"><NavIcon name="/bantuan" /></span><span className="t"><b>Pusat bantuan</b><small>Panduan, tanya jawab, tiket bantuan</small></span></Link>
         <Link href="/panduan" className="modrow"><span className="modic"><NavIcon name="/catatan" /></span><span className="t"><b>Panduan bergambar</b><small>Langkah demi langkah semua menu</small></span></Link>
       </div>
