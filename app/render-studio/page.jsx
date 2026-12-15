@@ -2,6 +2,7 @@
 import {useEffect,useRef,useState} from 'react';
 import Link from 'next/link';
 import {useRenderAccess} from '@/components/RenderStudioAccess';
+import {parse} from '@/lib/render-blueprint.mjs';
 
 const EXAMPLE={title:'Animasi contoh',width:720,height:1280,fps:30,scenes:[
  {duration:4,background:'#123c30',layers:[
@@ -17,20 +18,6 @@ const num=(v,d=0)=>typeof v==='number'&&Number.isFinite(v)?v:d;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const ease=x=>1-Math.pow(1-clamp(x,0,1),3);
 const color=(v,d)=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v)?v:d;
-function parse(raw){
- if(raw.length>250000)throw Error('Blueprint terlalu besar (maks. 250.000 karakter).');
- const p=JSON.parse(raw);
- if(!p || ![480,720,1080,1280,1920].includes(p.width)||![480,720,1080,1280,1920].includes(p.height)||p.width*p.height>2073600||![24,30].includes(p.fps))throw Error('Resolusi harus 480–1920 px, maksimal Full HD; FPS 24 atau 30.');
- if(!Array.isArray(p.scenes)||!p.scenes.length||p.scenes.length>30)throw Error('Gunakan 1–30 scene.');
- let total=0;
- for(const s of p.scenes){
-  if(!s||typeof s.duration!=='number'||!Number.isFinite(s.duration)||s.duration<0.5||s.duration>60||!Array.isArray(s.layers)||s.layers.length>100)throw Error('Scene: durasi 0,5–60 detik, maksimal 100 layer.');
-  total+=s.duration;
-  for(const l of s.layers)if(!l||!['text','rect','circle','line'].includes(l.type))throw Error('Layer yang didukung: text, rect, circle, line.');
- }
- if(total>60)throw Error('Durasi total maksimal 60 detik.');
- return {...p,total};
-}
 function draw(canvas,p,time){
  const ctx=canvas.getContext('2d');let t=Math.max(0,Math.min(time,p.total-0.0001)),s=p.scenes[0];
  for(const scene of p.scenes){s=scene;if(t<scene.duration)break;t-=scene.duration;}
@@ -93,7 +80,7 @@ function Studio({account}){
  return <div className="stack" style={{maxWidth:1050,margin:'0 auto'}}>
   <section className="panel"><div className="row between"><h2>Render Studio Pribadi</h2><span className="chip good">0 token AI</span></div><p className="small muted">Mesin animasi 2D lokal. File video dibuat di perangkat ini, bukan di server PRASARA.</p><Link href="/akun">← Kembali ke Akun</Link></section>
   <section className="panel" style={{alignItems:'center'}}><canvas ref={canvas} width={project.width} height={project.height} style={{display:'block',width:'auto',maxWidth:'100%',maxHeight:'48vh',height:'auto',background:'#112820',borderRadius:12}}/><span className="small muted">{project.width} × {project.height} · {project.fps} FPS · {(project.total||0).toFixed(1)} detik</span><div className="row" style={{flexWrap:'wrap'}}><button className="ghost" disabled={busy} onClick={preview}>▶ Pratinjau</button><button className="primary" disabled={busy} onClick={render}>Render video</button>{busy&&<button className="ghost danger" onClick={()=>stop.current?.()}>Batalkan</button>}</div>{busy&&<><progress value={progress} max="100" style={{width:'100%'}}/><span className="small">Rendering {progress}% — jangan tutup atau pindah tab.</span></>}{output&&<><video controls playsInline src={output.url} style={{maxWidth:'100%',maxHeight:'42vh'}}/><button className="primary" onClick={()=>download(output.blob,'prasara-render.'+output.ext)}>Unduh {output.ext.toUpperCase()}</button></>}{error&&<p role="alert" className="notice">{error}</p>}</section>
-  <section className="panel"><h3>Production Blueprint</h3><p className="small muted">Tempel JSON dari GPT/Claude atau impor file. Hanya data scene, tidak menjalankan JavaScript bebas.</p><textarea aria-label="Blueprint JSON" value={raw} disabled={busy} spellCheck={false} onChange={e=>{setRaw(e.target.value);setReady(false);}} rows={15} style={{width:'100%',fontFamily:'monospace',fontSize:13,boxSizing:'border-box'}}/><input ref={file} type="file" accept=".json,application/json" hidden onChange={async e=>{const f=e.target.files?.[0];e.target.value='';if(f){if(f.size>1000000){setError('File terlalu besar.');return;}setRaw(await f.text());setReady(false);}}}/><div className="row" style={{flexWrap:'wrap'}}><button className="ghost" disabled={busy} onClick={()=>file.current?.click()}>Impor JSON</button><button className="ghost" disabled={busy} onClick={()=>{try{validate();}catch(e){setError(e.message);}}}>Validasi & simpan lokal</button><button className="ghost" disabled={busy} onClick={()=>download(new Blob([raw],{type:'application/json'}),'blueprint.json')}>Ekspor JSON</button><button className="ghost" disabled={busy} onClick={()=>{setRaw(sample);setReady(false);}}>Contoh</button></div>{ready&&<p className="small">Blueprint valid.</p>}<details><summary>Format blueprint</summary><p>Scene: duration, background, layers. Layer: type text / rect / circle / line, x/y, color, text/size, w/h/r, fromX/fromY/fromScale, motion, fade, delay, rotation, opacity. Durasi total 60 detik, maksimal Full HD, 24/30 FPS. Ekspor MP4 bila encoder mendukung, selain itu WebM. Belum mendukung audio, HTML bebas atau Remotion.</p></details></section>
+  <section className="panel"><h3>Production Blueprint</h3><p className="small muted">Tempel JSON dari GPT/Claude atau impor file. Hanya data scene, tidak menjalankan JavaScript bebas.</p><textarea aria-label="Blueprint JSON" value={raw} disabled={busy} spellCheck={false} onChange={e=>{setRaw(e.target.value);setReady(false);}} rows={15} style={{width:'100%',fontFamily:'monospace',fontSize:13,boxSizing:'border-box'}}/><input ref={file} type="file" accept=".json,application/json" hidden onChange={async e=>{const f=e.target.files?.[0];e.target.value='';if(f){if(f.size>2000000){setError('File terlalu besar.');return;}setRaw(await f.text());setReady(false);}}}/><div className="row" style={{flexWrap:'wrap'}}><button className="ghost" disabled={busy} onClick={()=>file.current?.click()}>Impor JSON</button><button className="ghost" disabled={busy} onClick={()=>{try{validate();}catch(e){setError(e.message);}}}>Validasi & simpan lokal</button><button className="ghost" disabled={busy} onClick={()=>download(new Blob([raw],{type:'application/json'}),'blueprint.json')}>Ekspor JSON</button><button className="ghost" disabled={busy} onClick={()=>{setRaw(sample);setReady(false);}}>Contoh</button></div>{ready&&<p className="small">Blueprint valid.</p>}<details><summary>Format blueprint</summary><p>Scene: duration, background, layers. Layer: type text / rect / circle / line, x/y, color, text/size, w/h/r, fromX/fromY/fromScale, motion, fade, delay, rotation, opacity. Durasi total 180 detik, hingga 60 scene dan 150 layer per scene (maks. 60 detik per scene), Full HD, 24/30 FPS. Untuk HP, mulai dengan 720 × 1280 agar penggunaan memori lebih ringan. Ekspor MP4 bila encoder mendukung, selain itu WebM. Belum mendukung audio, HTML bebas atau Remotion.</p></details></section>
  </div>;
 }
 export default function RenderStudioPage(){
