@@ -1,0 +1,27 @@
+name: Render Motion Engine
+on:
+  pull_request:
+    paths:
+      - 'lib/render-motion.mjs'
+      - 'lib/render-3d.js'
+      - 'components/RenderStudio3D.jsx'
+      - 'tests/render-motion.test.mjs'
+      - '.github/workflows/render-motion.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'lib/render-motion.mjs'
+      - 'lib/render-3d.js'
+      - 'components/RenderStudio3D.jsx'
+      - 'tests/render-motion.test.mjs'
+      - '.github/workflows/render-motion.yml'
+permissions:
+  contents: read
+jobs:
+  motion:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: node --test tests/render-motion.test.mjs
