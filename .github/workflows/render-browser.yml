@@ -34,8 +34,22 @@ jobs:
           import {packProject,unpackProject} from './lib/render-project.mjs';
           import {saveProject,loadProject,listProjects,deleteProject} from './lib/render-project-store.js';
           import {Input,BlobSource,ALL_FORMATS} from 'mediabunny';
+          import React from 'react';
+          import {createRoot} from 'react-dom/client';
+          import RenderStudio3D from './components/RenderStudio3D.jsx';
           function assert(x,m){if(!x)throw Error(m);}
           window.runSmoke=async()=>{
+            const host=document.createElement('div');document.body.append(host);
+            const root=createRoot(host);
+            try{
+              root.render(React.createElement(RenderStudio3D,{account:'smoke-test',onBack:()=>{}}));
+              for(let i=0;i<50&&!host.querySelector('canvas');i++)await new Promise(r=>setTimeout(r,50));
+              assert(host.querySelector('canvas'),'3D editor failed to mount');
+              assert(host.textContent.includes('Render Studio 3D'),'3D title missing');
+              assert(host.textContent.includes('Kontrak data'),'blueprint contract missing');
+              assert(host.textContent.includes('motionTrack [{time, action, blend}]'),'blueprint help must render as literal text');
+            }finally{root.unmount();host.remove();}
+
             const p=parse3D(JSON.stringify({version:1,width:480,height:480,fps:24,scenes:[
               {duration:.5,background:'#b8c9c1',camera:{from:[3,2,5],target:[0,.8,0]},objects:[{type:'character',motion:'walk',to:[.2,0,0],lipSync:{asset:'tone.wav'},expressions:[{time:.1,value:'happy',blend:.1}]},{type:'box',position:[0,-.2,0],size:[5,.4,5],color:'#bca07b'}]},
               {duration:.5,background:'#e5d9c1',lighting:{preset:'studio'},effects:{bloom:.1,vignette:.2},objects:[{type:'sphere',position:[0,.6,0],color:'#b9864e',metalness:.3}]}
@@ -74,7 +88,7 @@ jobs:
             return {format:result.ext,bytes:result.blob.size,frames:result.frames,metadata:q.meta,projectRoundtrip:true,audioTrack:true};
           };
           JS
-          /tmp/prasara-qa/node_modules/.bin/esbuild .render-browser-test.mjs --bundle --format=iife --platform=browser --outfile=/tmp/prasara-qa/render-smoke.js
+          /tmp/prasara-qa/node_modules/.bin/esbuild .render-browser-test.mjs --bundle --format=iife --platform=browser --jsx=automatic --alias:@=./ --outfile=/tmp/prasara-qa/render-smoke.js
           node --input-type=module <<'JS'
           import http from 'node:http';
           import fs from 'node:fs';
