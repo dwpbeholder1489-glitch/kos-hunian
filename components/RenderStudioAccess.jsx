@@ -13,7 +13,7 @@ export function useRenderAccess(){
     let live=true, seq=0;
     const check=async(session)=>{
       const n=++seq;
-      if(live) setState({status:'loading'});
+      if(live) setState(prev=>prev.status==='allowed'&&prev.user===session?.user?.id?prev:{status:'loading'});
       try {
         const ok=await renderAccess(session?.access_token);
         if(live && n===seq) setState({status:ok?'allowed':'denied',user:ok?session.user.id:null});
