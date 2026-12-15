@@ -1,0 +1,97 @@
+name: Render Studio Browser Smoke
+on:
+  pull_request:
+    paths:
+      - 'lib/render-*.js'
+      - 'lib/render-*.mjs'
+      - 'components/RenderStudio3D.jsx'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/render-browser.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: npm ci --no-audit --no-fund
+      - name: Install pinned test-only tools
+        run: |
+          npm install --prefix /tmp/prasara-qa --no-save --no-audit --no-fund esbuild@0.25.12 playwright@1.56.1
+          /tmp/prasara-qa/node_modules/.bin/playwright install --with-deps chromium
+      - name: Render and decode a real video with local audio
+        run: |
+          cat > .render-browser-test.mjs <<'JS'
+          import {parse3D,createRenderer} from './lib/render-3d.js';
+          import {renderFrames} from './lib/render-offline.js';
+          import {makeRenderControl} from './lib/render-frame-plan.mjs';
+          import {probeVideo} from './lib/render-quality-browser.js';
+          import {packProject,unpackProject} from './lib/render-project.mjs';
+          import {saveProject,loadProject,listProjects,deleteProject} from './lib/render-project-store.js';
+          import {Input,BlobSource,ALL_FORMATS} from 'mediabunny';
+          function assert(x,m){if(!x)throw Error(m);}
+          window.runSmoke=async()=>{
+            const p=parse3D(JSON.stringify({version:1,width:480,height:480,fps:24,scenes:[
+              {duration:.5,background:'#b8c9c1',camera:{from:[3,2,5],target:[0,.8,0]},objects:[{type:'character',motion:'walk',to:[.2,0,0],lipSync:{asset:'tone.wav'},expressions:[{time:.1,value:'happy',blend:.1}]},{type:'box',position:[0,-.2,0],size:[5,.4,5],color:'#bca07b'}]},
+              {duration:.5,background:'#e5d9c1',lighting:{preset:'studio'},effects:{bloom:.1,vignette:.2},objects:[{type:'sphere',position:[0,.6,0],color:'#b9864e',metalness:.3}]}
+            ],audio:[{asset:'tone.wav',role:'voice',start:0,duration:1,volume:.5}]}));
+            const ctx=new OfflineAudioContext(1,48000,48000),buffer=ctx.createBuffer(1,48000,48000),samples=buffer.getChannelData(0);
+            for(let i=0;i<samples.length;i++)samples[i]=.15*Math.sin(2*Math.PI*440*i/48000);
+            const buffers=new Map([['tone.wav',buffer]]);
+            const canvas=document.createElement('canvas');document.body.append(canvas);
+            const renderer=createRenderer(canvas,p,new Map(),'medium',buffers);
+            let result;
+            try {
+              renderer.draw(0);renderer.draw(.7);renderer.draw(.1);
+              const gl=canvas.getContext('webgl2'),pixels=new Uint8Array(4);
+              gl.readPixels(240,240,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+              assert(pixels[3]>0,'GPU produced no pixel');
+              result=await renderFrames({canvas,p,renderer,quality:'medium',buffers,control:makeRenderControl()});
+            }finally{renderer.dispose();}
+            assert(result.frames===24,'incorrect frame count');
+            assert(result.blob.size>1000,'empty encoded video');
+            const input=new Input({source:new BlobSource(result.blob),formats:ALL_FORMATS});
+            try{
+              assert((await input.getVideoTracks()).length===1,'video track missing');
+              assert((await input.getAudioTracks()).length===1,'audio track missing');
+            }finally{input.dispose();}
+            const q=await probeVideo(result.blob,p);
+            assert(q.ok,'decode verification: '+JSON.stringify(q));
+            const file=new File(['local test asset'],'tone.wav',{type:'audio/wav'});
+            const packageBlob=packProject({title:'Browser smoke',raw:JSON.stringify(p),quality:'medium',files:[{kind:'audio',file}]});
+            await saveProject('test-account','test-project','Browser smoke',packageBlob);
+            try{
+              assert((await listProjects('test-account')).length===1,'local library missing project');
+              assert((await listProjects('other-account')).length===0,'project index leaked to other account');
+              const stored=await loadProject('test-account','test-project'),restored=await unpackProject(stored.blob);
+              assert(await restored.files[0].file.text()==='local test asset','asset roundtrip failed');
+            }finally{await deleteProject('test-account','test-project');}
+            return {format:result.ext,bytes:result.blob.size,frames:result.frames,metadata:q.meta,projectRoundtrip:true,audioTrack:true};
+          };
+          JS
+          /tmp/prasara-qa/node_modules/.bin/esbuild .render-browser-test.mjs --bundle --format=iife --platform=browser --outfile=/tmp/prasara-qa/render-smoke.js
+          node --input-type=module <<'JS'
+          import http from 'node:http';
+          import fs from 'node:fs';
+          import { chromium } from '/tmp/prasara-qa/node_modules/playwright/index.mjs';
+          const script=fs.readFileSync('/tmp/prasara-qa/render-smoke.js');
+          const server=http.createServer((req,res)=>{
+            if(req.url==='/render-smoke.js'){res.writeHead(200,{'Content-Type':'application/javascript'});res.end(script);}
+            else{res.writeHead(200,{'Content-Type':'text/html'});res.end('<!doctype html><html><body><script src="/render-smoke.js"></script></body></html>');}
+          });
+          await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+          let browser;
+          try{
+            browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--autoplay-policy=no-user-gesture-required']});
+            const page=await browser.newPage();
+            page.on('pageerror',e=>console.error('Browser error:',e.message));
+            await page.goto('http://127.0.0.1:'+server.address().port);
+            const result=await page.evaluate(()=>window.runSmoke());
+            console.log('RENDER_BROWSER_SMOKE_OK',JSON.stringify(result));
+          }finally{await browser?.close();server.close();}
+          JS
