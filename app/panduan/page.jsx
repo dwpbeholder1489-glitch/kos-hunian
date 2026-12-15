@@ -1446,7 +1446,7 @@ export default function Panduan() {
           </section>
         ))}
 
-        <section className="g-note" id="render-studio-pribadi"><h3>Alat pribadi (akses khusus)</h3><ol><li>Jika akun diberi izin khusus, buka Akun → Render Studio Pribadi.</li><li>Impor JSON animasi 2D (maksimal 180 detik per proyek), validasi dan pratinjau.</li><li>Render dengan tab tetap aktif, kemudian unduh video sesuai format yang didukung browser.</li></ol><p>Render berjalan di perangkat, tanpa API AI. Fitur ini tidak termasuk paket bisnis umum.</p></section>
+        <section className="g-note" id="render-studio-pribadi"><h3>Alat pribadi (akses khusus)</h3><ol><li>Jika akun diberi izin khusus, buka Akun → Render Studio Pribadi.</li><li>Pilih animasi 2D atau mode 3D WebGL; impor JSON (maksimal 180 detik per proyek), validasi dan pratinjau. Mode 3D mendukung GLB lokal, PBR dan klip animasi. Hasil real-time bergantung pada GPU; belum ada render offline, audio, IK atau Blender.</li><li>Render dengan tab tetap aktif, kemudian unduh video sesuai format yang didukung browser.</li></ol><p>Render berjalan di perangkat, tanpa API AI. Fitur ini tidak termasuk paket bisnis umum.</p></section>
         <div className="g-gold" style={{ marginTop: 20 }}>
           <h3 style={{ color: 'var(--brand-2)', fontSize: 18 }}>Lima aturan agar angkanya akurat</h3>
           <ol>{RULES.map((r, i) => <li key={r}><b>{i + 1}</b><span>{r}</span></li>)}</ol>

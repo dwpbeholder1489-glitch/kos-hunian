@@ -1,6 +1,8 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
+const RenderStudio3D = dynamic(() => import('@/components/RenderStudio3D'), {ssr:false,loading:()=> <p role="status">Memuat mesin 3D…</p>});
 import {useRenderAccess} from '@/components/RenderStudioAccess';
 import {parse} from '@/lib/render-blueprint.mjs';
 
@@ -38,7 +40,7 @@ function draw(canvas,p,time){
  }
 }
 function download(blob,name){const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);}
-function Studio({account}){
+function Studio({account,on3D}){
  const [raw,setRaw]=useState(sample),[project,setProject]=useState(EXAMPLE),[ready,setReady]=useState(false),[error,setError]=useState(''),[busy,setBusy]=useState(false),[progress,setProgress]=useState(0),[output,setOutput]=useState(null);
  const canvas=useRef(null),stop=useRef(null),run=useRef(null),file=useRef(null);
  useEffect(()=>{try{setRaw(localStorage.getItem('prasara.render.'+account)||sample);}catch{}},[account]);
@@ -78,14 +80,15 @@ function Studio({account}){
   }catch(e){cancelled=true;cleanup();setBusy(false);setError('Render gagal: '+e.message);}
  }
  return <div className="stack" style={{maxWidth:1050,margin:'0 auto'}}>
-  <section className="panel"><div className="row between"><h2>Render Studio Pribadi</h2><span className="chip good">0 token AI</span></div><p className="small muted">Mesin animasi 2D lokal. File video dibuat di perangkat ini, bukan di server PRASARA.</p><Link href="/akun">← Kembali ke Akun</Link></section>
+  <section className="panel"><div className="row between"><h2>Render Studio Pribadi</h2><span className="chip good">0 token AI</span></div><p className="small muted">Mesin animasi 2D lokal. File video dibuat di perangkat ini, bukan di server PRASARA.</p><Link href="/akun">← Kembali ke Akun</Link><button className="ghost" disabled={busy} onClick={on3D}>Buka mode 3D</button></section>
   <section className="panel" style={{alignItems:'center'}}><canvas ref={canvas} width={project.width} height={project.height} style={{display:'block',width:'auto',maxWidth:'100%',maxHeight:'48vh',height:'auto',background:'#112820',borderRadius:12}}/><span className="small muted">{project.width} × {project.height} · {project.fps} FPS · {(project.total||0).toFixed(1)} detik</span><div className="row" style={{flexWrap:'wrap'}}><button className="ghost" disabled={busy} onClick={preview}>▶ Pratinjau</button><button className="primary" disabled={busy} onClick={render}>Render video</button>{busy&&<button className="ghost danger" onClick={()=>stop.current?.()}>Batalkan</button>}</div>{busy&&<><progress value={progress} max="100" style={{width:'100%'}}/><span className="small">Rendering {progress}% — jangan tutup atau pindah tab.</span></>}{output&&<><video controls playsInline src={output.url} style={{maxWidth:'100%',maxHeight:'42vh'}}/><button className="primary" onClick={()=>download(output.blob,'prasara-render.'+output.ext)}>Unduh {output.ext.toUpperCase()}</button></>}{error&&<p role="alert" className="notice">{error}</p>}</section>
   <section className="panel"><h3>Production Blueprint</h3><p className="small muted">Tempel JSON dari GPT/Claude atau impor file. Hanya data scene, tidak menjalankan JavaScript bebas.</p><textarea aria-label="Blueprint JSON" value={raw} disabled={busy} spellCheck={false} onChange={e=>{setRaw(e.target.value);setReady(false);}} rows={15} style={{width:'100%',fontFamily:'monospace',fontSize:13,boxSizing:'border-box'}}/><input ref={file} type="file" accept=".json,application/json" hidden onChange={async e=>{const f=e.target.files?.[0];e.target.value='';if(f){if(f.size>2000000){setError('File terlalu besar.');return;}setRaw(await f.text());setReady(false);}}}/><div className="row" style={{flexWrap:'wrap'}}><button className="ghost" disabled={busy} onClick={()=>file.current?.click()}>Impor JSON</button><button className="ghost" disabled={busy} onClick={()=>{try{validate();}catch(e){setError(e.message);}}}>Validasi & simpan lokal</button><button className="ghost" disabled={busy} onClick={()=>download(new Blob([raw],{type:'application/json'}),'blueprint.json')}>Ekspor JSON</button><button className="ghost" disabled={busy} onClick={()=>{setRaw(sample);setReady(false);}}>Contoh</button></div>{ready&&<p className="small">Blueprint valid.</p>}<details><summary>Format blueprint</summary><p>Scene: duration, background, layers. Layer: type text / rect / circle / line, x/y, color, text/size, w/h/r, fromX/fromY/fromScale, motion, fade, delay, rotation, opacity. Durasi total 180 detik, hingga 60 scene dan 150 layer per scene (maks. 60 detik per scene), Full HD, 24/30 FPS. Untuk HP, mulai dengan 720 × 1280 agar penggunaan memori lebih ringan. Ekspor MP4 bila encoder mendukung, selain itu WebM. Belum mendukung audio, HTML bebas atau Remotion.</p></details></section>
  </div>;
 }
 export default function RenderStudioPage(){
  const access=useRenderAccess();
+ const [mode,setMode]=useState('2d');
  if(access.status==='loading')return <main className="wrap"><p role="status">Memeriksa akses pribadi…</p></main>;
  if(access.status!=='allowed')return <main className="wrap"><section className="panel"><h2>Akses terbatas</h2><p>{access.status==='error'?'Pemeriksaan akses gagal. Muat ulang dengan koneksi internet.':'Studio ini tidak tersedia untuk akun Anda.'}</p><Link href="/akun">Kembali ke akun</Link></section></main>;
- return <main className="wrap" style={{padding:'20px 12px 40px'}}><Studio key={access.user} account={access.user}/></main>;
+ return <main className="wrap" style={{padding:'20px 12px 40px'}}>{mode==='3d'?<RenderStudio3D key={access.user} account={access.user} onBack={()=>setMode('2d')}/>:<Studio key={access.user} account={access.user} on3D={()=>setMode('3d')}/> }</main>;
 }
