@@ -28,6 +28,7 @@ jobs:
         run: |
           cat > .render-browser-test.mjs <<'JS'
           import {parse3D,createRenderer} from './lib/render-3d.js';
+          import {educationSample} from './lib/render-education-sample.js';
           import {renderFrames} from './lib/render-offline.js';
           import {makeRenderControl} from './lib/render-frame-plan.mjs';
           import {probeVideo} from './lib/render-quality-browser.js';
@@ -54,6 +55,15 @@ jobs:
               {duration:.5,background:'#b8c9c1',camera:{from:[3,2,5],target:[0,.8,0]},objects:[{type:'character',motion:'walk',to:[.2,0,0],lipSync:{asset:'tone.wav'},expressions:[{time:.1,value:'happy',blend:.1}]},{type:'box',position:[0,-.2,0],size:[5,.4,5],color:'#bca07b'}]},
               {duration:.5,background:'#e5d9c1',lighting:{preset:'studio'},effects:{bloom:.1,vignette:.2},objects:[{type:'sphere',position:[0,.6,0],color:'#b9864e',metalness:.3}]}
             ],audio:[{asset:'tone.wav',role:'voice',start:0,duration:1,volume:.5}]}));
+            const world=parse3D(JSON.stringify(educationSample));
+            const worldCanvas=document.createElement('canvas');document.body.append(worldCanvas);
+            const wr=createRenderer(worldCanvas,world,new Map(),'low');
+            try{
+              for(const t of [0,1.2,5.5,10.5,15.5,19.8,3.5])wr.draw(t);
+              const gl=worldCanvas.getContext('webgl2');
+              assert(!gl.isContextLost(),'Educational demo lost WebGL context');
+              assert(gl.getError()===gl.NO_ERROR,'Educational demo WebGL error');
+            }finally{wr.dispose();worldCanvas.remove();}
             const ctx=new OfflineAudioContext(1,48000,48000),buffer=ctx.createBuffer(1,48000,48000),samples=buffer.getChannelData(0);
             for(let i=0;i<samples.length;i++)samples[i]=.15*Math.sin(2*Math.PI*440*i/48000);
             const buffers=new Map([['tone.wav',buffer]]);
