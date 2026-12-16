@@ -14,9 +14,11 @@ test('period comparison uses adjacent windows with the same number of Jakarta ca
 
 test('discounts, tax, pack sizes and returns are reflected in product profitability', () => {
   const sale = saleEvent({ id: 1, qty: 2, unit_qty: 6, cost: 2000, line_total: 48000, tax_amount: 3960,
-    sale: { id: 1, sale_date: '2025-01-01', subtotal: 48000, total: 44000, contact_id: 'C' } });
+    sale: { id: 1, sale_date: '2025-01-01', sold_at: '2025-01-01T09:30:00Z', subtotal: 48000, total: 44000, contact_id: 'C' } });
   const refund = saleEvent({ id: 2, qty: 1, unit_qty: 6, cost: 2000, amount: 22000,
-    original: { qty: 2, tax_amount: 3960 }, ret: { sale_id: 1, return_date: '2025-01-02' } }, true);
+    original: { qty: 2, tax_amount: 3960 }, ret: { sale_id: 1, return_date: '2025-01-02', created_at: '2025-01-02T10:00:00Z' } }, true);
+  assert.equal(sale.at, '2025-01-01T09:30:00Z');
+  assert.equal(refund.at, '2025-01-02T10:00:00Z');
   const summary = summarize({
     product, events: [sale, refund], baseline: 24,
     moves: [{ date: '2025-01-01', stock_after: 12 }, { date: '2025-01-02', stock_after: 18 }],

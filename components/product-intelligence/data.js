@@ -20,6 +20,11 @@ export async function catalog(kosId) {
   }));
 }
 
+// Supplemental feeds should never prevent the transaction series from rendering.
+const optional = async (load) => {
+  try { return await load(); } catch { return null; }
+};
+
 const midnight = (day) => day + 'T00:00:00+07:00';
 
 export async function loadProduct(kosId, product, end, days) {
@@ -29,21 +34,25 @@ export async function loadProduct(kosId, product, end, days) {
   const moveFields = 'id,created_at,delta,stock_after,kind,note';
   const movesQuery = () => detail('stock_moves', moveFields).order('created_at').order('id');
   const report = (range) => supabase.rpc('retail_report', { p_kos: kosId, p_from: range.from, p_to: range.to }).then(check);
-  const [sales, returns, moves, opening, reports, suppliers, prices] = await Promise.all([
-    reportRows(() => detail('sale_lines', 'id,qty,unit_qty,cost,line_total,tax_amount,sale:sales!inner(id,sale_date,created_at,status,subtotal,total,contact_id)')
+  const [sales, returns, stock, reports, suppliers, prices] = await Promise.all([
+    reportRows(() => detail('sale_lines', 'id,qty,unit_qty,cost,line_total,tax_amount,sale:sales!inner(id,sale_date,sold_at,status,subtotal,total,contact_id)')
       .eq('sale.status', 'selesai').gte('sale.sale_date', previous.from).lte('sale.sale_date', current.to).order('id')),
     reportRows(() => detail('sale_return_lines', 'id,qty,unit_qty,cost,amount,original:sale_lines!sale_return_lines_sale_line_id_fkey(qty,tax_amount),ret:sale_returns!inner(sale_id,return_date,created_at)')
       .gte('ret.return_date', previous.from).lte('ret.return_date', current.to).order('id')),
-    reportRows(() => movesQuery().gte('created_at', midnight(previous.from)).lt('created_at', midnight(shiftDay(current.to, 1)))),
-    detail('stock_moves', 'stock_after').lt('created_at', midnight(previous.from)).order('created_at', { ascending: false }).order('id', { ascending: false }).limit(1).maybeSingle().then(check),
-    Promise.all([report(current), report(previous)]),
-    supabase.rpc('supplier_items_for', { p_kos: kosId, p_product: product.id }).then(({ data, error }) => error ? null : data || []),
-    reportRows(() => detail('price_history', 'id,unit,kind,list_name,old_price,new_price,changed_at')
+    optional(() => Promise.all([
+      reportRows(() => movesQuery().gte('created_at', midnight(previous.from)).lt('created_at', midnight(shiftDay(current.to, 1)))),
+      detail('stock_moves', 'stock_after').lt('created_at', midnight(previous.from)).order('created_at', { ascending: false }).order('id', { ascending: false }).limit(1).maybeSingle().then(check),
+    ])),
+    Promise.all([current, previous].map((range) => optional(() => report(range)))),
+    optional(() => supabase.rpc('supplier_items_for', { p_kos: kosId, p_product: product.id }).then(check)),
+    optional(() => reportRows(() => detail('price_history', 'id,unit,kind,list_name,old_price,new_price,changed_at')
       .gte('changed_at', midnight(current.from)).lt('changed_at', midnight(shiftDay(current.to, 1)))
-      .order('changed_at', { ascending: false }).order('id')),
+      .order('changed_at', { ascending: false }).order('id'))),
   ]);
+  const [moves, opening] = stock ?? [[], null];
   return {
-    ranges, product, reports, suppliers, prices: prices.map((entry) => ({ ...entry, date: dateKey(entry.changed_at) })), baseline: opening?.stock_after,
+    ranges, product, reports, suppliers, prices: prices?.map((entry) => ({ ...entry, date: dateKey(entry.changed_at) })) ?? null,
+    baseline: opening?.stock_after, stockUnavailable: stock == null,
     events: [...sales.map((row) => saleEvent(row)), ...returns.map((row) => saleEvent(row, true))],
     moves: moves.map((move) => ({ ...move, date: dateKey(move.created_at) })),
   };

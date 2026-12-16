@@ -91,9 +91,9 @@ function Details({ tab, current, data, products, href }) {
       <p className={styles.caption}>Harga efektif per {product.base_unit} dari penjualan tercatat, setelah diskon dan sebelum PPN.</p></div>
     <div><h3>Harga Jual &amp; HPP</h3><Chart key="price" rows={current.days} metric="revenue" prices />
       <h3 className={styles.priceHeading}>Perubahan Harga Katalog</h3>
-      <Table columns={['Tanggal', 'Jenis', 'Perubahan']} rows={data.prices.slice(0, 4).map((entry) => ({
+      <Table columns={['Tanggal', 'Jenis', 'Perubahan']} rows={(data.prices ?? []).slice(0, 4).map((entry) => ({
         key: entry.id, cells: [tgl(entry.date), [entry.kind, entry.unit].filter(Boolean).join(' · '), priceChange(entry)],
-      }))} empty="Tidak ada perubahan harga tercatat pada periode ini." /></div>
+      }))} empty={data.prices == null ? 'Riwayat harga katalog belum dapat dimuat.' : 'Tidak ada perubahan harga tercatat pada periode ini.'} /></div>
   </div>;
   if (tab === 1) return <><h3>Volume &amp; Retur</h3><div className={styles.fundamentals}>
     <div>Terjual<b>{fmt(current.sold)} {product.base_unit}</b></div><div>Diretur<b>{fmt(current.sold - current.qty)} {product.base_unit}</b></div><div>Rata-rata terjual per hari<b>{fmt(current.sold / current.days.length)} {product.base_unit}</b></div>
@@ -108,6 +108,7 @@ function Details({ tab, current, data, products, href }) {
       <div>Pelanggan tercatat<b>{known.length}</b></div><div>Melakukan pembelian ulang<b>{repeat}</b></div><div>Volume tanpa pelanggan tercatat<b>{fmt(current.buyers.get(null)?.qty ?? 0)} {product.base_unit}</b></div>
     </div><p className={styles.caption}>Pembelian ulang dihitung dari dua nota selesai atau lebih pada periode terpilih.</p></>;
   }
+  if (!reports[0]) return <p className={styles.empty}>Data perbandingan toko belum dapat dimuat.</p>;
   const peers = products.filter((p) => p.id !== product.id && p.active && p.category_id === product.category_id);
   const totals = new Map((reports[0]?.produk || []).map((row) => [row.product_id, row]));
   return <><h3>Produk dalam Kategori yang Sama</h3><Table columns={['Produk', 'Harga eceran', 'Omzet bersih', 'Kontribusi toko']}
@@ -121,7 +122,7 @@ const priceChange = (entry) => `${money(entry.old_price)} → ${money(entry.new_
 
 const movementLabels = { awal: 'Stok awal', beli: 'Penerimaan stok', koreksi: 'Koreksi stok', rusak: 'Barang rusak', kedaluwarsa: 'Barang kedaluwarsa', opname: 'Stok opname', retur_beli: 'Retur ke supplier', batal: 'Pembatalan penjualan', transfer: 'Transfer stok' };
 
-export function Terminal({ product, products, store, href, end, days, setEnd, setDays, data, error, demo, latest }) {
+export function Terminal({ product, products, store, href, end, days, setEnd, setDays, data, error, demo, latest, onRetry }) {
   const router = useRouter();
   const [metric, setMetric] = useState('revenue');
   const [tab, setTab] = useState(0);
@@ -164,7 +165,7 @@ export function Terminal({ product, products, store, href, end, days, setEnd, se
   ];
   const activities = data ? [
     ...data.events.filter((event) => event.date >= data.ranges.current.from),
-    ...data.prices.map((entry) => ({
+    ...(data.prices ?? []).map((entry) => ({
       id: entry.id, date: entry.date, at: entry.changed_at, kind: 'Perubahan harga', price: priceChange(entry), unit: entry.unit,
     })),
     ...data.moves.filter((move) => move.date >= data.ranges.current.from && !['jual', 'retur_jual'].includes(move.kind)).map((move) => ({
@@ -184,13 +185,13 @@ export function Terminal({ product, products, store, href, end, days, setEnd, se
     <div className={styles.heading}>
       <div><h1>Product Intelligence</h1><p>Performa, profitabilitas, dan kesehatan produk dalam satu layar.</p></div>
       <div className={styles.actions}>
-        <button type="button" className={styles.button} aria-pressed={watch} onClick={() => save(!watch, rules)}>{watch ? '★ Di Watchlist' : '☆ Tambah ke Watchlist'}</button>
+        <button type="button" className={styles.button} aria-pressed={watch} onClick={() => save(!watch, rules)}>{watch ? '★ Di Watchlist' : <>☆ <span className={styles.watchLong}>Tambah ke</span> Watchlist</>}</button>
         <button type="button" className={styles.button} onClick={share}><NavIcon name="share" size={16} /> Bagikan</button>
         <button type="button" className={styles.primary} disabled={!data} onClick={() => downloadCsv(product, current.days, data.ranges.current)}><NavIcon name="export" size={16} /> Ekspor CSV</button>
       </div>
     </div>
     <div className={styles.toolbar}>
-      <div className={styles.scope}><NavIcon name="/toko" size={16} /> {store}{demo ? <b>Data contoh</b> : <Link href="/analisis/product-intelligence">Katalog Produk</Link>}</div>
+      <div className={styles.scope}><NavIcon name="/toko" size={16} /> <span>{store}</span>{demo ? <b>Data contoh</b> : <Link href="/analisis/product-intelligence">Katalog Produk</Link>}</div>
       <label className={styles.picker}><NavIcon name="/pencarian" size={16} /><select aria-label="Pilih produk" value={product.id} onChange={(event) => {
         if (demo) href(event.target.value);
         else router.push(href(event.target.value));
@@ -210,24 +211,29 @@ export function Terminal({ product, products, store, href, end, days, setEnd, se
       <div className={styles.heroScore}><span>Product Health Score</span><div><b>{health?.score ?? '—'}</b><small>/100</small><strong>{health?.label || '—'}</strong></div></div>
     </section>
     {notice && <p className={styles.notice} role="status">{notice}</p>}
-    <div className={styles.kpis}>{list.map(([name, icon, value, delta, suffix]) => <section className={styles.card} key={name}>
-      <div><NavIcon name={icon} size={19} />{name}</div><b>{value ?? '—'}</b><span className={delta == null ? '' : delta >= 0 ? styles.good : styles.bad}>{delta == null ? '—' : (delta >= 0 ? '▲ ' : '▼ ') + change(delta, suffix)}</span>
-      <small>vs. {days} hari sebelumnya</small>
-    </section>)}</div>
+    {error ? <div className={styles.loadState} role="alert">
+      <div><b>Transaksi produk gagal dimuat</b><p>{errMsg(error)}</p></div>
+      {onRetry && <button type="button" className={styles.button} onClick={onRetry}>Coba lagi</button>}
+    </div> : !data && <div className={styles.loadState} role="status">Memuat transaksi produk…</div>}
     <div className={styles.workspace}>
-      <div className={styles.stack}>
-        <section className={styles.card}><div className={styles.panelHeading}><div><h2>Performa Produk</h2><p>{data ? `${tgl(data.ranges.current.from)} – ${tgl(end)}` : 'Riwayat harian produk'}</p></div>
-          <div className={styles.segment} aria-label="Rentang periode">{WINDOWS.map(([value, label]) => <button key={value} aria-pressed={days === value} onClick={() => setDays(value)}>{label}</button>)}</div></div>
-          <div className={styles.segment} aria-label="Metrik performa">{metrics.map(([value, label]) => <button key={value} aria-pressed={metric === value} onClick={() => setMetric(value)}>{label}</button>)}</div>
-          {error ? <div className={styles.empty} role="alert">{errMsg(error)}</div> : data ? <Chart key={metric + end + days} rows={current.days} metric={metric} unit={product.base_unit} /> : <div className={styles.empty} role="status">Memuat transaksi produk…</div>}
-          {current?.missingCost && <p className={styles.notice}>Laba dan margin ditandai kosong jika ada transaksi tanpa HPP.</p>}
-        </section>
-        <section className={styles.card}>
-          <div className={styles.tabs} aria-label="Rincian produk">{TABS.map((title, index) => <button key={title} aria-pressed={tab === index} onClick={() => setTab(index)}>{title}</button>)}</div>
-          {current && <Details tab={tab} current={current} data={data} products={products} href={demo ? (id) => '/demo/product-intelligence?produk=' + id : href} />}
-        </section>
-      </div>
-      <aside className={styles.stack}>
+      <section className={`${styles.card} ${styles.performance}`}><div className={styles.panelHeading}><div><h2>Performa Produk</h2><p>{data ? `${tgl(data.ranges.current.from)} – ${tgl(end)}` : 'Riwayat harian produk'}</p></div>
+        <div className={styles.segment} aria-label="Rentang periode">{WINDOWS.map(([value, label]) => <button key={value} aria-pressed={days === value} onClick={() => setDays(value)}>{label}</button>)}</div></div>
+        <div className={styles.segment} aria-label="Metrik performa">{metrics.map(([value, label]) => <button key={value} aria-pressed={metric === value} onClick={() => setMetric(value)}>{label}</button>)}</div>
+        {data && (metric === 'stock' && data.stockUnavailable
+          ? <div className={styles.empty}>Riwayat stok belum dapat dimuat.</div>
+          : <Chart key={metric + end + days} rows={current.days} metric={metric} unit={product.base_unit} />)}
+        {current?.count === 0 && <p className={styles.caption}>Tidak ada penjualan selesai atau retur produk pada periode ini.</p>}
+        {current?.missingCost && <p className={styles.notice}>Laba dan margin ditandai kosong jika ada transaksi tanpa HPP.</p>}
+      </section>
+      {current && <div className={styles.kpis}>{list.map(([name, icon, value, delta, suffix]) => <section className={styles.card} key={name}>
+        <div><NavIcon name={icon} size={19} />{name}</div><b>{value ?? '—'}</b><span className={delta == null ? '' : delta >= 0 ? styles.good : styles.bad}>{delta == null ? '—' : (delta >= 0 ? '▲ ' : '▼ ') + change(delta, suffix)}</span>
+        <small>vs. {days} hari sebelumnya</small>
+      </section>)}</div>}
+      <section className={`${styles.card} ${styles.details}`}>
+        <div className={styles.tabs} aria-label="Rincian produk">{TABS.map((title, index) => <button key={title} aria-pressed={tab === index} onClick={() => setTab(index)}>{title}</button>)}</div>
+        {current && <Details tab={tab} current={current} data={data} products={products} href={demo ? (id) => '/demo/product-intelligence?produk=' + id : href} />}
+      </section>
+      <aside className={`${styles.stack} ${styles.rail}`}>
         <section className={styles.card}>
           <h2>Product Health Score</h2>
           {health && <div className={styles.health}><Gauge health={health} /><dl>

@@ -1,5 +1,5 @@
 'use client';
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { angka, rp, tgl } from '@/lib/format';
 import styles from './terminal.module.css';
 
@@ -11,11 +11,24 @@ const shortDate = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'sho
 export function Chart({ rows, metric, unit, prices = false }) {
   const gradient = useId();
   const [index, setIndex] = useState(null);
+  const [narrow, setNarrow] = useState(false);
+  const chartRef = useRef(null);
   const primary = rows.map((day) => day[prices ? 'price' : metric]);
   const secondary = prices ? rows.map((day) => day.unitCost) : metric === 'revenue' ? rows.map((day) => day.average) : [];
   const values = [...primary, ...secondary].filter((value) => value != null);
-  if (!values.length) return <div className={styles.empty}>Belum ada data untuk grafik ini.</div>;
-  const W = 720, H = prices ? 177 : 254, left = 57, right = W - 15, top = 13, bottom = H - 32;
+  const hasValues = values.length > 0;
+  useEffect(() => {
+    const element = chartRef.current;
+    if (!element) return;
+    const resize = () => setNarrow(element.clientWidth < 480);
+    resize();
+    const observer = new ResizeObserver(resize);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [hasValues]);
+  if (!hasValues) return <div className={styles.empty}>Belum ada data untuk grafik ini.</div>;
+  const W = narrow ? 350 : 720, H = narrow ? 192 : prices ? 177 : 254;
+  const left = narrow ? 49 : 57, right = W - 29, top = 13, bottom = H - 32;
   const high = Math.max(...values);
   const low = Math.min(...values);
   const spread = Math.max(high - low, Math.abs(high) * .08, 1);
@@ -27,8 +40,13 @@ export function Chart({ rows, metric, unit, prices = false }) {
   const filled = primary.every((value) => value != null);
   const point = index == null ? null : rows[index];
   const format = (value) => value == null ? '—' : prices || metric === 'revenue' || metric === 'profit' ? rp(value) : `${angka(value)} ${unit}`;
-  const ticks = [...new Set(Array.from({ length: Math.min(6, rows.length) }, (_, i) => Math.round(i * (rows.length - 1) / Math.max(Math.min(6, rows.length) - 1, 1))))];
-  return <div className={styles.chart}>
+  const tickCount = Math.min(narrow ? 4 : 6, rows.length);
+  const ticks = Array.from({ length: tickCount }, (_, i) => Math.round(i * (rows.length - 1) / Math.max(tickCount - 1, 1)));
+  const selectPoint = (event) => {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    setIndex(Math.max(0, Math.min(rows.length - 1, Math.round((event.clientX - bounds.left) / bounds.width * (rows.length - 1)))));
+  };
+  return <div ref={chartRef} className={styles.chart}>
     <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={prices ? 'Grafik harga transaksi dan HPP' : `Grafik harian ${chartLabels[metric]}`}>
       <defs><linearGradient id={gradient} x1="0%" y1="0%" x2="0%" y2="100%" gradientUnits="objectBoundingBox"><stop offset="0%" stopColor="#48ae79" stopOpacity=".28" /><stop offset="100%" stopColor="#48ae79" stopOpacity=".02" /></linearGradient></defs>
       {Array.from({ length: 5 }, (_, i) => {
@@ -42,10 +60,7 @@ export function Chart({ rows, metric, unit, prices = false }) {
       {ticks.map((i) => <text key={i} x={x(i)} y={H - 9} textAnchor="middle">{shortDate.format(new Date(rows[i].date))}</text>)}
       {point && <g><line x1={x(index)} x2={x(index)} y1={top} y2={bottom} className={styles.crosshair} />{primary[index] != null && <circle cx={x(index)} cy={y(primary[index])} r="5" className={styles.point} />}</g>}
       <rect x={left} y={top} width={right - left} height={bottom - top} fill="transparent" onPointerLeave={() => setIndex(null)}
-        onPointerMove={(event) => {
-          const bounds = event.currentTarget.getBoundingClientRect();
-          setIndex(Math.max(0, Math.min(rows.length - 1, Math.round((event.clientX - bounds.left) / bounds.width * (rows.length - 1)))));
-        }} />
+        onPointerDown={selectPoint} onPointerMove={selectPoint} />
     </svg>
     {point && <div className={styles.tooltip} style={{ left: index >= rows.length / 2 ? 'auto' : '16%', right: index >= rows.length / 2 ? '6%' : 'auto' }}>
       <b>{tgl(point.date)}</b><span>{prices ? 'Harga transaksi' : chartLabels[metric]} <strong>{format(primary[index])}</strong></span>

@@ -15,6 +15,7 @@ export default function Live({ id }) {
   const latest = today();
   const [end, setEnd] = useState(latest);
   const [days, setDays] = useState(30);
+  const [attempt, setAttempt] = useState(0);
   const [detail, setDetail] = useState(null);
   const thumbs = useThumbs(kosId, 'product', ver);
   const key = `${kosId}:${ver}`;
@@ -33,7 +34,7 @@ export default function Live({ id }) {
   })), [catalogResult, thumbs]);
   const product = catalogResult?.products?.find((item) => item.id === id);
   const selected = products.find((item) => item.id === id);
-  const detailKey = `${key}:${id}:${end}:${days}`;
+  const detailKey = `${key}:${id}:${end}:${days}:${attempt}`;
   useEffect(() => {
     if (!product) return;
     let active = true;
@@ -49,6 +50,6 @@ export default function Live({ id }) {
   if (!selected) return <div className="empty"><h2>Produk tidak ditemukan di toko aktif</h2><Link href="/analisis/product-intelligence">Buka katalog produk</Link></div>;
 
   return <Terminal key={id} product={selected} products={products} store={kos.name} href={productRoute} end={end} days={days}
-    setEnd={setEnd} setDays={setDays} latest={latest}
+    setEnd={setEnd} setDays={setDays} latest={latest} onRetry={() => setAttempt((n) => n + 1)}
     data={detail?.key === detailKey ? detail.data : null} error={detail?.key === detailKey ? detail.error : null} />;
 }
