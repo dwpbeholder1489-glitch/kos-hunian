@@ -11,6 +11,7 @@ on:
       - 'lib/owner-terminal*'
       - 'supabase/migrations/20261216134821_owner_terminal_phase01.sql'
       - 'supabase/tests/owner_terminal*'
+      - 'supabase/migrations/*owner_terminal_command_center.sql'
       - 'tests/owner-terminal*'
       - '.github/workflows/owner-terminal.yml'
   workflow_dispatch:
@@ -47,11 +48,11 @@ jobs:
         run: npm install --prefix /tmp/prasara-owner-qa --no-save --no-audit --no-fund playwright@1.56.1 eslint@9.39.1 typescript@5.9.3
       - name: Lint and check the Owner Terminal data model
         run: |
-          /tmp/prasara-owner-qa/node_modules/.bin/eslint -c tests/owner-terminal-eslint.mjs lib/owner-terminal* components/owner-terminal/*.jsx app/owner-terminal/layout.jsx app/owner-terminal/page.jsx 'app/owner-terminal/[section]/page.jsx' app/api/owner-terminal/route.js tests/owner-terminal*.mjs
-          /tmp/prasara-owner-qa/node_modules/.bin/tsc --allowJs --checkJs --noEmit --skipLibCheck --target es2022 --module nodenext lib/owner-terminal.mjs
+          /tmp/prasara-owner-qa/node_modules/.bin/eslint -c tests/owner-terminal-eslint.mjs lib/owner-terminal* components/owner-terminal/*.jsx app/owner-terminal/layout.jsx app/owner-terminal/page.jsx 'app/owner-terminal/[section]/page.jsx' app/api/owner-terminal/route.js app/api/owner-terminal/dashboard/route.js tests/owner-terminal*.mjs
+          /tmp/prasara-owner-qa/node_modules/.bin/tsc --allowJs --checkJs --noEmit --skipLibCheck --target es2022 --module nodenext lib/owner-terminal.mjs lib/owner-terminal-dashboard.mjs
       - name: Workspace and preference tests
         run: |
-          node --test tests/owner-terminal.test.mjs
+          node --test tests/owner-terminal.test.mjs tests/owner-terminal-dashboard.test.mjs
           git diff --check HEAD^ HEAD
       - name: PostgreSQL tenant and account isolation
         env:
@@ -63,6 +64,9 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/tests/owner_terminal_fixture.sql
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261216134821_owner_terminal_phase01.sql
           psql -v ON_ERROR_STOP=1 -f supabase/tests/owner_terminal_rls.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/owner_terminal_dashboard_fixture.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261216141920_owner_terminal_command_center.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/owner_terminal_dashboard_rls.sql
       - run: npm run build -- --no-lint
       - name: Browser and server guard
         run: |
