@@ -49,6 +49,25 @@ jobs:
               assert(host.textContent.includes('Render Studio 3D'),'3D title missing');
               assert(host.textContent.includes('Kontrak data'),'blueprint contract missing');
               assert(host.textContent.includes('motionTrack [{time, action, blend}]'),'blueprint help must render as literal text');
+              const tick=()=>new Promise(r=>setTimeout(r,75));
+              const editor=()=>host.querySelector('textarea[aria-label="Blueprint 3D JSON"]');
+              const initial=editor().value;
+              const clear=host.querySelector('button[aria-label="Kosongkan seluruh JSON 3D"]');
+              assert(clear&&!clear.disabled,'clear button unavailable');
+              clear.click();await tick();
+              assert(editor()?.value==='','clear did not empty JSON');
+              assert(host.querySelector('canvas'),'clear crashed editor');
+              assert(localStorage.getItem('prasara.render3d.smoke-test')==='','empty draft not persisted');
+              assert(host.textContent.includes('Tempel atau impor JSON untuk memulai.'),'empty preflight missing');
+              assert([...host.querySelectorAll('button')].find(x=>x.textContent==='Render per frame')?.disabled,'render enabled on empty editor');
+              const undo=[...host.querySelectorAll('button')].find(x=>x.textContent==='Urungkan');
+              assert(undo,'undo missing');undo.click();await tick();
+              assert(editor()?.value===initial,'undo did not restore JSON');
+              clear.click();await tick();
+              assert(editor()?.value==='','second clear failed');
+              root.render(React.createElement(RenderStudio3D,{key:'remount',account:'smoke-test',onBack:()=>{}}));await tick();
+              assert(editor()?.value==='','cleared draft not preserved on remount');
+              localStorage.removeItem('prasara.render3d.smoke-test');
             }finally{root.unmount();host.remove();}
 
             const p=parse3D(JSON.stringify({version:1,width:480,height:480,fps:24,scenes:[
