@@ -54,6 +54,10 @@ try {
   assert.equal(response.status,200);
   assert.match(response.headers.get('cache-control'),/no-store/);
   const body=await response.json();
+  const entry=await api('',{method:'POST',headers:headers(uid)});
+  assert.equal(entry.status,200);
+  assert.equal(entry.headers.get('set-cookie'),null,'Entry must not mint a new session cookie');
+  assert.deepEqual((await entry.json()).businesses.map(b=>b.id),[tenant]);
   assert.deepEqual(body.businesses.map(b=>b.id),[tenant]);
   assert.equal((await api('',{method:'PATCH',headers:{...headers(uid),'Content-Type':'application/json'},
      body:JSON.stringify({...body.preferences,workspace:external})})).status,422);
@@ -76,11 +80,24 @@ try {
   await denied.close();
 
   const owner=await as(uid,390);
+  const ownerApiCalls=[];
+  owner.on('request',req=>{if(new URL(req.url()).pathname==='/api/owner-terminal')ownerApiCalls.push(req.method());});
   await owner.goto(endpoint+'/owner-terminal');
   await owner.getByRole('heading',{name:'Ringkasan',exact:true}).waitFor();
+  assert.deepEqual(ownerApiCalls,['POST'],'open should need one authenticated bootstrap request');
+  await owner.evaluate(()=>{
+    const guardCheck=new MutationObserver(()=>{if(document.body.innerText.includes('Memeriksa akses…')) window.ownerAccessSplashSeen=true;});
+    guardCheck.observe(document.body,{subtree:true,childList:true,characterData:true});
+  });
   await owner.getByRole('combobox',{name:'Workspace aktif'}).selectOption(tenant);
   await owner.getByRole('navigation',{name:'Navigasi cepat Owner Terminal'}).getByRole('link',{name:'Monitor'}).click();
   await owner.getByRole('heading',{name:'Monitor',exact:true}).first().waitFor();
+  for (const section of ['Portofolio','Capital','Intelligence','Pengaturan','Ringkasan']) {
+    await owner.getByRole('navigation',{name:'Navigasi cepat Owner Terminal'}).getByRole('link',{name:section,exact:true}).click();
+    await owner.getByRole('heading',{name:section,exact:true,level:1}).waitFor();
+  }
+  assert.deepEqual(ownerApiCalls,['POST'],'section navigation unexpectedly called the access API');
+  assert.equal(await owner.evaluate(()=>Boolean(window.ownerAccessSplashSeen)),false,'section navigation rerendered the access splash');
   assert.equal(await owner.getByRole('combobox',{name:'Workspace aktif'}).inputValue(),tenant);
   await owner.getByRole('button',{name:'Pencarian perintah'}).click();
   await owner.getByRole('searchbox').fill('Keuangan');

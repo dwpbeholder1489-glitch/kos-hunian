@@ -47,7 +47,7 @@ jobs:
         run: npm install --prefix /tmp/prasara-owner-qa --no-save --no-audit --no-fund playwright@1.56.1 eslint@9.39.1 typescript@5.9.3
       - name: Lint and check the Owner Terminal data model
         run: |
-          /tmp/prasara-owner-qa/node_modules/.bin/eslint -c tests/owner-terminal-eslint.mjs lib/owner-terminal* components/owner-terminal/*.jsx 'app/owner-terminal/[[...section]]/page.jsx' app/api/owner-terminal/route.js tests/owner-terminal*.mjs
+          /tmp/prasara-owner-qa/node_modules/.bin/eslint -c tests/owner-terminal-eslint.mjs lib/owner-terminal* components/owner-terminal/*.jsx app/owner-terminal/layout.jsx app/owner-terminal/page.jsx 'app/owner-terminal/[section]/page.jsx' app/api/owner-terminal/route.js tests/owner-terminal*.mjs
           /tmp/prasara-owner-qa/node_modules/.bin/tsc --allowJs --checkJs --noEmit --skipLibCheck --target es2022 --module nodenext lib/owner-terminal.mjs
       - name: Workspace and preference tests
         run: |

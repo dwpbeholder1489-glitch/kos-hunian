@@ -1,6 +1,6 @@
 # Owner Terminal · Phase 01
 
-Rute privat tambahan di PRASARA Business. Tidak mengubah isi modul operasional, ledger, saldo, atau data transaksi. Menu muncul hanya setelah pengecekan izin server. Deep link tanpa bukti sesi menampilkan gerbang netral dan hanya membuka workspace sesudah server memvalidasi sesi PRASARA existing; akun yang ditolak tidak menerima menu, preferensi, atau konteks privat.
+Rute privat tambahan di PRASARA Business. Tidak mengubah isi modul operasional, ledger, saldo, atau data transaksi. Menu muncul hanya setelah pengecekan izin server. Deep link menampilkan gerbang netral hingga server memvalidasi sesi PRASARA. Navigasi antarmenu berbagi satu shell yang tetap aktif; validasi ulang berjalan saat token berganti, tab kembali aktif, dan tiap menit. Semua permintaan data tetap dicek server. Akun yang ditolak tidak menerima menu, preferensi, atau konteks privat.
 
 ## Aktivasi terkontrol
 

@@ -1,12 +1,12 @@
 'use client';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { usePathname,useRouter } from 'next/navigation';
 import { useEffect,useState,useRef } from 'react';
 import { useKos } from '@/components/KosProvider';
 import { LogoMark } from '@/components/Logo';
 import NavIcon from '@/components/NavIcon';
 import { Dropdown } from '@/components/AppShell';
-import { defaults,sections,hrefFor,availableWorkspace } from '@/lib/owner-terminal.mjs';
+import { TERMINAL, defaults,sections,hrefFor,isSection,availableWorkspace } from '@/lib/owner-terminal.mjs';
 import styles from './owner-terminal.module.css';
 
 const ENDPOINT='/api/owner-terminal';
@@ -31,9 +31,13 @@ async function api(token,options={}) {
   return response.json();
 }
 
-export default function OwnerTerminal({section,serverChecked}) {
+export default function OwnerTerminal({children}) {
+  const path=usePathname();
+  const section=(path.startsWith(TERMINAL+'/') ? path.slice(TERMINAL.length+1) : '').replace(/\/$/,'');
+  const valid=isSection(section);
   const {session,user}=useKos();
   const token=session?.access_token;
+  const uid=user?.id;
   const router=useRouter();
   const [state,setState]=useState(null);
   const [retry,setRetry]=useState(0);
@@ -48,24 +52,25 @@ export default function OwnerTerminal({section,serverChecked}) {
   const dialog=useRef(null);
   const searchInput=useRef(null);
   const pending=useRef(false);
-  const liveToken=useRef(token);
-  liveToken.current=token;
+  const liveUid=useRef(uid);
+  liveUid.current=uid;
 
   useEffect(()=>{
-    if(!token) return;
+    if(!token||!uid||!valid) {
+      if(!token||!uid){logged.current=null;setState(null);}
+      return;
+    }
     const ctrl=new AbortController();
-    const uid=user?.id;
-    let request=0;
+    if(logged.current?.uid!==uid)logged.current=null;
+    let busy=false;
     async function load(initial) {
-      const active=++request;
+      if(busy)return;
+      busy=true;
       try {
-        const data=await api(token,{signal:ctrl.signal});
-        if(ctrl.signal.aborted||active!==request)return;
-        if(logged.current!==uid) {
-          if(!serverChecked) await api(token,{method:'POST',signal:ctrl.signal});
-          if(ctrl.signal.aborted||active!==request)return;
-          logged.current=uid;
-        }
+        const entry=logged.current?.uid!==uid;
+        const data=await api(token,{method:entry?'POST':'GET',signal:ctrl.signal});
+        if(ctrl.signal.aborted||liveUid.current!==uid)return;
+        if(entry)logged.current={uid};
         if(initial) {
           setPrefs(data.preferences);
           setWorkspace(current=>{
@@ -76,19 +81,19 @@ export default function OwnerTerminal({section,serverChecked}) {
           });
           setSaveError('');
         }
-        setState({token,businesses:data.businesses});
+        setState({uid,businesses:data.businesses});
       } catch(e) {
-        if(!ctrl.signal.aborted&&active===request)setState({token,error:e.status===401||e.status===403?'denied':'unavailable'});
-      }
+        if(!ctrl.signal.aborted&&liveUid.current===uid)setState({uid,error:e.status===401||e.status===403?'denied':'unavailable'});
+      } finally { busy=false; }
     }
     load(true);
     const refresh=()=>{if(!document.hidden)load(false);};
     const id=setInterval(refresh,60000);
     document.addEventListener('visibilitychange',refresh);
     return ()=>{ctrl.abort();clearInterval(id);document.removeEventListener('visibilitychange',refresh);};
-  },[token,user?.id,retry,serverChecked]);
+  },[token,uid,retry,valid]);
 
-  const ready=Boolean(token&&state?.token===token&&!state.error);
+  const ready=Boolean(valid&&uid&&token&&state?.uid===uid&&!state.error);
   useEffect(()=>{
     if(!ready||!user?.id||landing.current===user.id)return;
     landing.current=user.id;
@@ -123,17 +128,18 @@ export default function OwnerTerminal({section,serverChecked}) {
     setPrefs(next);
     try {
       const data=await api(token,{method:'PATCH',body:next});
-      if(liveToken.current===token)setPrefs(data.preferences);
+      if(liveUid.current===uid)setPrefs(data.preferences);
     } catch(e) {
-      if(liveToken.current!==token)return;
-      if(e.status===401||e.status===403){setState({token,error:'denied'});return;}
+      if(liveUid.current!==uid)return;
+      if(e.status===401||e.status===403){setState({uid,error:'denied'});return;}
       setPrefs(previous);
       setSaveError('Preferensi belum tersimpan. Coba ulangi perubahan.');
     } finally {pending.current=false;setSaving(false);}
   }
 
+  if(!valid)return children;
   if(!ready) {
-    const error=state?.token===token?state?.error:null;
+    const error=state?.uid===uid?state?.error:null;
     const denied=error==='denied'||session===null;
     return <main className={styles.gate}><LogoMark size={38}/>
       {denied?<><h1>Akses tidak tersedia</h1><p>Halaman ini tidak tersedia untuk sesi yang sedang digunakan.</p><Link className="btn" href={session?'/bisnis':'/masuk'}>{session?'Kembali ke PRASARA Business':'Masuk ke PRASARA'}</Link></>:
@@ -150,7 +156,7 @@ export default function OwnerTerminal({section,serverChecked}) {
   const filtered=label=>label.toLowerCase().includes(query.trim().toLowerCase());
   function choose(key) {try{sessionStorage.setItem('prasara.owner-terminal.workspace:'+user?.id,key);}catch{} setWorkspace({uid:user?.id,key});setSearch(false);}
   function command(key){setSearch(true);setQuery(key??'');}
-  const navLinks=sections.map(([id,name,icon])=><Link key={id} href={hrefFor(id)} prefetch={false} title={name} aria-label={name} aria-current={section===id?'page':undefined}>
+  const navLinks=sections.map(([id,name,icon])=><Link key={id} href={hrefFor(id)} title={name} aria-label={name} aria-current={section===id?'page':undefined}>
     <NavIcon name={icon} size={19}/><span>{name}</span>
   </Link>);
 
@@ -198,7 +204,7 @@ export default function OwnerTerminal({section,serverChecked}) {
         <button type="button" className="btn" onClick={()=>command()}>Buka Command Center</button></section>
         <section className={styles.panel}><span className={styles.badge}>Privasi</span><h2>Visibilitas nominal</h2>
           <p>{prefs.hideValues?'Nominal disembunyikan.':'Nominal dapat ditampilkan ketika modul finansial tersedia.'} Belum ada nominal yang ditampilkan pada fase ini.</p>
-          <Link href={hrefFor('settings')} className="btn" prefetch={false}>Atur preferensi</Link></section>
+          <Link href={hrefFor('settings')} className="btn">Atur preferensi</Link></section>
       </div>}
     </main>
     <nav className={styles.bottom} aria-label="Navigasi cepat Owner Terminal">{navLinks}</nav>
@@ -207,7 +213,7 @@ export default function OwnerTerminal({section,serverChecked}) {
         <div className={styles.commandTop}><h2>Command Center</h2><button className={styles.icon} type="button" onClick={()=>setSearch(false)} aria-label="Tutup pencarian">×</button></div>
         <input ref={searchInput} type="search" aria-label="Cari menu atau workspace" placeholder="Cari menu atau workspace…" value={query} onChange={e=>setQuery(e.target.value)}/>
         <div className={styles.results}>
-          <h3>Menu</h3>{sections.filter(([,label])=>filtered(label)).map(([id,label])=><Link key={id} href={hrefFor(id)} prefetch={false} onClick={()=>setSearch(false)}>{label}</Link>)}
+          <h3>Menu</h3>{sections.filter(([,label])=>filtered(label)).map(([id,label])=><Link key={id} href={hrefFor(id)} onClick={()=>setSearch(false)}>{label}</Link>)}
           <h3>Workspace</h3>{choices.filter(([,label])=>filtered(label)).map(([key,label])=><button type="button" key={key} onClick={()=>choose(key)}>{label}</button>)}
           {!sections.some(([,label])=>filtered(label))&&!choices.some(([,label])=>filtered(label))&&<p>Tidak ditemukan.</p>}
         </div>
