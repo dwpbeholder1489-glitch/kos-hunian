@@ -1,4 +1,5 @@
 'use client';
+import OwnerTerminalEntry from '@/components/owner-terminal/OwnerTerminalEntry';
 import { HeaderBack } from '@/components/NavigationBack';
 import KuotaBar from '@/components/KuotaBar';
 import TrialReminder from '@/components/TrialReminder';
@@ -76,6 +77,7 @@ function Drawer({ kos, on, onClose, onBiz, admin }) {
           ))}
           <hr />
           <Link href="/operasional" className={'drawer-i' + (on('/operasional') ? ' on' : '')} onClick={onClose}><NavIcon name="/layers" />Semua modul</Link>
+          <OwnerTerminalEntry onClick={onClose} />
           {admin && <Link href="/admin" className={'drawer-i' + (on('/admin') ? ' on' : '')} onClick={onClose}><NavIcon name="/admin" />Admin PRASARA</Link>}
           <Link href="/bantuan" className={'drawer-i' + (on('/bantuan') ? ' on' : '')} onClick={onClose}><NavIcon name="/bantuan" />Panduan &amp; Bantuan</Link>
           <Link href="/akun" className={'drawer-i' + (on('/akun') ? ' on' : '')} onClick={onClose}><NavIcon name="/karyawan" />Akun & tampilan</Link>

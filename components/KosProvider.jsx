@@ -170,7 +170,7 @@ export default function KosProvider({ children }) {
   }, [session]);
 
   useEffect(() => {
-    if (!session || !list || list.length > 0 || adminMe === undefined || path === '/assistant-connect') return;
+    if (!session || !list || list.length > 0 || adminMe === undefined || (path === '/assistant-connect' || path === '/owner-terminal' || path.startsWith('/owner-terminal/'))) return;
     if (path.startsWith('/transaksi/pelanggan/') || ['/transaksi/staf', '/transaksi/pelanggan', '/', '/panduan', '/panduan/demo-kasir', '/panduan/kasir', '/tentang', '/privasi', '/syarat', '/masuk'].includes(path) || path.startsWith('/p/') || path.startsWith('/c/') || path.startsWith('/k/') || path.startsWith('/b/') || path.startsWith('/berhenti/') || path.startsWith('/admin')) return;
     // Staf PRASARA tanpa bisnis sendiri langsung ke Management Center, bukan ke "buat bisnis"
     if (adminMe) router.replace('/admin'); else if (path !== '/mulai') router.replace('/mulai');

@@ -1,4 +1,5 @@
 'use client';
+import OwnerTerminalEntry from '@/components/owner-terminal/OwnerTerminalEntry';
 import { HeaderBack } from '@/components/NavigationBack';
 // Shell aplikasi untuk tablet & desktop (Unified Design System §5–6, §15).
 // - Sidebar: ≥1024px lebar penuh (bisa diciutkan, disimpan per perangkat); 768–1023px icon rail.
@@ -172,6 +173,7 @@ export function Sidebar({ kos, path, on, admin, onBiz, moduleAccess }) {
       </nav>
       <div className="side-foot">
         {isKuliner(kos) && <img className="fnb-side-mascot" alt="Maskot PRASARA" src="/retail/prasara-maskot.webp" />}
+        <OwnerTerminalEntry side />
         {admin && <Link href="/admin" className={'side-i' + (on('/admin') ? ' on' : '')} data-tip="Admin PRASARA"><NavIcon name="/admin" size={20} /><span className="side-t">Admin PRASARA</span></Link>}
         <Link href="/bantuan" className={'side-i' + ((on('/bantuan') || on('/learning-center')) ? ' on' : '')} data-tip="Panduan & Bantuan"><NavIcon name="/bantuan" size={20} /><span className="side-t">Panduan &amp; Bantuan</span></Link>
       </div>
