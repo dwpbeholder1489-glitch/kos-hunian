@@ -119,6 +119,7 @@ function Center({ kos, kosId, ver }) {
     help={<PageHelp page="analisis" label="? Panduan" />}
     desc="Evaluasi performa, temukan peluang, kelola risiko, dan ambil keputusan bisnis dengan data yang akurat."
     actions={<div className={styles.actions}>
+      {kos.business_type === 'retail' && <Link className={styles.btn} href="/analisis/product-intelligence"><NavIcon name="/barang" size={18} /> Product Intelligence</Link>}
       <button type="button" className={styles.period} onClick={() => setFilterOpen(true)} aria-haspopup="dialog">
         <Ico d={<><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></>} />
         <span><b>{presetName}</b><small>{fmtRange(range.from, range.to)}</small></span><NavIcon name="down" size={16} />

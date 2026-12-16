@@ -4,6 +4,7 @@ const bannerFonts = [
 ];
 
 export default {
+  ...(process.env.CODEX_PREVIEW_HOST && { allowedDevOrigins: [process.env.CODEX_PREVIEW_HOST], devIndicators: false }),
   async headers() {
     return [{
       source: '/owner-terminal/:path*',

@@ -16,7 +16,7 @@ import ProductDraftPhotos from './ProductDraftPhotos';
 import RecentProductsPage from './RecentProductsPage';
 import { ScanButton } from '@/components/BarcodeScan';
 import ProductPhotoButton from '@/components/ProductPhotoScan';
-import { moduleOn, multiLoc, canArea, roleOf } from '@/lib/business';
+import { moduleOn, multiLoc, canArea, roleOf, pathAllowed } from '@/lib/business';
 import { Suspense, useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useKos } from '@/components/KosProvider';
@@ -239,7 +239,9 @@ function Inventory({ kosId, ver, kos, recent }) {
   const info = (p, us, tbl) => {
     const tone = stockTone(p, multi ? here(p) : p.stock);
     return <>
-                <b>{p.name} {tone && <span className={`chip ${tone[1]}`}>{tone[0]}</span>}{p.is_kit && <span className="chip gold" style={{ marginLeft: 4 }}>Paket</span>}{p.track_expiry && <span className="chip" style={{ marginLeft: 4 }}>Exp</span>}{p.track_serial && <span className="chip" style={{ marginLeft: 4 }}>No. seri</span>}</b>
+                <b>{retail && pathAllowed(kos, '/analisis/product-intelligence')
+                  ? <Link href={`/analisis/product-intelligence/${p.id}`} title="Buka Product Intelligence">{p.name}</Link>
+                  : p.name} {tone && <span className={`chip ${tone[1]}`}>{tone[0]}</span>}{p.is_kit && <span className="chip gold" style={{ marginLeft: 4 }}>Paket</span>}{p.track_expiry && <span className="chip" style={{ marginLeft: 4 }}>Exp</span>}{p.track_serial && <span className="chip" style={{ marginLeft: 4 }}>No. seri</span>}</b>
                 {(p.sku || p.category_id || p.variant_group_id || p.brand_id) && <span className="small muted">{[p.variant_group_id && 'Varian', brandName(p.brand_id), p.category_id && catName(p.category_id), p.sku && `Kode ${p.sku}`].filter(Boolean).join(' · ')}</span>}
                 {p.is_kit && kitOf(p.id) && <span className="small">Isi: {kitOf(p.id).components.map((c) => `${angka(c.qty)} ${c.unit} ${c.name}`).join(' + ')} · <b>bisa dibuat {angka(kitOf(p.id).avail)}</b>{kitOf(p.id).cost != null ? ` · modal ${rp(kitOf(p.id).cost)}` : ''}</span>}
                 {!tbl && !p.is_kit && <span className="small">{multi ? <>Di sini <b>{stockText(here(p), us, p.base_unit)}</b> · total {stockText(p.stock, us, p.base_unit)}</> : <>Stok <b>{stockText(p.stock, us, p.base_unit)}</b></>} · modal {p.cost > 0 ? `${rp(p.cost)}/${p.base_unit}` : <span style={{ color: 'var(--warn)' }}>belum diisi</span>}</span>}
