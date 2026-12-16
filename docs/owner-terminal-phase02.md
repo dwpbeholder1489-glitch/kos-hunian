@@ -11,3 +11,5 @@ Phase 01 shell, navigation, grants and login are reused. Select one accessible b
 ## Verification
 
 CI exercises PostgreSQL grant and tenant denials, preference separation, money/quantity masking, six-menu access performance and chart filtering in Chromium. Physical-iPhone timing and real network SLOs are not asserted from Chromium. Apply only the additive Phase 02 migration and retain the existing Phase 01 owner grant when promoting this branch.
+
+Ringkasan menempatkan indikator utama di atas, dan sumber/periode pada lembar detail. Nilai, bentuk deret finansial, serta tooltip hanya muncul ketika privasi dibuka secara eksplisit; data yang kosong tetap kosong. Ilustrasi header tidak merepresentasikan angka bisnis.

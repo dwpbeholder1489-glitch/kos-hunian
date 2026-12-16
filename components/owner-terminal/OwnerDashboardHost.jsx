@@ -16,7 +16,7 @@ async function request(token,path,{method='GET',body,signal}={}) {
   return data;
 }
 
-export default function OwnerDashboardHost({token,workspace,active,privacy,locale,currency,onLoss,onNavigate}) {
+export default function OwnerDashboardHost({token,workspace,active,privacy,locale,currency,onLoss,onNavigate,onShowFinancials,privacySaving,onChooseWorkspace}) {
   const [prefs,setPrefs]=useState(dashboardDefaults);
   const [query,setQuery]=useState(queryDefaults);
   const [view,setView]=useState(null);
@@ -111,6 +111,6 @@ export default function OwnerDashboardHost({token,workspace,active,privacy,local
     <PersonalCommandCenter data={data} loading={chosen&&!data&&(!current||current.pending)}
       refreshing={Boolean(chosen&&data&&(!current||current.pending))} error={current?.error} retry={()=>setReload(n=>n+1)}
       workspace={workspace} privacy={privacy} locale={locale} currency={currency}
-      prefs={prefs} onPrefs={savePrefs} onQuery={changeQuery} query={query} onQuickAction={go}/>
+      onShowFinancials={onShowFinancials} privacySaving={privacySaving} onChooseWorkspace={onChooseWorkspace} prefs={prefs} onPrefs={savePrefs} onQuery={changeQuery} query={query} onQuickAction={go}/>
   </>;
 }
