@@ -8,6 +8,7 @@ import NavIcon from '@/components/NavIcon';
 import { Dropdown } from '@/components/AppShell';
 import { TERMINAL, defaults,sections,hrefFor,isSection,availableWorkspace } from '@/lib/owner-terminal.mjs';
 import styles from './owner-terminal.module.css';
+import OwnerDashboardHost from './OwnerDashboardHost';
 
 const ENDPOINT='/api/owner-terminal';
 const descriptions={
@@ -35,7 +36,7 @@ export default function OwnerTerminal({children}) {
   const path=usePathname();
   const section=(path.startsWith(TERMINAL+'/') ? path.slice(TERMINAL.length+1) : '').replace(/\/$/,'');
   const valid=isSection(section);
-  const {session,user}=useKos();
+  const {session,user,pickKos}=useKos();
   const token=session?.access_token;
   const uid=user?.id;
   const router=useRouter();
@@ -198,14 +199,11 @@ export default function OwnerTerminal({children}) {
           <label className={styles.check}><input type="checkbox" checked={prefs.hideValues} disabled={saving} onChange={e=>save({hideValues:e.target.checked})}/> Sembunyikan nominal</label>
           <label className={styles.check}><input type="checkbox" checked={prefs.collapsed} disabled={saving} onChange={e=>save({collapsed:e.target.checked})}/> Ciutkan sidebar</label>
         </div>
-      </section>:section?<section className={styles.panel}><span className={styles.badge}>Segera hadir</span><h2>{sectionName}</h2><p>{descriptions[section]}</p></section>:
-      <div className={styles.cards}>
-        <section className={styles.panel}><span className={styles.badge}>Phase 01</span><h2>Workspace pemilik</h2><p>{selected==='personal'?'Keuangan pribadi belum terhubung.':'Daftar workspace mengikuti akses bisnis akun ini. Belum ada penggabungan saldo antar-bisnis.'}</p>
-        <button type="button" className="btn" onClick={()=>command()}>Buka Command Center</button></section>
-        <section className={styles.panel}><span className={styles.badge}>Privasi</span><h2>Visibilitas nominal</h2>
-          <p>{prefs.hideValues?'Nominal disembunyikan.':'Nominal dapat ditampilkan ketika modul finansial tersedia.'} Belum ada nominal yang ditampilkan pada fase ini.</p>
-          <Link href={hrefFor('settings')} className="btn">Atur preferensi</Link></section>
-      </div>}
+      </section>:section&&section!=='monitor'?<section className={styles.panel}><span className={styles.badge}>Segera hadir</span><h2>{sectionName}</h2><p>{descriptions[section]}</p></section>:null}
+      <OwnerDashboardHost key={uid} active={!section||section==='monitor'} token={token} workspace={{key:selected,name:workspaceName}}
+        privacy={prefs.hideValues} locale={prefs.locale} currency={prefs.currency}
+        onLoss={()=>setState({uid,error:'denied'})}
+        onNavigate={(business,href)=>{if(businesses.some(b=>b.id===business)){pickKos(business);router.push(href);}}}/>
     </main>
     <nav className={styles.bottom} aria-label="Navigasi cepat Owner Terminal">{navLinks}</nav>
     <dialog ref={dialog} className={styles.dialog} onClose={()=>{setSearch(false);setQuery('');}} onClick={e=>{if(e.target===e.currentTarget)e.currentTarget.close();}}>
