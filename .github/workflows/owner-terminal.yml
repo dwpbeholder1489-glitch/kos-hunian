@@ -33,7 +33,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd pg_isready
+          --health-cmd "pg_isready -U postgres -d owner_terminal_ci"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
@@ -41,6 +41,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+          fetch-depth: 2
       - run: npm ci --no-audit --no-fund
       - name: Install pinned QA tools
         run: npm install --prefix /tmp/prasara-owner-qa --no-save --no-audit --no-fund playwright@1.56.1 eslint@9.39.1 typescript@5.9.3
