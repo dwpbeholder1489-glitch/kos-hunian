@@ -1,0 +1,70 @@
+name: Owner Terminal Phase 01
+on:
+  pull_request:
+    paths:
+      - 'app/owner-terminal/**'
+      - 'app/api/owner-terminal/**'
+      - 'app/(app)/layout.jsx'
+      - 'components/owner-terminal/**'
+      - 'components/AppShell.jsx'
+      - 'components/KosProvider.jsx'
+      - 'lib/owner-terminal*'
+      - 'supabase/migrations/20261216134821_owner_terminal_phase01.sql'
+      - 'supabase/tests/owner_terminal*'
+      - 'tests/owner-terminal*'
+      - '.github/workflows/owner-terminal.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  access-and-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      NEXT_TELEMETRY_DISABLED: 1
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:55321
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: local-test-publishable
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: local_ci_fixture
+          POSTGRES_DB: owner_terminal_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d owner_terminal_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - run: npm ci --no-audit --no-fund
+      - name: Install pinned QA tools
+        run: npm install --prefix /tmp/prasara-owner-qa --no-save --no-audit --no-fund playwright@1.56.1 eslint@9.39.1 typescript@5.9.3
+      - name: Lint and check the Owner Terminal data model
+        run: |
+          /tmp/prasara-owner-qa/node_modules/.bin/eslint -c tests/owner-terminal-eslint.mjs lib/owner-terminal* components/owner-terminal/*.jsx 'app/owner-terminal/[[...section]]/page.jsx' app/api/owner-terminal/route.js tests/owner-terminal*.mjs
+          /tmp/prasara-owner-qa/node_modules/.bin/tsc --allowJs --checkJs --noEmit --skipLibCheck --target es2022 --module nodenext lib/owner-terminal.mjs
+      - name: Workspace and preference tests
+        run: |
+          node --test tests/owner-terminal.test.mjs
+          git diff --check HEAD^ HEAD
+      - name: PostgreSQL tenant and account isolation
+        env:
+          PGHOST: 127.0.0.1
+          PGUSER: postgres
+          PGPASSWORD: local_ci_fixture
+          PGDATABASE: owner_terminal_ci
+        run: |
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/owner_terminal_fixture.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261216134821_owner_terminal_phase01.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/owner_terminal_rls.sql
+      - run: npm run build -- --no-lint
+      - name: Browser and server guard
+        run: |
+          /tmp/prasara-owner-qa/node_modules/.bin/playwright install --with-deps chromium
+          node tests/owner-terminal-browser.mjs
