@@ -154,6 +154,7 @@ export default function OwnerTerminal({children}) {
   const selected=workspace?.uid===user?.id&&availableWorkspace(workspace.key,businesses)?workspace.key:'all';
   const workspaceName=choices.find(([id])=>id===selected)?.[1];
   const sectionName=sections.find(([id])=>id===section)?.[1];
+  const isDashboard=!section||section==='monitor';
   const filtered=label=>label.toLowerCase().includes(query.trim().toLowerCase());
   function choose(key) {try{sessionStorage.setItem('prasara.owner-terminal.workspace:'+user?.id,key);}catch{} setWorkspace({uid:user?.id,key});setSearch(false);}
   function command(key){setSearch(true);setQuery(key??'');}
@@ -170,7 +171,7 @@ export default function OwnerTerminal({children}) {
         aria-label={prefs.collapsed?'Lebarkan sidebar':'Ciutkan sidebar'}>{prefs.collapsed?'»':'«'}<span> Ciutkan</span></button>
     </aside>
     <header className={styles.header}>
-      <Link className={styles.mobileBrand} href="/bisnis" aria-label="PRASARA Business"><LogoMark size={27}/></Link>
+      <Link className={styles.mobileBrand} href="/bisnis" aria-label="PRASARA Business"><LogoMark size={25}/><span className={styles.mobileWordmark}>PRASARA</span></Link>
       <select aria-label="Workspace aktif" value={selected} onChange={e=>choose(e.target.value)}>
         {choices.map(([k,label])=><option key={k} value={k}>{label}</option>)}
       </select>
@@ -186,8 +187,10 @@ export default function OwnerTerminal({children}) {
       </div>
     </header>
     <main className={styles.main}>
-      <div className={styles.eyebrow}>OWNER TERMINAL <span>Privat</span></div>
-      <h1>{sectionName}</h1><p className={styles.sub}>{workspaceName}</p>
+      {isDashboard?<h1 className={styles.screenReaderTitle}>{sectionName}</h1>:<>
+        <div className={styles.eyebrow}>OWNER TERMINAL <span>Privat</span></div>
+        <h1>{sectionName}</h1><p className={styles.sub}>{workspaceName}</p>
+      </>}
       {saveError&&<p className={styles.error} role="alert">{saveError}</p>}
       {section==='settings'?<section className={styles.panel} aria-label="Preferensi pribadi">
         <h2>Preferensi pribadi</h2><p>Hanya berlaku untuk akun Anda di Owner Terminal.</p>
@@ -200,8 +203,8 @@ export default function OwnerTerminal({children}) {
           <label className={styles.check}><input type="checkbox" checked={prefs.collapsed} disabled={saving} onChange={e=>save({collapsed:e.target.checked})}/> Ciutkan sidebar</label>
         </div>
       </section>:section&&section!=='monitor'?<section className={styles.panel}><span className={styles.badge}>Segera hadir</span><h2>{sectionName}</h2><p>{descriptions[section]}</p></section>:null}
-      <OwnerDashboardHost key={uid} active={!section||section==='monitor'} token={token} workspace={{key:selected,name:workspaceName}}
-        privacy={prefs.hideValues} locale={prefs.locale} currency={prefs.currency}
+      <OwnerDashboardHost key={uid} active={isDashboard} token={token} workspace={{key:selected,name:workspaceName,type:businesses.find(b=>b.id===selected)?.business_type}}
+        privacy={prefs.hideValues} locale={prefs.locale} currency={prefs.currency} onShowFinancials={()=>save({hideValues:false})} privacySaving={saving} onChooseWorkspace={()=>command()}
         onLoss={()=>setState({uid,error:'denied'})}
         onNavigate={(business,href)=>{if(businesses.some(b=>b.id===business)){pickKos(business);router.push(href);}}}/>
     </main>
