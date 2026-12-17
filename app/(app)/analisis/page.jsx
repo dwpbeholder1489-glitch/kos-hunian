@@ -10,9 +10,9 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { useKos } from '@/components/KosProvider';
 import NavIcon from '@/components/NavIcon';
-import PageHelp from '@/components/PageHelp';
 import FiturUpgrade from '@/components/FiturUpgrade';
-import { PageHeader, useMedia } from '@/components/Page';
+import { useMedia } from '@/components/Page';
+import { ModuleHero } from '@/components/ModulePage';
 import { Empty, Loading, Sheet, toast } from '@/components/ui';
 import { BLN, angka, errMsg, rp, tgl, today } from '@/lib/format';
 import { canArea, isKuliner, pathAllowed, isEducation } from '@/lib/business';
@@ -115,25 +115,30 @@ function Center({ kos, kosId, ver }) {
   const presetName = PRESETS.find(([k]) => k === f.p)[1];
 
   const filterPanel = <FilterPanel f={f} set={set} level={level} td={td} d={d} range={range} onDone={() => setFilterOpen(false)} />;
-  const header = <PageHeader title={<span className={styles.title}><span className={styles.titleIco}><NavIcon name="/analisis" size={26} /></span>Analisis Bisnis</span>}
-    help={<PageHelp page="analisis" label="? Panduan" />}
-    desc="Evaluasi performa, temukan peluang, kelola risiko, dan ambil keputusan bisnis dengan data yang akurat."
-    actions={<div className={styles.actions}>
-      {kos.business_type === 'retail' && <Link className={styles.btn} href="/analisis/product-intelligence"><NavIcon name="/barang" size={18} /> Product Intelligence</Link>}
+  const header = <>
+    <ModuleHero title="Analisis Bisnis" art="aktivitas" help="analisis" guideLabel="Panduan Analisis"
+      desc="Pantau performa, temukan peluang, dan kelola risiko bisnis." />
+    <div className={styles.actions} role="group" aria-label="Periode dan aksi laporan">
       <button type="button" className={styles.period} onClick={() => setFilterOpen(true)} aria-haspopup="dialog">
         <Ico d={<><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></>} />
         <span><b>{presetName}</b><small>{fmtRange(range.from, range.to)}</small></span><NavIcon name="down" size={16} />
       </button>
       <div className={styles.menuWrap}>
-        <button type="button" className={styles.btn} disabled={!d} onClick={() => setExportOpen((x) => !x)} aria-expanded={exportOpen}><Ico d={I.down} size={18} /><span>Ekspor</span></button>
+        <button type="button" className={styles.btn} aria-label="Ekspor" disabled={!d} onClick={() => setExportOpen((x) => !x)} aria-expanded={exportOpen}><Ico d={I.down} size={18} /><span>Ekspor</span></button>
         {exportOpen && d && <div className={styles.menu} role="menu">
           <button role="menuitem" onClick={() => { setExportOpen(false); doExport('xlsx'); }}>Excel (.xlsx)</button>
           <button role="menuitem" onClick={() => { setExportOpen(false); doExport('pdf'); }}>PDF</button>
           {ek.info && <small>{ek.info}</small>}
         </div>}
       </div>
-      <button type="button" className={styles.btn} disabled={!d} onClick={() => share()}><NavIcon name="share" size={18} /><span>Bagikan</span></button>
-    </div>} />;
+      <button type="button" className={styles.btn} aria-label="Bagikan" disabled={!d} onClick={() => share()}><NavIcon name="share" size={18} /><span>Bagikan</span></button>
+    </div>
+    {kos.business_type === 'retail' && <Link className={styles.productShortcut} href="/analisis/product-intelligence">
+      <span className={styles.productShortcutIcon}><NavIcon name="/barang" size={21} /></span>
+      <span className={styles.productShortcutText}><b>Product Intelligence</b><small>Performa, margin, dan stok per produk</small></span>
+      <NavIcon name="next" size={18} />
+    </Link>}
+  </>;
   const filterSheet = filterOpen && <Sheet title="Filter analisis" onClose={() => setFilterOpen(false)}>{filterPanel}</Sheet>;
 
   if (err) {

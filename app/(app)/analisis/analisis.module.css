@@ -2,8 +2,13 @@
    ≥1180px: kolom utama (skor + 4 KPI, tren, laba rugi + arus kas, 3 kartu bawah) + kolom kanan 320px (Insight Utama, Analisis & Tindak Lanjut).
    768–1179: satu kolom, KPI 4 kolom, kolom kanan pindah ke bawah baris pertama. <768: KPI 2 kolom + tab kategori (lihat page.jsx). */
 .page { display: grid; gap: 14px; min-width: 0; container: page / inline-size; --ok: var(--brand-2); --ok-soft: var(--gold-soft); --okfg: var(--gold-fg); --wa: var(--att); --wa-soft: var(--att-soft); --ba: var(--bad, #DC2626); --ba-soft: var(--bad-bg, #FDECEC); }
-.title { display: inline-flex; align-items: center; gap: 10px; font-size: clamp(22px, 3vw, 30px); letter-spacing: -.02em; }
-.titleIco { display: grid; place-items: center; color: var(--brand-2); }
+.productShortcut { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; min-width: 0; min-height: 60px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--fg); text-decoration: none; }
+.productShortcut:hover { border-color: var(--brand-2); }
+.productShortcut:focus-visible { outline: 2px solid var(--brand-2); outline-offset: 2px; }
+.productShortcutIcon { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 10px; background: color-mix(in srgb, var(--brand-2) 13%, var(--surface)); color: var(--brand-2); }
+.productShortcut > svg { color: var(--brand-2); }
+.productShortcutText { display: grid; gap: 2px; line-height: 1.3; min-width: 0; overflow-wrap: anywhere; }
+.productShortcutText small { color: var(--muted); font-size: 12px; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
 .period, .btn { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--fg); font-weight: 500; }
 .period { min-width: 200px; justify-content: space-between; text-align: left; }
@@ -256,6 +261,7 @@
 }
 @container page (max-width: 767px) {
   .actions { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; }
+  .actions .period small { overflow-wrap: anywhere; }
   .period { min-width: 0; }
   .btn span { display: none; }
   .btn { width: 44px; justify-content: center; padding: 0; }

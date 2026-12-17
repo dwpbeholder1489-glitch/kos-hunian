@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useState } from 'react';
 import NavIcon from '@/components/NavIcon';
+import { ModuleHero } from '@/components/ModulePage';
 import { angka, errMsg, rp, tgl } from '@/lib/format';
 import { healthOf, number, pctChange, percentage, summarize } from '@/lib/product-intelligence.mjs';
 import { Chart, metrics } from './Charts';
@@ -23,6 +24,11 @@ export function ProductPhoto({ product }) {
   return <span className={styles.photo}>{product.photo && !failed ? <img src={product.photo} alt="" onError={() => setFailed(true)} /> : <NavIcon name="/barang" size={29} />}</span>;
 }
 
+export function ProductIntelligenceHero() {
+  return <ModuleHero title="Product Intelligence" art="aktivitas" help="analisis" guideLabel="Panduan Analisis"
+    desc="Pantau penjualan, margin, dan kesehatan stok tiap produk." />;
+}
+
 export function Catalog({ products }) {
   const [query, setQuery] = useState('');
   const [watchOnly, setWatchOnly] = useState(false);
@@ -33,7 +39,7 @@ export function Catalog({ products }) {
   const visible = products.filter((p) => (!watchOnly || watchlist[p.id]?.watch)
     && [p.name, p.sku, p.category].some((value) => value?.toLowerCase().includes(query.trim().toLowerCase())));
   return <div className={styles.page}>
-    <div className={styles.heading}><div><h1>Product Intelligence</h1><p>Pantau performa dan fundamental setiap produk di toko.</p></div></div>
+    <ProductIntelligenceHero />
     <section className={styles.card}>
       <div className={styles.toolbar}><label className={styles.search}><NavIcon name="/pencarian" size={16} /><input aria-label="Cari produk" placeholder="Cari produk, SKU, atau kategori…" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
         <button type="button" className={styles.button} aria-pressed={watchOnly} onClick={() => setWatchOnly(!watchOnly)}>☆ Watchlist</button></div>
@@ -182,8 +188,9 @@ export function Terminal({ product, products, store, href, end, days, setEnd, se
   }
 
   return <div className={styles.page}>
+    {!demo && <ProductIntelligenceHero />}
     <div className={styles.heading}>
-      <div><h1>Product Intelligence</h1><p>Performa, profitabilitas, dan kesehatan produk dalam satu layar.</p></div>
+      {demo && <div><h1>Product Intelligence</h1><p>Performa, profitabilitas, dan kesehatan produk dalam satu layar.</p></div>}
       <div className={styles.actions}>
         <button type="button" className={styles.button} aria-pressed={watch} onClick={() => save(!watch, rules)}>{watch ? '★ Di Watchlist' : <>☆ <span className={styles.watchLong}>Tambah ke</span> Watchlist</>}</button>
         <button type="button" className={styles.button} onClick={share}><NavIcon name="share" size={16} /> Bagikan</button>
