@@ -15,6 +15,7 @@ docker exec -i -e PGAPPNAME=prasara_b2_disposable "$name" psql -X -v ON_ERROR_ST
 docker exec -i -e PGAPPNAME=prasara_b2_disposable "$name" psql -X -v ON_ERROR_STOP=1 -U synthetic -d prasara_b2_test < tests/integration.sql
 
 # V2 adaptation: fixture and procedure share a single disposable transaction.
-cat tests/v2_fixture.sql tests/v2_procedure.sql | docker exec -i -e PGAPPNAME=prasara_b2_disposable "$name" psql -X -v ON_ERROR_STOP=1 -U synthetic -d prasara_b2_test
+cat tests/v2_fixture.sql tests/v2_procedure.sql | docker exec -i -e PGAPPNAME=prasara_b2_disposable "$name" psql -X -v ON_ERROR_STOP=1 -U synthetic -d prasara_b2_test -v historical=0
+cat tests/v2_fixture.sql tests/v2_procedure.sql | docker exec -i -e PGAPPNAME=prasara_b2_disposable "$name" psql -X -v ON_ERROR_STOP=1 -U synthetic -d prasara_b2_test -v historical=1
 
 bash tests/concurrency.sh "$name"
