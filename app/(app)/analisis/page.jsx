@@ -133,7 +133,7 @@ function Center({ kos, kosId, ver }) {
       </div>
       <button type="button" className={styles.btn} aria-label="Bagikan" disabled={!d} onClick={() => share()}><NavIcon name="share" size={18} /><span>Bagikan</span></button>
     </div>
-    {kos.business_type === 'retail' && <Link className={styles.productShortcut} href="/analisis/product-intelligence">
+    {kos.business_type === 'retail' && <Link className={styles.productShortcut} href="/analisis/product-intelligence" prefetch={true}>
       <span className={styles.productShortcutIcon}><NavIcon name="/barang" size={21} /></span>
       <span className={styles.productShortcutText}><b>Product Intelligence</b><small>Performa, margin, dan stok per produk</small></span>
       <NavIcon name="next" size={18} />
