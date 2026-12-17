@@ -1,7 +1,7 @@
 'use client';
 import Link, { useLinkStatus } from 'next/link';
 import { useRouter } from 'next/navigation';
-import { memo, useDeferredValue, useEffect, useId, useMemo, useState } from 'react';
+import { memo, useDeferredValue, useEffect, useId, useMemo, useState, useTransition } from 'react';
 import NavIcon from '@/components/NavIcon';
 import ReportActions from './ReportActions';
 import { ModuleHero } from '@/components/ModulePage';
@@ -130,6 +130,8 @@ const movementLabels = { awal: 'Stok awal', beli: 'Penerimaan stok', koreksi: 'K
 
 export function Terminal({ product, products, store, href, end, days, setEnd, setDays, data, error, demo, latest, onRetry, kosId, allowExport }) {
   const router = useRouter();
+  const [openingProduct, openProduct] = useTransition();
+  const productOptions = useMemo(() => products.map((p) => <option key={p.id} value={p.id}>{p.name}{p.sku ? ' · ' + p.sku : ''}</option>), [products]);
   const [metric, setMetric] = useState('revenue');
   const [tab, setTab] = useState(0);
   const [rules, setRules] = useState(() => initialRules(product));
@@ -197,10 +199,11 @@ export function Terminal({ product, products, store, href, end, days, setEnd, se
     </div>
     <div className={styles.toolbar}>
       <div className={styles.scope}><NavIcon name="/toko" size={16} /> <span>{store}</span>{demo ? <b>Data contoh</b> : <Link href="/analisis/product-intelligence">Katalog Produk</Link>}</div>
-      <label className={styles.picker}><NavIcon name="/pencarian" size={16} /><select aria-label="Pilih produk" value={product.id} onChange={(event) => {
-        if (demo) href(event.target.value);
-        else router.push(href(event.target.value));
-      }}>{products.map((p) => <option key={p.id} value={p.id}>{p.name}{p.sku ? ' · ' + p.sku : ''}</option>)}</select></label>
+      <label className={styles.picker}><NavIcon name="/pencarian" size={16} /><select aria-label="Pilih produk" aria-busy={openingProduct} value={product.id} onChange={(event) => {
+        const nextProduct = event.target.value;
+        if (demo) href(nextProduct);
+        else openProduct(() => router.push(href(nextProduct)));
+      }}>{productOptions}</select>{openingProduct && <small role="status">Membuka…</small>}</label>
       <label className={styles.date}><span>Akhir periode</span><input aria-label="Akhir periode" type="date" value={end} min={demo ? '2024-01-01' : '2000-01-01'} max={latest} onChange={(event) => {
         if (event.target.value && event.target.validity.valid) setEnd(event.target.value);
       }} /></label>
