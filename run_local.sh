@@ -19,3 +19,5 @@ cat tests/v2_fixture.sql tests/v2_procedure.sql | docker exec -i -e PGAPPNAME=pr
 cat tests/v2_fixture.sql tests/v2_procedure.sql | docker exec -i -e PGAPPNAME=prasara_b2_disposable "$name" psql -X -v ON_ERROR_STOP=1 -U synthetic -d prasara_b2_test -v historical=1
 
 bash tests/concurrency.sh "$name"
+
+bash tests/v3_run.sh "$name"
