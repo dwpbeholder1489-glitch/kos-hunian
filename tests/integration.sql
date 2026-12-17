@@ -528,7 +528,7 @@ BEGIN
  IF p_fail THEN RAISE EXCEPTION 'injected failure'; END IF;
 END$$;
 CREATE TEMP TABLE baseline AS SELECT (SELECT count(*) FROM stock_moves) moves,(SELECT count(*) FROM acct_entries) entries,(SELECT sum(stock) FROM products) qty,(SELECT sum(cost_total) FROM sales) hpp;
-DO $BEGIN
+DO $$BEGIN
  PERFORM set_config('test.uid',sid(998)::text,true);
  BEGIN PERFORM pg_temp.apply_b2(); RAISE EXCEPTION 'expected owner rejection'; EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'owner only' THEN RAISE; END IF; END;
  PERFORM set_config('test.uid',sid(2)::text,true);
@@ -545,9 +545,9 @@ DO $BEGIN
  BEGIN PERFORM pg_temp.apply_b2(); RAISE EXCEPTION 'expected drift rejection'; EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'unapproved journal drift' THEN RAISE; END IF; END;
  UPDATE sales SET total=10000,amt_tunai=10000 WHERE id=sid(501);
  IF EXISTS(SELECT 1 FROM config_history) OR (SELECT count(*) FROM stock_moves)<>(SELECT moves FROM baseline) OR (SELECT count(*) FROM acct_entries)<>(SELECT entries FROM baseline) THEN RAISE EXCEPTION 'negative test side effects'; END IF;
-END$;
+END$$;
 SELECT 'PASS owner, closed period, changed manifest, catalog and unapproved journal drift' AS test;
-DO $BEGIN
+DO $$BEGIN
  BEGIN PERFORM pg_temp.apply_b2(true); RAISE EXCEPTION 'expected failure'; EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'injected failure' THEN RAISE; END IF; END;
  IF EXISTS(SELECT 1 FROM config_history) OR (SELECT count(*) FROM stock_moves)<>(SELECT moves FROM baseline) OR (SELECT count(*) FROM acct_entries)<>(SELECT entries FROM baseline) OR (SELECT sum(stock) FROM products)<>(SELECT qty FROM baseline) THEN RAISE EXCEPTION 'rollback failed'; END IF;
 END$$;
