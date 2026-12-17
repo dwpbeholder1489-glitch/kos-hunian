@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useState } from 'react';
 import NavIcon from '@/components/NavIcon';
+import ReportActions from './ReportActions';
 import { ModuleHero } from '@/components/ModulePage';
 import { angka, errMsg, rp, tgl } from '@/lib/format';
 import { healthOf, number, pctChange, percentage, summarize } from '@/lib/product-intelligence.mjs';
@@ -71,23 +72,6 @@ function Table({ columns, rows, empty = 'Belum ada data untuk periode ini.' }) {
     <tbody>{rows.map(({ key, cells }) => <tr key={key}>{cells.map((cell, i) => <td key={i}>{cell}</td>)}</tr>)}</tbody></table></div>;
 }
 
-function downloadCsv(product, rows, range) {
-  const protect = (value) => {
-    const raw = String(value ?? '');
-    const safe = typeof value === 'string' && /^[=+\-@\t\r\n]/.test(raw) ? "'" + raw : raw;
-    return '"' + safe.replaceAll('"', '""') + '"';
-  };
-  const csv = [['Produk', 'SKU', 'Tanggal', 'Omzet bersih', 'Laba kotor', 'Volume bersih', 'Stok akhir', 'Harga jual efektif', 'HPP per satuan'],
-    ...rows.map((day) => [product.name, product.sku, day.date, day.revenue, day.profit, day.qty, day.stock, day.price, day.unitCost])]
-    .map((row) => row.map(protect).join(';')).join('\r\n');
-  const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `PRASARA-produk-${range.from}-${range.to}.csv`;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
 function Details({ tab, current, data, products, href }) {
   const { product, reports, suppliers } = data;
   const traded = current.days.filter((day) => day.count > 0);
@@ -128,7 +112,7 @@ const priceChange = (entry) => `${money(entry.old_price)} → ${money(entry.new_
 
 const movementLabels = { awal: 'Stok awal', beli: 'Penerimaan stok', koreksi: 'Koreksi stok', rusak: 'Barang rusak', kedaluwarsa: 'Barang kedaluwarsa', opname: 'Stok opname', retur_beli: 'Retur ke supplier', batal: 'Pembatalan penjualan', transfer: 'Transfer stok' };
 
-export function Terminal({ product, products, store, href, end, days, setEnd, setDays, data, error, demo, latest, onRetry }) {
+export function Terminal({ product, products, store, href, end, days, setEnd, setDays, data, error, demo, latest, onRetry, kosId, allowExport }) {
   const router = useRouter();
   const [metric, setMetric] = useState('revenue');
   const [tab, setTab] = useState(0);
@@ -180,12 +164,7 @@ export function Terminal({ product, products, store, href, end, days, setEnd, se
   ].sort((a, b) => b.date.localeCompare(a.date) || String(b.at).localeCompare(String(a.at))) : [];
   const retailMargin = number(product.cost) > 0 && product.price > 0 ? percentage(product.price - product.cost, product.price) : null;
 
-  async function share() {
-    try {
-      if (navigator.share) await navigator.share({ title: product.name + ' · Product Intelligence', url: location.href });
-      else { await navigator.clipboard.writeText(location.href); setNotice('Tautan halaman disalin.'); }
-    } catch (cause) { if (cause.name !== 'AbortError') setNotice('Tautan tidak dapat dibagikan dari perangkat ini.'); }
-  }
+
 
   return <div className={styles.page}>
     {!demo && <ProductIntelligenceHero />}
@@ -193,8 +172,8 @@ export function Terminal({ product, products, store, href, end, days, setEnd, se
       {demo && <div><h1>Product Intelligence</h1><p>Performa, profitabilitas, dan kesehatan produk dalam satu layar.</p></div>}
       <div className={styles.actions}>
         <button type="button" className={styles.button} aria-pressed={watch} onClick={() => save(!watch, rules)}>{watch ? '★ Di Watchlist' : <>☆ <span className={styles.watchLong}>Tambah ke</span> Watchlist</>}</button>
-        <button type="button" className={styles.button} onClick={share}><NavIcon name="share" size={16} /> Bagikan</button>
-        <button type="button" className={styles.primary} disabled={!data} onClick={() => downloadCsv(product, current.days, data.ranges.current)}><NavIcon name="export" size={16} /> Ekspor CSV</button>
+        <ReportActions key={JSON.stringify([kosId, product.id, end, days])} product={product} store={store}
+          end={end} days={days} summary={current} range={data?.ranges.current} demo={demo} kosId={kosId} allowExport={allowExport} />
       </div>
     </div>
     <div className={styles.toolbar}>
