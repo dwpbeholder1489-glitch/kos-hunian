@@ -14,7 +14,8 @@ import { PrintReceiptButton, PrinterSettingsForm } from '@/components/PrinterMan
 import { printerSettings } from '@/lib/printer';
 import { printLines } from '@/lib/printer-format.mjs';
 import { downloadReceiptPdf } from '@/lib/receipt-pdf';
-import { receiptImage, downloadReceiptFile, PORTAL_TITLE, PORTAL_HINT } from '@/lib/receipt-image';
+import { receiptImage, downloadReceiptFile } from '@/lib/receipt-image';
+import { receiptStoreUrl, receiptStoreCopy } from '@/lib/receipt-store-link.mjs';
 import { qrSvg } from '@/lib/qr';
 import { strukText } from '@/lib/struk';
 
@@ -32,7 +33,7 @@ export default function Struk() {
   if (!kos || d?.id !== id) return <Loading />;
   if (d.error && !/tidak ditemukan/i.test(d.error.message)) return <div className="notice bad">{errMsg(d.error)}</div>;
   if (!d.data?.sale || d.data.sale.kos_id !== kos.id) return <Empty title="Struk tidak ditemukan" />;
-  return <Receipt key={id} kos={kos} sale={d.data.sale} lines={d.data.lines || []} contact={d.data.contact} />;
+  return <Receipt key={kos.id + ':' + id} kos={kos} sale={d.data.sale} lines={d.data.lines || []} contact={d.data.contact} />;
 }
 
 function Receipt({ kos, sale, lines, contact }) {
@@ -45,15 +46,14 @@ function Receipt({ kos, sale, lines, contact }) {
   const renderText = (size) => strukText(kos, sale, lines, contact, size);
   const text = printLines(renderText(paper), paper === '80' ? 48 : 32).join('\n');
   const cancelled = sale.status === 'batal';
-  const shareText = portal ? text + '\n\n' + PORTAL_TITLE + '\n' + PORTAL_HINT + '\n' + portal : text;
-  const whatsapp = '```\n' + text + '\n```' + (portal ? '\n\n' + PORTAL_TITLE + '\n' + PORTAL_HINT + '\n' + portal : '');
+  const { title, hint } = receiptStoreCopy(portal);
+  const shareText = portal ? text + '\n\n' + title + '\n' + hint + '\n' + portal : text;
+  const whatsapp = '```\n' + text + '\n```' + (portal ? '\n\n' + title + '\n' + hint + '\n' + portal : '');
 
   useEffect(() => {
     let active = true;
     supabase.rpc('share_info', { p_kos: kos.id }).then(({ data }) => {
-      if (active && data?.live && data.slug) {
-        setPortal(new URL('/b/' + encodeURIComponent(data.slug), window.location.origin).href);
-      }
+      if (active) setPortal(receiptStoreUrl(window.location.origin, kos.id, data));
     });
     return () => { active = false; };
   }, [kos.id]);
@@ -125,9 +125,9 @@ function Receipt({ kos, sale, lines, contact }) {
     <div className="receipt-preview" data-paper={paper}>
       <pre>{text.split('\n').map((line, index) => <span key={index} className={index === 0 || /^TOTAL\s/.test(line) ? 'receipt-emphasis' : undefined}>{line || ' '}{'\n'}</span>)}</pre>
       {portal && <div className="receipt-portal">
-        <strong>{PORTAL_TITLE}</strong>
-        <div className="receipt-qr" role="img" aria-label="Kode QR portal bisnis" dangerouslySetInnerHTML={{ __html: qrSvg(portal) }} />
-        <a href={portal} target="_blank" rel="noreferrer">{PORTAL_HINT}</a>
+        <strong>{title}</strong>
+        <div className="receipt-qr" role="img" aria-label={'Kode QR ' + title} dangerouslySetInnerHTML={{ __html: qrSvg(portal) }} />
+        <a href={portal} target="_blank" rel="noreferrer">{hint}</a>
       </div>}
     </div>
     <div className="receipt-actions noprint">
