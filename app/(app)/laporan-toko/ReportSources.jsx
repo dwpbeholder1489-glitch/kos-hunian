@@ -10,16 +10,8 @@ import { angka, errMsg, rp, tgl } from '@/lib/format';
 import { N, round, shiftDay, STOCK_KINDS, labelRange } from './report';
 import styles from './laporan.module.css';
 
-export async function reportRows(query) {
-  const rows = [];
-  const size = 500;
-  for (let offset = 0; ; offset += size) {
-    const { data, error } = await query().range(offset, offset + size - 1);
-    if (error) throw error;
-    rows.push(...data);
-    if (data.length < size) return rows;
-  }
-}
+import { reportRows } from '@/lib/report-rows.mjs';
+export { reportRows };
 
 export function reportQuery(table, fields, date, kosId, range) {
   return supabase.from(table).select(fields).eq('kos_id', kosId)

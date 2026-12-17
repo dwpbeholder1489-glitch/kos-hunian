@@ -1,14 +1,22 @@
 'use client';
-import Link from 'next/link';
+import Link, { useLinkStatus } from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useId, useState } from 'react';
+import { memo, useDeferredValue, useEffect, useId, useMemo, useState } from 'react';
 import NavIcon from '@/components/NavIcon';
 import ReportActions from './ReportActions';
 import { ModuleHero } from '@/components/ModulePage';
 import { angka, errMsg, rp, tgl } from '@/lib/format';
 import { healthOf, number, pctChange, percentage, summarize } from '@/lib/product-intelligence.mjs';
-import { Chart, metrics } from './Charts';
+import { Chart as ProductChart, metrics } from './Charts';
 import styles from './terminal.module.css';
+
+const Chart = memo(ProductChart);
+const PAGE_SIZE = 36;
+
+function OpenIndicator() {
+  const { pending } = useLinkStatus();
+  return pending ? <span role="status" aria-label="Membuka produk">…</span> : <NavIcon name="next" size={16} />;
+}
 
 const TABS = ['Riwayat Harga', 'Analisis Permintaan', 'Supplier', 'Pelanggan', 'Perbandingan Produk'];
 const WINDOWS = [[7, '7H'], [30, '30H'], [90, '3B'], [365, '1T']];
@@ -20,9 +28,9 @@ const initialRules = (p) => ({ stock: number(p.min_stock), margin: 30, growth: 1
 
 export const productRoute = (id) => '/analisis/product-intelligence/' + encodeURIComponent(id);
 
-export function ProductPhoto({ product }) {
+export function ProductPhoto({ product, lazy = false }) {
   const [failed, setFailed] = useState(false);
-  return <span className={styles.photo}>{product.photo && !failed ? <img src={product.photo} alt="" onError={() => setFailed(true)} /> : <NavIcon name="/barang" size={29} />}</span>;
+  return <span className={styles.photo}>{product.photo && !failed ? <img src={product.photo} alt="" loading={lazy ? "lazy" : undefined} decoding="async" onError={() => setFailed(true)} /> : <NavIcon name="/barang" size={29} />}</span>;
 }
 
 export function ProductIntelligenceHero() {
@@ -33,22 +41,25 @@ export function ProductIntelligenceHero() {
 export function Catalog({ products }) {
   const [query, setQuery] = useState('');
   const [watchOnly, setWatchOnly] = useState(false);
+  const [limit, setLimit] = useState(PAGE_SIZE);
+  const term = useDeferredValue(query.trim().toLowerCase());
   const [watchlist, setWatchlist] = useState({});
   useEffect(() => {
     try { setWatchlist(JSON.parse(localStorage.getItem('prasara.product-intelligence.watchlist') || '{}') || {}); } catch {}
   }, []);
-  const visible = products.filter((p) => (!watchOnly || watchlist[p.id]?.watch)
-    && [p.name, p.sku, p.category].some((value) => value?.toLowerCase().includes(query.trim().toLowerCase())));
+  const visible = useMemo(() => products.filter((p) => (!watchOnly || watchlist[p.id]?.watch)
+    && (!term || [p.name, p.sku, p.category].some((value) => value?.toLowerCase().includes(term)))), [products, watchOnly, watchlist, term]);
   return <div className={styles.page}>
     <ProductIntelligenceHero />
     <section className={styles.card}>
-      <div className={styles.toolbar}><label className={styles.search}><NavIcon name="/pencarian" size={16} /><input aria-label="Cari produk" placeholder="Cari produk, SKU, atau kategori…" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
-        <button type="button" className={styles.button} aria-pressed={watchOnly} onClick={() => setWatchOnly(!watchOnly)}>☆ Watchlist</button></div>
+      <div className={styles.toolbar}><label className={styles.search}><NavIcon name="/pencarian" size={16} /><input aria-label="Cari produk" placeholder="Cari produk, SKU, atau kategori…" value={query} onChange={(event) => { setQuery(event.target.value); setLimit(PAGE_SIZE); }} /></label>
+        <button type="button" className={styles.button} aria-pressed={watchOnly} onClick={() => { setWatchOnly(!watchOnly); setLimit(PAGE_SIZE); }}>☆ Watchlist</button></div>
       {!visible.length && <div className={styles.empty}>{watchOnly ? 'Belum ada produk watchlist yang cocok.' : 'Tidak ada produk yang cocok.'}</div>}
-      <div className={styles.catalog}>{visible.map((p) => <Link key={p.id} href={productRoute(p.id)}>
-        <ProductPhoto key={p.photo} product={p} /><span><b>{p.name}</b><small>{[p.category, p.sku, !p.active && 'Arsip'].filter(Boolean).join(' · ')}</small></span>
-        <strong>{money(p.price)}</strong><NavIcon name="next" size={16} />
+      <div className={styles.catalog}>{visible.slice(0, limit).map((p) => <Link key={p.id} href={productRoute(p.id)} prefetch={false}>
+        <ProductPhoto key={p.photo} product={p} lazy /><span><b>{p.name}</b><small>{[p.category, p.sku, !p.active && 'Arsip'].filter(Boolean).join(' · ')}</small></span>
+        <strong>{money(p.price)}</strong><OpenIndicator />
       </Link>)}</div>
+      {visible.length > limit && <button type="button" className={styles.button} onClick={() => setLimit((n) => n + PAGE_SIZE)}>Muat lebih banyak ({Math.min(limit, visible.length)} / {visible.length})</button>}
     </section>
   </div>;
 }
@@ -72,10 +83,14 @@ function Table({ columns, rows, empty = 'Belum ada data untuk periode ini.' }) {
     <tbody>{rows.map(({ key, cells }) => <tr key={key}>{cells.map((cell, i) => <td key={i}>{cell}</td>)}</tr>)}</tbody></table></div>;
 }
 
-function Details({ tab, current, data, products, href }) {
+const Details = memo(function Details({ tab, current, data, products, href }) {
   const { product, reports, suppliers } = data;
-  const traded = current.days.filter((day) => day.count > 0);
-  if (tab === 0) return <div className={styles.history}>
+  if (data.supplementalPending && (tab === 2 || tab === 4)) {
+    return <p className={styles.empty} role="status">Memuat {tab === 2 ? 'supplier' : 'perbandingan produk'}…</p>;
+  }
+  if (tab === 0) {
+    const traded = current.days.filter((day) => day.count > 0);
+    return <div className={styles.history}>
     <div><h3>Riwayat Harga &amp; Performa</h3><Table columns={['Tanggal', 'HPP/satuan', 'Harga efektif', 'Volume', 'Laba kotor']}
       rows={traded.slice(-6).reverse().map((day) => ({ key: day.date, cells: [tgl(day.date), money(day.unitCost), money(day.price), angka(day.qty), money(day.profit)] }))} />
       <p className={styles.caption}>Harga efektif per {product.base_unit} dari penjualan tercatat, setelah diskon dan sebelum PPN.</p></div>
@@ -83,8 +98,9 @@ function Details({ tab, current, data, products, href }) {
       <h3 className={styles.priceHeading}>Perubahan Harga Katalog</h3>
       <Table columns={['Tanggal', 'Jenis', 'Perubahan']} rows={(data.prices ?? []).slice(0, 4).map((entry) => ({
         key: entry.id, cells: [tgl(entry.date), [entry.kind, entry.unit].filter(Boolean).join(' · '), priceChange(entry)],
-      }))} empty={data.prices == null ? 'Riwayat harga katalog belum dapat dimuat.' : 'Tidak ada perubahan harga tercatat pada periode ini.'} /></div>
+      }))} empty={data.supplementalPending ? 'Memuat perubahan harga…' : data.prices == null ? 'Riwayat harga katalog belum dapat dimuat.' : 'Tidak ada perubahan harga tercatat pada periode ini.'} /></div>
   </div>;
+  }
   if (tab === 1) return <><h3>Volume &amp; Retur</h3><div className={styles.fundamentals}>
     <div>Terjual<b>{fmt(current.sold)} {product.base_unit}</b></div><div>Diretur<b>{fmt(current.sold - current.qty)} {product.base_unit}</b></div><div>Rata-rata terjual per hari<b>{fmt(current.sold / current.days.length)} {product.base_unit}</b></div>
   </div><Chart key="demand" rows={current.days} metric="qty" unit={product.base_unit} /></>;
@@ -104,9 +120,9 @@ function Details({ tab, current, data, products, href }) {
   return <><h3>Produk dalam Kategori yang Sama</h3><Table columns={['Produk', 'Harga eceran', 'Omzet bersih', 'Kontribusi toko']}
     rows={peers.sort((a, b) => number(totals.get(b.id)?.omzet) - number(totals.get(a.id)?.omzet)).map((peer) => {
       const total = number(totals.get(peer.id)?.omzet);
-      return { key: peer.id, cells: [<Link key={peer.id} href={href(peer.id)}>{peer.name}</Link>, money(peer.price), rp(total), fmt(percentage(total, number(reports[0]?.omzet)), '%')] };
+      return { key: peer.id, cells: [<Link key={peer.id} href={href(peer.id)} prefetch={false}>{peer.name}</Link>, money(peer.price), rp(total), fmt(percentage(total, number(reports[0]?.omzet)), '%')] };
     })} empty="Belum ada produk aktif lain dalam kategori ini." /></>;
-}
+});
 
 const priceChange = (entry) => `${money(entry.old_price)} → ${money(entry.new_price)}`;
 
@@ -139,11 +155,14 @@ export function Terminal({ product, products, store, href, end, days, setEnd, se
     } catch { setNotice('Pengaturan tidak dapat disimpan di perangkat ini.'); }
   }
 
-  const priorMoves = data?.moves.filter((move) => move.date < data.ranges.current.from) ?? [];
-  const current = data && summarize({
-    ...data, baseline: priorMoves.at(-1)?.stock_after ?? data.baseline,
-  }, data.ranges.current, number(data.reports[0]?.omzet));
-  const previous = data && summarize(data, data.ranges.previous, number(data.reports[1]?.omzet));
+  const [current, previous] = useMemo(() => {
+    if (!data) return [null, null];
+    const priorMoves = data.moves.filter((move) => move.date < data.ranges.current.from);
+    return [
+      summarize({ ...data, baseline: priorMoves.at(-1)?.stock_after ?? data.baseline }, data.ranges.current, number(data.reports[0]?.omzet)),
+      summarize(data, data.ranges.previous, number(data.reports[1]?.omzet)),
+    ];
+  }, [data]);
   const health = data ? healthOf(product, current, previous, days, rules) : null;
   const list = [
     ['Omzet', '/laporan-toko', money(current?.revenue), pctChange(current?.revenue, previous?.revenue), '%'],
@@ -153,7 +172,7 @@ export function Terminal({ product, products, store, href, end, days, setEnd, se
     ['Perputaran Stok', 'swap', fmt(current?.turnover, '×'), pctChange(current?.turnover, previous?.turnover), '%'],
     ['Kontribusi Penjualan', '/laporan', fmt(current?.share, '%'), diff(current?.share, previous?.share), ' p.p.'],
   ];
-  const activities = data ? [
+  const activities = useMemo(() => data ? [
     ...data.events.filter((event) => event.date >= data.ranges.current.from),
     ...(data.prices ?? []).map((entry) => ({
       id: entry.id, date: entry.date, at: entry.changed_at, kind: 'Perubahan harga', price: priceChange(entry), unit: entry.unit,
@@ -161,7 +180,7 @@ export function Terminal({ product, products, store, href, end, days, setEnd, se
     ...data.moves.filter((move) => move.date >= data.ranges.current.from && !['jual', 'retur_jual'].includes(move.kind)).map((move) => ({
       id: move.id, date: move.date, at: move.created_at, kind: movementLabels[move.kind] || move.kind, qty: move.delta, stock: true,
     })),
-  ].sort((a, b) => b.date.localeCompare(a.date) || String(b.at).localeCompare(String(a.at))) : [];
+  ].sort((a, b) => b.date.localeCompare(a.date) || String(b.at).localeCompare(String(a.at))) : [], [data]);
   const retailMargin = number(product.cost) > 0 && product.price > 0 ? percentage(product.price - product.cost, product.price) : null;
 
 
@@ -173,7 +192,7 @@ export function Terminal({ product, products, store, href, end, days, setEnd, se
       <div className={styles.actions}>
         <button type="button" className={styles.button} aria-pressed={watch} onClick={() => save(!watch, rules)}>{watch ? '★ Di Watchlist' : <>☆ <span className={styles.watchLong}>Tambah ke</span> Watchlist</>}</button>
         <ReportActions key={JSON.stringify([kosId, product.id, end, days])} product={product} store={store}
-          end={end} days={days} summary={current} range={data?.ranges.current} demo={demo} kosId={kosId} allowExport={allowExport} />
+          end={end} days={days} summary={data?.supplementalPending ? null : current} range={data?.ranges.current} demo={demo} kosId={kosId} allowExport={allowExport} />
       </div>
     </div>
     <div className={styles.toolbar}>
@@ -206,7 +225,7 @@ export function Terminal({ product, products, store, href, end, days, setEnd, se
         <div className={styles.segment} aria-label="Rentang periode">{WINDOWS.map(([value, label]) => <button key={value} aria-pressed={days === value} onClick={() => setDays(value)}>{label}</button>)}</div></div>
         <div className={styles.segment} aria-label="Metrik performa">{metrics.map(([value, label]) => <button key={value} aria-pressed={metric === value} onClick={() => setMetric(value)}>{label}</button>)}</div>
         {data && (metric === 'stock' && data.stockUnavailable
-          ? <div className={styles.empty}>Riwayat stok belum dapat dimuat.</div>
+          ? <div className={styles.empty}>{data.supplementalPending ? 'Memuat riwayat stok…' : 'Riwayat stok belum dapat dimuat.'}</div>
           : <Chart key={metric + end + days} rows={current.days} metric={metric} unit={product.base_unit} />)}
         {current?.count === 0 && <p className={styles.caption}>Tidak ada penjualan selesai atau retur produk pada periode ini.</p>}
         {current?.missingCost && <p className={styles.notice}>Laba dan margin ditandai kosong jika ada transaksi tanpa HPP.</p>}
@@ -257,7 +276,7 @@ export function Terminal({ product, products, store, href, end, days, setEnd, se
         </section>
         <section className={styles.card}><div className={styles.panelHeading}><h2>Aktivitas Terbaru</h2>
           {activities.length > 4 && <button className={styles.textButton} onClick={() => setMore(!more)} aria-expanded={more}>{more ? 'Ringkas' : 'Lihat Semua'}</button>}</div>
-          {!activities.length && <p className={styles.caption}>Belum ada aktivitas pada periode ini.</p>}
+          {!activities.length && <p className={styles.caption}>{!data || data.supplementalPending ? 'Memuat aktivitas…' : 'Belum ada aktivitas pada periode ini.'}</p>}
           <ul className={styles.activities}>{activities.slice(0, more ? undefined : 4).map((item) => <li key={item.id}>
             <span className={styles.activityIcon}><NavIcon name={item.stock ? '/barang' : '/penjualan'} size={16} /></span><div>
               {item.receipt && !demo ? <Link href={`/struk/${item.receipt}`}>{item.kind}</Link> : <b>{item.kind}</b>}
