@@ -13,3 +13,6 @@ docker exec -i -e PGAPPNAME=prasara_b2_disposable "$name" psql -X -v ON_ERROR_ST
 
 # Integration on the same disposable PostgreSQL instance; smoke transaction rolled back.
 docker exec -i -e PGAPPNAME=prasara_b2_disposable "$name" psql -X -v ON_ERROR_STOP=1 -U synthetic -d prasara_b2_test < tests/integration.sql
+
+# V2 adaptation: fixture and procedure share a single disposable transaction.
+cat tests/v2_fixture.sql tests/v2_procedure.sql | docker exec -i -e PGAPPNAME=prasara_b2_disposable "$name" psql -X -v ON_ERROR_STOP=1 -U synthetic -d prasara_b2_test
