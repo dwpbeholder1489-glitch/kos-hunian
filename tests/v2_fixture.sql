@@ -644,6 +644,23 @@ begin
                                  'rata_keranjang', case when (r->>'trx')::int > 0 then round((r->>'omzet')::numeric / (r->>'trx')::int) else 0 end);
 end $function$;
 
+CREATE OR REPLACE FUNCTION public.role_allows(p_role text, p_areas text)
+ RETURNS boolean
+ LANGUAGE sql
+ IMMUTABLE
+AS $function$
+  select case
+    when p_role is null then false
+    when p_role = 'pemilik' then true
+    when coalesce(p_areas, '') = '' then true
+    else exists (select 1 from unnest(string_to_array(p_areas, ',')) a
+                 where (p_role = 'pengelola' and a <> 'team')
+                    or (p_role = 'kasir' and a = 'sell')
+                    or (p_role = 'gudang' and a = 'stock')
+                    or (p_role = 'penjaga' and a = 'rent')
+                    or (p_role = 'operator' and a = 'ops'))
+  end;
+$function$;
 CREATE OR REPLACE FUNCTION public.member_can(k uuid, p text)
  RETURNS boolean
  LANGUAGE sql
@@ -744,23 +761,7 @@ begin
     'stok_habis_pct', case when (r->>'barang_aktif')::int > 0 then round(100.0 * (r->>'stok_habis')::int / (r->>'barang_aktif')::int, 1) end);
 end $function$;
 
-CREATE OR REPLACE FUNCTION public.role_allows(p_role text, p_areas text)
- RETURNS boolean
- LANGUAGE sql
- IMMUTABLE
-AS $function$
-  select case
-    when p_role is null then false
-    when p_role = 'pemilik' then true
-    when coalesce(p_areas, '') = '' then true
-    else exists (select 1 from unnest(string_to_array(p_areas, ',')) a
-                 where (p_role = 'pengelola' and a <> 'team')
-                    or (p_role = 'kasir' and a = 'sell')
-                    or (p_role = 'gudang' and a = 'stock')
-                    or (p_role = 'penjaga' and a = 'rent')
-                    or (p_role = 'operator' and a = 'ops'))
-  end;
-$function$;
+
 
 CREATE OR REPLACE FUNCTION public.stock_health(p_kos uuid)
  RETURNS jsonb
