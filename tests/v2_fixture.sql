@@ -496,6 +496,11 @@ SELECT kos_id,product_id,'jual',-1,99,-cost,sale_id FROM sale_lines;
 INSERT INTO purchases(id,kos_id,number,purchase_date,branch_id,status,total,pay_method) VALUES(sid(700),sid(1),'SYN-OPEN',current_date,sid(3),'selesai',0,'utang');
 INSERT INTO purchase_lines SELECT sid(710+i),sid(1),sid(700),sid(300+i),'pak',5,1,1,0,0 FROM generate_series(1,7)i;
 INSERT INTO stock_moves(kos_id,product_id,kind,delta,stock_after,value,ref_id) SELECT kos_id,product_id,'beli',5,5,0,purchase_id FROM purchase_lines;
+\if :historical
+-- Synthetic dates only: prove the behavior when original sale predates correction.
+UPDATE sales SET sale_date=current_date-2,sold_at=now()-interval '2 days' WHERE kos_id=sid(1);
+UPDATE stock_moves SET created_at=now()-interval '2 days' WHERE kos_id=sid(1);
+\endif
 SELECT acct_sync(sid(1));
 INSERT INTO stock_moves(kos_id,product_id,kind,delta,stock_after,value,branch_id) VALUES(sid(1),sid(400),'koreksi',1,1,300,sid(3)),(sid(1),sid(400),'koreksi',-1,0,-300,sid(3));
 
