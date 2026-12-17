@@ -505,6 +505,9 @@ BEGIN
  IF auth.uid() IS DISTINCT FROM sid(2) THEN RAISE EXCEPTION 'owner only'; END IF;
  IF acct_period_closed(sid(1),current_date) THEN RAISE EXCEPTION 'closed period'; END IF;
  IF EXISTS(SELECT 1 FROM config_history WHERE kos_id=sid(1) AND action='synthetic_b2') THEN RAISE EXCEPTION 'duplicate apply'; END IF;
+ IF EXISTS(SELECT 1 FROM targets t LEFT JOIN sale_lines l ON l.id=t.id LEFT JOIN products p ON p.id=t.product_id LEFT JOIN sales s ON s.id=t.sale_id WHERE l.id IS NULL OR l.cost IS DISTINCT FROM t.cost OR l.unit_qty IS DISTINCT FROM t.unit_qty OR l.qty IS DISTINCT FROM t.qty OR l.line_total IS DISTINCT FROM t.line_total OR p.cost IS DISTINCT FROM t.new_cost OR s.status<>'selesai' OR EXISTS(SELECT 1 FROM sale_returns rr WHERE rr.sale_id=t.sale_id)) THEN RAISE EXCEPTION 'manifest changed'; END IF;
+ IF EXISTS(SELECT 1 FROM targets t WHERE t.new_conv<>t.unit_qty AND NOT EXISTS(SELECT 1 FROM product_units u WHERE u.product_id=t.product_id AND u.name='rtg' AND u.qty=t.new_conv)) THEN RAISE EXCEPTION 'catalog changed'; END IF;
+ IF EXISTS(WITH d AS(SELECT source_type,source_id,sys_key,round(sum(amount),2) amt FROM acct_desired(sid(1)) GROUP BY 1,2,3), a AS(SELECT l.source_type,l.source_id,a.sys_key,round(sum(l.debit-l.credit),2) amt FROM acct_lines l JOIN acct_accounts a ON a.id=l.account_id WHERE l.kos_id=sid(1) AND l.source_type IS NOT NULL GROUP BY 1,2,3) SELECT 1 FROM d FULL JOIN a USING(source_type,source_id,sys_key) WHERE coalesce(d.amt,0)<>coalesce(a.amt,0) AND NOT(coalesce(d.source_type,a.source_type)='stock_move' AND coalesce(d.source_id,a.source_id) IN(SELECT id FROM stock_moves WHERE product_id=sid(400) AND kind='koreksi'))) THEN RAISE EXCEPTION 'unapproved journal drift'; END IF;
  FOR r IN SELECT p.*,sl.qty branch_old FROM products p LEFT JOIN stock_levels sl ON sl.product_id=p.id AND sl.branch_id=sid(3) WHERE p.id IN(SELECT sid(i) FROM generate_series(101,115)i) ORDER BY p.id LOOP
   dq:=r.stock-coalesce(r.branch_old,0); dv:=dq*r.cost;
   INSERT INTO stock_moves(kos_id,product_id,kind,delta,stock_after,value,branch_id) VALUES(r.kos_id,r.id,'awal',dq,r.stock,dv,sid(3));
@@ -525,7 +528,26 @@ BEGIN
  IF p_fail THEN RAISE EXCEPTION 'injected failure'; END IF;
 END$$;
 CREATE TEMP TABLE baseline AS SELECT (SELECT count(*) FROM stock_moves) moves,(SELECT count(*) FROM acct_entries) entries,(SELECT sum(stock) FROM products) qty,(SELECT sum(cost_total) FROM sales) hpp;
-DO $$BEGIN
+DO $BEGIN
+ PERFORM set_config('test.uid',sid(998)::text,true);
+ BEGIN PERFORM pg_temp.apply_b2(); RAISE EXCEPTION 'expected owner rejection'; EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'owner only' THEN RAISE; END IF; END;
+ PERFORM set_config('test.uid',sid(2)::text,true);
+ INSERT INTO acct_periods VALUES(sid(1),date_trunc('month',current_date)::date,now());
+ BEGIN PERFORM pg_temp.apply_b2(); RAISE EXCEPTION 'expected period rejection'; EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'closed period' THEN RAISE; END IF; END;
+ DELETE FROM acct_periods WHERE kos_id=sid(1);
+ UPDATE sale_lines SET cost=1 WHERE id=sid(601);
+ BEGIN PERFORM pg_temp.apply_b2(); RAISE EXCEPTION 'expected manifest rejection'; EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'manifest changed' THEN RAISE; END IF; END;
+ UPDATE sale_lines SET cost=0 WHERE id=sid(601);
+ UPDATE product_units SET qty=99 WHERE product_id=sid(201);
+ BEGIN PERFORM pg_temp.apply_b2(); RAISE EXCEPTION 'expected catalog rejection'; EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'catalog changed' THEN RAISE; END IF; END;
+ UPDATE product_units SET qty=12 WHERE product_id=sid(201);
+ UPDATE sales SET total=10001,amt_tunai=10001 WHERE id=sid(501);
+ BEGIN PERFORM pg_temp.apply_b2(); RAISE EXCEPTION 'expected drift rejection'; EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'unapproved journal drift' THEN RAISE; END IF; END;
+ UPDATE sales SET total=10000,amt_tunai=10000 WHERE id=sid(501);
+ IF EXISTS(SELECT 1 FROM config_history) OR (SELECT count(*) FROM stock_moves)<>(SELECT moves FROM baseline) OR (SELECT count(*) FROM acct_entries)<>(SELECT entries FROM baseline) THEN RAISE EXCEPTION 'negative test side effects'; END IF;
+END$;
+SELECT 'PASS owner, closed period, changed manifest, catalog and unapproved journal drift' AS test;
+DO $BEGIN
  BEGIN PERFORM pg_temp.apply_b2(true); RAISE EXCEPTION 'expected failure'; EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'injected failure' THEN RAISE; END IF; END;
  IF EXISTS(SELECT 1 FROM config_history) OR (SELECT count(*) FROM stock_moves)<>(SELECT moves FROM baseline) OR (SELECT count(*) FROM acct_entries)<>(SELECT entries FROM baseline) OR (SELECT sum(stock) FROM products)<>(SELECT qty FROM baseline) THEN RAISE EXCEPTION 'rollback failed'; END IF;
 END$$;
@@ -581,4 +603,182 @@ SELECT set_config('test.uid',sid(998)::text,true);
 DO $$BEGIN IF EXISTS(SELECT 1 FROM products WHERE kos_id=sid(1)) OR EXISTS(SELECT 1 FROM sales WHERE kos_id=sid(1)) OR EXISTS(SELECT 1 FROM acct_lines WHERE kos_id=sid(1)) THEN RAISE EXCEPTION 'cross tenant RLS'; END IF; END$$;
 RESET ROLE;
 SELECT 'PASS scoped RLS select predicates with mock membership' AS test;
+
+-- Extended integration: actual valuation and sale return procedures.
+SELECT set_config('test.uid',sid(2)::text,true);
+ALTER TABLE products ADD COLUMN base_unit text DEFAULT 'pcs', ADD COLUMN category_id uuid;
+CREATE TABLE product_categories(id uuid PRIMARY KEY,name text);
+ALTER TABLE sales ADD COLUMN subtotal numeric DEFAULT 10000, ADD COLUMN contact_id uuid;
+ALTER TABLE sale_returns ADD COLUMN contact_id uuid, ADD COLUMN reason text, ALTER COLUMN tax_amount SET DEFAULT 0, ALTER COLUMN cost_total SET DEFAULT 0;
+CREATE TABLE sale_return_lines(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),return_id uuid,kos_id uuid,sale_line_id uuid,product_id uuid,name text,unit text,unit_qty numeric,qty numeric,amount numeric,cost numeric);
+CREATE TABLE sale_return_parts(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),kos_id uuid,return_id uuid,part_id uuid,base_qty numeric,value numeric);
+CREATE TABLE stock_holds(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),kos_id uuid,product_id uuid,branch_id uuid,qty numeric,reason text,note text,ref_id uuid);
+CREATE TABLE credit_notes(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),return_id uuid,number text,amount numeric,valid_until date);
+-- Serial and credit note issuance are outside this normal cash-return scenario.
+CREATE FUNCTION serial_return(uuid,uuid,jsonb,boolean,text,numeric) RETURNS void LANGUAGE plpgsql AS $$BEGIN RAISE EXCEPTION 'serial not supported in this fixture'; END$$;
+CREATE FUNCTION credit_note_issue(uuid,uuid,uuid,numeric,date) RETURNS void LANGUAGE plpgsql AS $$BEGIN RAISE EXCEPTION 'credit note not supported in this fixture'; END$$;
+CREATE OR REPLACE FUNCTION public.branch_main_id(p_kos uuid)
+ RETURNS uuid
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select id from branches where kos_id = p_kos and is_main limit 1;
+$function$;
+CREATE OR REPLACE FUNCTION public.inventory_valuation(p_kos uuid, p_asof date DEFAULT NULL::date)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_today date := (now() at time zone 'Asia/Jakarta')::date; v_asof date; v_buku numeric; v_multi boolean; v_out jsonb;
+begin
+  if not member_in('finance', p_kos) then raise exception 'Tidak punya akses keuangan'; end if;
+  v_asof := least(coalesce(p_asof, v_today), v_today);
+  perform acct_sync_internal(p_kos);
+  select round(coalesce(sum(l.debit - l.credit), 0), 2) into v_buku
+  from acct_lines l join acct_accounts a on a.id = l.account_id join acct_entries e on e.id = l.entry_id
+  where a.kos_id = p_kos and a.sys_key = 'persediaan' and e.entry_date <= v_asof;
+  v_multi := (select count(*) from branches where kos_id = p_kos and active) > 1;
+
+  with mv as (
+    select m.product_id, m.branch_id, m.kind, m.delta, m.value
+    from stock_moves m where m.kos_id = p_kos and (m.created_at at time zone 'Asia/Jakarta')::date <= v_asof
+  ), pr as (
+    select p.id, p.name, p.base_unit, (p.consign_contact_id is not null) consign, coalesce(pc.name, 'Tanpa kategori') cat,
+      round(coalesce(sum(mv.delta) filter (where mv.kind <> 'transfer'), 0), 3) qty,
+      round(coalesce(sum(mv.value), 0), 2) val
+    from products p
+    left join product_categories pc on pc.id = p.category_id
+    left join mv on mv.product_id = p.id
+    where p.kos_id = p_kos
+    group by p.id, p.name, p.base_unit, p.consign_contact_id, pc.name
+  ), loc as (
+    select coalesce(mv.branch_id, branch_main_id(p_kos)) branch_id, mv.product_id, sum(mv.delta) qty from mv group by 1, 2
+  )
+  select jsonb_build_object(
+    'asof', v_asof,
+    'rows', (select coalesce(jsonb_agg(jsonb_build_object('product_id', id, 'name', name, 'unit', base_unit, 'category', cat, 'consign', consign,
+               'qty', qty, 'value', val, 'avg_cost', case when qty > 0 then round(val / qty, 2) end) order by val desc, name), '[]'::jsonb)
+             from pr where qty <> 0 or val <> 0),
+    'total', (select jsonb_build_object(
+               'own', round(coalesce(sum(val) filter (where not consign), 0), 2),
+               'consign', round(coalesce(sum(val) filter (where consign), 0), 2),
+               'all', round(coalesce(sum(val), 0), 2),
+               'items', count(*) filter (where qty > 0),
+               'minus', count(*) filter (where qty < 0)) from pr),
+    'per_kategori', (select coalesce(jsonb_agg(jsonb_build_object('category', cat, 'value', v, 'items', n) order by v desc), '[]'::jsonb)
+             from (select cat, round(sum(val), 2) v, count(*) filter (where qty > 0) n from pr where not consign group by cat) k where v <> 0 or n > 0),
+    'per_lokasi', case when v_multi then (select coalesce(jsonb_agg(jsonb_build_object('branch_id', z.branch_id, 'name', z.name, 'qty', z.q, 'value', z.val) order by z.name), '[]'::jsonb) from (
+               select l.branch_id, coalesce(br.name, 'Lokasi utama') name, round(sum(l.qty), 3) q,
+                      round(sum(l.qty * case when pr.qty > 0 then pr.val / pr.qty else 0 end), 2) val
+               from loc l join pr on pr.id = l.product_id left join branches br on br.id = l.branch_id
+               group by l.branch_id, br.name) z) end,
+    'transit', (select round(coalesce(sum((pr.qty - coalesce(lq.q, 0)) * case when pr.qty > 0 then pr.val / pr.qty else 0 end), 0), 2)
+             from pr left join (select product_id, sum(qty) q from loc group by product_id) lq on lq.product_id = pr.id),
+    -- Pembanding buku besar HANYA untuk posisi hari ini: jurnal memakai tanggal dokumen, kartu stok memakai waktu dicatat,
+    -- sehingga untuk tanggal lampau dokumen bertanggal mundur akan tampak sebagai selisih semu.
+    'basis', 'waktu_dicatat',
+    'buku', case when v_asof = v_today then v_buku end,
+    'selisih', case when v_asof = v_today then round(v_buku - (select coalesce(sum(val), 0) from pr), 2) end
+  ) into v_out;
+  return v_out;
+end $function$;
+CREATE OR REPLACE FUNCTION public.sale_return_create(p_id uuid, p_sale uuid, p_lines jsonb, p_refund text, p_reason text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare s sales; l sale_lines; x jsonb; v_qty numeric; v_done numeric; v_base numeric; v_amt numeric; v_stock numeric;
+        v_total numeric := 0; v_cost numeric := 0; v_no text; v_seq int; v_day date := (now() at time zone 'Asia/Jakarta')::date;
+        v_factor numeric; v_existing sale_returns; v_hb uuid; pt sale_line_parts; v_pb numeric; v_pv numeric; v_lc numeric; v_rl uuid;
+begin
+  select * into v_existing from sale_returns where id = p_id;
+  if v_existing.id is not null then return jsonb_build_object('id', v_existing.id, 'number', v_existing.number, 'total', v_existing.total, 'duplicate', true); end if;
+  select * into s from sales where id = p_sale for update;
+  if s.id is null or not member_in('finance', s.kos_id) then raise exception 'Penjualan tidak ditemukan'; end if;
+  if approval_needed(s.kos_id, 'retur_penjualan') then raise exception 'PERLU_PERSETUJUAN: Tindakan ini perlu persetujuan pemilik. Kirim permintaan dari aplikasi.'; end if;
+  if s.status <> 'selesai' then raise exception 'Penjualan yang dibatalkan tidak bisa diretur'; end if;
+  if coalesce(trim(p_reason), '') = '' then raise exception 'Isi alasan retur'; end if;
+  if p_refund not in ('tunai', 'transfer', 'kasbon', 'nota') then raise exception 'Pilih cara pengembalian uang'; end if;
+  if p_refund = 'kasbon' and (s.contact_id is null or s.amt_kasbon <= 0) then raise exception 'Potong kasbon hanya untuk penjualan kasbon'; end if;
+  if jsonb_typeof(p_lines) <> 'array' or jsonb_array_length(p_lines) = 0 then raise exception 'Pilih barang yang diretur'; end if;
+  v_factor := case when s.subtotal > 0 then s.total / s.subtotal else 1 end;
+
+  perform pg_advisory_xact_lock(hashtext('retur:' || s.kos_id::text));
+  select count(*) + 1 into v_seq from sale_returns where kos_id = s.kos_id and return_date = v_day;
+  v_no := 'RTR-' || to_char(v_day, 'YYMMDD') || '-' || lpad(v_seq::text, 3, '0');
+  insert into sale_returns(id, kos_id, sale_id, contact_id, number, return_date, total, refund_method, reason)
+  values (p_id, s.kos_id, s.id, s.contact_id, v_no, v_day, 0, p_refund, trim(p_reason));
+
+  for x in select * from jsonb_array_elements(p_lines) loop
+    v_qty := (x->>'qty')::numeric;
+    if v_qty is null or v_qty <= 0 then continue; end if;
+    select * into l from sale_lines where id = (x->>'line_id')::uuid and sale_id = s.id;
+    if l.id is null then raise exception 'Baris penjualan tidak ditemukan'; end if;
+    select coalesce(sum(qty), 0) into v_done from sale_return_lines where sale_line_id = l.id;
+    if v_qty > l.qty - v_done then raise exception 'Retur % melebihi jumlah yang dibeli (sisa %)', l.name, trim_scale(l.qty - v_done); end if;
+    v_base := round(v_qty * l.unit_qty, 3);
+    v_amt := round(v_qty * l.price * v_factor, 2);
+    if exists (select 1 from sale_line_parts where sale_line_id = l.id) then
+      -- paket: komponen kembali sebanding jumlah yang diretur; sisa terakhir mengembalikan seluruh sisa komponen
+      v_lc := 0;
+      for pt in select * from sale_line_parts where sale_line_id = l.id loop
+        v_pb := pt.base_qty - coalesce((select sum(rp.base_qty) from sale_return_parts rp where rp.part_id = pt.id), 0);
+        if v_qty < l.qty - v_done then v_pb := least(v_pb, round(pt.base_qty * v_qty / l.qty, 3)); end if;
+        continue when v_pb <= 0;
+        v_pv := round(v_pb * pt.cost, 2);
+        update products set stock = stock + v_pb where id = pt.product_id returning stock into v_stock;
+        insert into stock_moves(kos_id, product_id, kind, delta, stock_after, value, ref_id, note)
+        values (s.kos_id, pt.product_id, 'retur_jual', v_pb, v_stock, v_pv, p_id, v_no || ' dari ' || s.number || ' · paket ' || l.name) returning branch_id into v_hb;
+        if coalesce((x->>'rusak')::boolean, false) then
+          insert into stock_holds(kos_id, product_id, branch_id, qty, reason, note, ref_id) values (s.kos_id, pt.product_id, v_hb, v_pb, 'retur_rusak', 'Retur ' || v_no || ' (paket ' || l.name || ') · ' || trim(p_reason), p_id);
+        end if;
+        insert into sale_return_parts(kos_id, return_id, part_id, base_qty, value) values (s.kos_id, p_id, pt.id, v_pb, v_pv);
+        v_lc := v_lc + v_pv;
+      end loop;
+      insert into sale_return_lines(return_id, kos_id, sale_line_id, product_id, name, unit, unit_qty, qty, amount, cost)
+      values (p_id, s.kos_id, l.id, l.product_id, l.name, l.unit, l.unit_qty, v_qty, v_amt, round(v_lc / nullif(v_base, 0), 2)) returning id into v_rl;
+      v_cost := v_cost + v_lc;
+    else
+      insert into sale_return_lines(return_id, kos_id, sale_line_id, product_id, name, unit, unit_qty, qty, amount, cost)
+      values (p_id, s.kos_id, l.id, l.product_id, l.name, l.unit, l.unit_qty, v_qty, v_amt, l.cost) returning id into v_rl;
+      update products set stock = stock + v_base where id = l.product_id returning stock into v_stock;
+      insert into stock_moves(kos_id, product_id, kind, delta, stock_after, value, ref_id, note)
+      values (s.kos_id, l.product_id, 'retur_jual', v_base, v_stock, round(v_base * l.cost, 2), p_id, v_no || ' dari ' || s.number) returning branch_id into v_hb;
+      if coalesce((x->>'rusak')::boolean, false) then
+        insert into stock_holds(kos_id, product_id, branch_id, qty, reason, note, ref_id) values (s.kos_id, l.product_id, v_hb, v_base, 'retur_rusak', 'Retur ' || v_no || ' · ' || trim(p_reason), p_id);
+      end if;
+      v_cost := v_cost + round(v_base * l.cost, 2);
+    end if;
+    if jsonb_typeof(x->'serials') = 'array' and jsonb_array_length(x->'serials') > 0 then
+      perform serial_return(s.kos_id, l.id, x->'serials', coalesce((x->>'rusak')::boolean, false), v_no, v_base);
+    end if;
+    v_total := v_total + v_amt;
+  end loop;
+  if v_total = 0 and v_cost = 0 and not exists (select 1 from sale_return_lines where return_id = p_id) then raise exception 'Isi jumlah barang yang diretur'; end if;
+  update sale_returns set total = v_total, cost_total = v_cost where id = p_id;
+  if p_refund = 'nota' and v_total > 0 then perform credit_note_issue(s.kos_id, p_id, s.contact_id, v_total, v_day); end if;
+  return jsonb_build_object('id', p_id, 'number', v_no, 'total', v_total, 'duplicate', false,
+    'credit_note', (select jsonb_build_object('id', n.id, 'number', n.number, 'amount', n.amount, 'valid_until', n.valid_until) from credit_notes n where n.return_id = p_id));
+end $function$;
+DO $$ DECLARE v jsonb; BEGIN
+ v:=inventory_valuation(sid(1),NULL);
+ IF (v->>'selisih')::numeric<>0 OR (v->'total'->>'own')::numeric IS DISTINCT FROM (SELECT sum(value) FROM stock_moves WHERE kos_id=sid(1)) THEN RAISE EXCEPTION 'valuation versus journal mismatch: %',v->>'selisih'; END IF;
+ IF EXISTS(SELECT 1 FROM jsonb_array_elements(v->'rows') j JOIN products p ON p.id=(j->>'product_id')::uuid WHERE (j->>'qty')::numeric<>p.stock) THEN RAISE EXCEPTION 'valuation quantity mismatch'; END IF;
+ v:=inventory_valuation(sid(1),current_date-1);
+ IF (v->>'basis') IS DISTINCT FROM 'waktu_dicatat' OR v->>'selisih' IS NOT NULL THEN RAISE EXCEPTION 'historical valuation basis'; END IF;
+END$$;
+SELECT 'PASS actual inventory_valuation: inventory ledger and general ledger agree; historical basis' AS test;
+SAVEPOINT return_test;
+DO $$ DECLARE p_before numeric; v jsonb; BEGIN
+ SELECT stock INTO p_before FROM products WHERE id=sid(201);
+ PERFORM sale_return_create(sid(800),sid(501),jsonb_build_array(jsonb_build_object('line_id',sid(601),'qty',1)),'tunai','synthetic normal return');
+ IF (SELECT stock FROM products WHERE id=sid(201))<>p_before+12 OR (SELECT cost_total FROM sale_returns WHERE id=sid(800))<>2400 OR (SELECT total FROM sale_returns WHERE id=sid(800))<>1000 THEN RAISE EXCEPTION 'return qty or HPP mismatch'; END IF;
+ IF acct_sync(sid(1))<>1 THEN RAISE EXCEPTION 'return journal count'; END IF;
+ v:=inventory_valuation(sid(1),NULL); IF (v->>'selisih')::numeric<>0 THEN RAISE EXCEPTION 'return valuation mismatch'; END IF;
+END$$;
+ROLLBACK TO return_test;
+SELECT 'PASS actual sale_return_create: corrected pack quantity, cost and return journal' AS test;
 ROLLBACK;
