@@ -9,7 +9,7 @@ async function makePng(report) {
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Gambar tidak dapat dibuat di perangkat ini.');
   const text = (value, x, y, maxWidth, size, weight, color) => {
-    ctx.font = weight + ' ' + size + 'px system-ui, sans-serif';
+    ctx.font = (weight >= 600 ? 'bold ' : '') + size + 'px Arial, sans-serif';
     ctx.fillStyle = color;
     let fit = String(value ?? '');
     if (ctx.measureText(fit).width > maxWidth) {
