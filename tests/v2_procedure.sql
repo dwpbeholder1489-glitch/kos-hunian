@@ -159,14 +159,28 @@ END $$;
 SELECT 'PASS V2 four note guards and official purchase_void rollback' AS test;
 DO $$ DECLARE v jsonb; kpi jsonb; d jsonb; h jsonb; BEGIN
  v:=inventory_valuation(sid(1),NULL);
- kpi:=retail_kpi(sid(1),current_date,current_date);
- d:=day_close_summary(sid(1),current_date,sid(3));
+ kpi:=retail_kpi(sid(1),(SELECT min(sale_date) FROM sales WHERE kos_id=sid(1)),current_date);
+ d:=day_close_summary(sid(1),(SELECT min(sale_date) FROM sales WHERE kos_id=sid(1)),sid(3));
  h:=stock_health(sid(1));
  IF (v->>'selisih')::numeric<>0 OR (v->'total'->>'own')::numeric IS DISTINCT FROM (SELECT sum(value) FROM stock_moves WHERE kos_id=sid(1)) THEN RAISE EXCEPTION 'BI valuation mismatch'; END IF;
  IF (kpi->>'omzet')::numeric<>190000 OR (kpi->>'hpp')::numeric<>29200 OR (d->>'omzet')::numeric<>190000 OR (d->>'hpp')::numeric<>29200 OR (d->'kas'->>'akhir')::numeric<>190000 THEN RAISE EXCEPTION 'BI cash/revenue/HPP mismatch: % %',kpi,d; END IF;
  IF (SELECT (j->>'sold30')::numeric FROM jsonb_array_elements(h->'rows') j WHERE j->>'product_id'=sid(201)::text)<>12 THEN RAISE EXCEPTION 'stock_health quantity mismatch'; END IF;
 END $$;
 SELECT 'PASS V2 official retail_kpi, day_close_summary, cash_book_until, stock_health and valuation totals' AS test;
+\if :historical
+DO $$ DECLARE today_kpi jsonb; old_kpi jsonb; h jsonb; v jsonb; last_seen timestamptz; BEGIN
+ today_kpi:=retail_kpi(sid(1),current_date,current_date);
+ old_kpi:=retail_kpi(sid(1),current_date-2,current_date-2);
+ h:=stock_health(sid(1));
+ v:=inventory_valuation(sid(1),current_date-2);
+ IF (today_kpi->>'omzet')::numeric<>0 OR (today_kpi->>'hpp')::numeric<>0 OR (old_kpi->>'omzet')::numeric<>190000 OR (old_kpi->>'hpp')::numeric<>29200 THEN RAISE EXCEPTION 'historical sales or HPP date mismatch'; END IF;
+ SELECT (j->>'last_sale')::timestamptz INTO last_seen FROM jsonb_array_elements(h->'rows') j WHERE j->>'product_id'=sid(210)::text;
+ IF last_seen::date<>current_date THEN RAISE EXCEPTION 'expected known stock_health timestamp issue not reproduced'; END IF;
+ IF v->>'basis'<>'waktu_dicatat' OR v->>'selisih' IS NOT NULL THEN RAISE EXCEPTION 'historical valuation basis wrong'; END IF;
+END $$;
+SELECT 'PASS historical sales report: original date retains HPP, correction date no revenue' AS test;
+SELECT 'KNOWN GAP stock_health: historical zero-quantity HPP correction is counted as latest sale; release blocked until reviewed' AS test;
+\endif
 -- Verify actual auth.uid claims and actual member_can role logic through RLS.
 SET LOCAL ROLE authenticated;
 DO $$BEGIN IF EXISTS(SELECT 1 FROM products WHERE kos_id=sid(999)) OR NOT EXISTS(SELECT 1 FROM products WHERE kos_id=sid(1)) THEN RAISE EXCEPTION 'owner select RLS'; END IF; END$$;
