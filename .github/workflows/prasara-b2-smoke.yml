@@ -1,0 +1,21 @@
+name: PRASARA B2 isolated synthetic tests
+on:
+  push:
+    branches: [testing/b2-isolated]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: prasara-b2-isolated
+  cancel-in-progress: true
+jobs:
+  synthetic-test:
+    if: github.ref == 'refs/heads/testing/b2-isolated'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run isolated PostgreSQL 17 and model tests
+        run: bash run_local.sh
