@@ -317,7 +317,7 @@ const PARTS = [
       <>Ketuk nama untuk melihat <b>riwayat</b> penjualan, belanja, dan pelunasannya. Ketuk nomor penjualan untuk membuka struknya.</>,
       <>Ubah nama atau nomor WhatsApp, lalu <b>Simpan</b>. Tombol <b>+ Tambah</b> untuk kontak baru.</>,
       <>Tidak dipakai lagi? Ketuk kontaknya › <b>Hapus</b>. Kontak yang belum pernah bertransaksi dihapus permanen; yang sudah punya riwayat <b>diarsipkan</b> agar laporan tetap benar — bisa dipulihkan lewat <b>Lihat arsip</b>. Sisa kasbon/utang harus lunas dulu.</>,
-    ], <>Pelunasan tetap dicatat di <b>Kas & kasbon</b>. Struk toko memakai nama, alamat, No. WA, dan tulisan bawah struk dari <b>Pengaturan › Profil toko</b>.</>, null, null],
+    ], <>Pelunasan tetap dicatat di <b>Kas & kasbon</b>. Struk toko memakai nama, alamat, No. WA, dan tulisan bawah struk dari <b>Pengaturan › Profil toko</b>. Pada Toko Subur, QR <b>Belanja Lagi</b> membuka katalog langsung, berbeda dari <b>Bagikan Link Struk</b> yang membuka bukti transaksi.</>, null, null],
     ['Shift kasir', 'Menu Shift kasir (toko)', [
       <>Sebelum jualan, hitung uang di laci. Buka <b>Shift kasir</b>, isi <b>Uang awal di laci</b>, lalu <b>Buka shift</b>.</>,
       <>Selama shift, aplikasi menjumlahkan penjualan tunai Anda: <b>Seharusnya di laci</b> = uang awal + penjualan tunai − retur tunai.</>,
