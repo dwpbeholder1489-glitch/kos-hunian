@@ -10,3 +10,6 @@ for i in $(seq 1 60); do
   sleep 1
 done
 docker exec -i -e PGAPPNAME=prasara_b2_disposable "$name" psql -X -v ON_ERROR_STOP=1 -U synthetic -d prasara_b2_test < tests/smoke.sql
+
+# Integration on the same disposable PostgreSQL instance; smoke transaction rolled back.
+docker exec -i -e PGAPPNAME=prasara_b2_disposable "$name" psql -X -v ON_ERROR_STOP=1 -U synthetic -d prasara_b2_test < tests/integration.sql
