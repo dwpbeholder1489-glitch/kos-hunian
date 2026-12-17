@@ -5,16 +5,18 @@ import { useEffect, useMemo, useState } from 'react';
 import { useKos } from '@/components/KosProvider';
 import { useThumbs } from '@/components/media/ListThumb';
 import { mediaUrl } from '@/lib/media';
+import { hasFeature } from '@/lib/plan';
+import { productReportPath } from './report.mjs';
 import { errMsg, today } from '@/lib/format';
 import { Catalog, Terminal, productRoute } from './Terminal';
 import { catalog, loadProduct } from './data';
 
-export default function Live({ id }) {
+export default function Live({ id, initialPeriod }) {
   const { kos, kosId, ver } = useKos();
   const [result, setResult] = useState(null);
   const latest = today();
-  const [end, setEnd] = useState(latest);
-  const [days, setDays] = useState(30);
+  const [end, setEnd] = useState(initialPeriod?.end ?? latest);
+  const [days, setDays] = useState(initialPeriod?.days ?? 30);
   const [attempt, setAttempt] = useState(0);
   const [detail, setDetail] = useState(null);
   const thumbs = useThumbs(kosId, 'product', ver);
@@ -49,7 +51,8 @@ export default function Live({ id }) {
   if (!id) return <Catalog products={products} />;
   if (!selected) return <div className="empty"><h2>Produk tidak ditemukan di toko aktif</h2><Link href="/analisis/product-intelligence">Buka katalog produk</Link></div>;
 
-  return <Terminal key={id} product={selected} products={products} store={kos.name} href={productRoute} end={end} days={days}
+  return <Terminal key={id} product={selected} products={products} store={kos.name} href={(productId) => productReportPath(productRoute(productId), end, days)} end={end} days={days}
+    kosId={kosId} allowExport={hasFeature(kos, 'ekspor')}
     setEnd={setEnd} setDays={setDays} latest={latest} onRetry={() => setAttempt((n) => n + 1)}
     data={detail?.key === detailKey ? detail.data : null} error={detail?.key === detailKey ? detail.error : null} />;
 }

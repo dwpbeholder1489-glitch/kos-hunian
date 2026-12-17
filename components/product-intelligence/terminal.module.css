@@ -239,3 +239,13 @@
   .tableWrap table { font-size: 12px; }
   .loadState button { min-height: 44px; }
 }
+
+.reportSheet { display: grid; gap: 8px; min-width: 0; }
+.reportSheet small { color: var(--muted); display: block; }
+.reportSheet > button { min-height: 44px; width: 100%; text-align: left; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--fg); padding: 8px 11px; }
+.reportSheet > button:disabled { opacity: .55; }
+.reportSheet > :is(input,textarea) { width: 100%; min-width: 0; font: inherit; padding: 8px; font-size: 16px; }
+.reportSheet > label { display: flex; align-items: center; gap: 7px; min-height: 36px; }
+.reportSheet > label input { width: auto; margin: 0; }
+.reportSheet > hr { width: 100%; border: 0; border-top: 1px solid var(--line); }
+.exportFilename { overflow-wrap: anywhere; }
