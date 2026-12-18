@@ -44,5 +44,7 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f supabase/tests/master_admin_foundation_fixture.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261218214000_master_admin_foundation.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/tests/master_admin_foundation.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261218221000_master_admin_registration_queue.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/tests/master_admin_registration_queue.sql
       - run: npm ci --no-audit --no-fund
       - run: npm run build -- --no-lint

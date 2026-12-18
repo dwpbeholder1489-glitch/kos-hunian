@@ -28,6 +28,7 @@ export default function Pelanggan() {
   const [q, setQ] = useState('');
   const [f, setF] = useState('semua');
   const [type, setType] = useState('semua');
+  const [plan, setPlan] = useState('semua');
   const [reqDel, setReqDel] = useState(null);   // permintaan hapus akun (antrean)
   const loadDel = () => supabase.rpc('admin_account_requests').then(({ data, error }) => setReqDel(error ? [] : (data || [])));
   useEffect(() => { if (can(adminMe, 'customers.view')) loadDel(); }, [adminMe]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -44,7 +45,11 @@ export default function Pelanggan() {
   };
   useEffect(() => {
     try { const p = new URLSearchParams(window.location.search).get('f'); if (p && FILTERS.some(([k]) => k === p)) setF(p); } catch {}
-    if (can(adminMe, 'customers.view')) supabase.rpc('admin_customers').then(({ data, error }) => (error ? setErr(errMsg(error)) : setRows(data)));
+    let active = true;
+    if (can(adminMe, 'customers.view')) supabase.rpc('admin_customers').then(({ data, error }) => {
+      if (active) { if (error) setErr(errMsg(error)); else setRows(data || []); }
+    });
+    return () => { active = false; };
   }, [adminMe]);
   if (!can(adminMe, 'customers.view')) return <Empty title="Tidak punya izin melihat pelanggan" />;
   if (err) return <div className="notice bad">{err.includes('admin_customers') ? 'Database sedang diperbarui. Coba lagi beberapa menit lagi.' : err}</div>;
@@ -52,8 +57,9 @@ export default function Pelanggan() {
 
   const all = rows.map((c) => ({ ...c, h: health(c) }));
   const term = q.trim().toLowerCase();
+  const plans = [...new Set(rows.map((c) => c.plan).filter(Boolean))].sort();
   const pass = FILTERS.find(([k]) => k === f)[2];
-  const shown = all.filter((c) => pass(c) && (type === 'semua' || c.business_type === type)
+  const shown = all.filter((c) => pass(c) && (type === 'semua' || c.business_type === type) && (plan === 'semua' || c.plan === plan)
     && (!term || c.name.toLowerCase().includes(term) || (c.owner_email || '').toLowerCase().includes(term)))
     .sort((a, b) => (a.h.score ?? 101) - (b.h.score ?? 101));
 
@@ -85,6 +91,10 @@ export default function Pelanggan() {
       <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari nama bisnis atau email" aria-label="Cari pelanggan" />
       <div className="seg">{FILTERS.map(([k, l, fn]) => <button key={k} className={f === k ? 'on' : ''} onClick={() => setF(k)}>{l} ({all.filter(fn).length})</button>)}</div>
       <div className="seg">{[['semua', 'Semua jenis'], ['properti', '🏠 Properti'], ['retail', '🛒 Retail'], ['jasa', '🧺 Jasa'], ['kustom', '🧩 Kustom']].map(([k, l]) => <button key={k} className={type === k ? 'on' : ''} onClick={() => setType(k)}>{l}</button>)}</div>
+      <label>Paket <select value={plan} onChange={(e) => setPlan(e.target.value)}>
+        <option value="semua">Semua paket</option>
+        {plans.map((key) => <option key={key} value={key}>{PLANS[key]?.name || key}</option>)}
+      </select></label>
       <p className="small muted" style={{ margin: 0 }}>Diurutkan dari skor kesehatan terendah. Skor versi awal: penggunaan laporan belum dilacak.</p>
       {shown.length === 0 ? <Empty title={all.length ? 'Tidak ada yang cocok' : 'Belum ada pelanggan'} /> : (
         <section className="panel"><div className="list">{shown.map((c) => (
