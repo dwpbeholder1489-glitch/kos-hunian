@@ -46,7 +46,7 @@ export default function AdminLayout({ children }) {
       <header className="top">
         <div className="wrap">
           <div className="brandrow">
-            <div className="brand"><LogoMark size={30} /><div><h1>Management Center</h1><small>PRASARA · {ROLE[adminMe.role] || adminMe.role}</small></div></div>
+            <div className="brand"><LogoMark size={30} /><div><h1>Management Center</h1><small>PRASARA · {adminMe.platform_owner ? 'Owner Platform' : ROLE[adminMe.role] || adminMe.role}</small></div></div>
             {list?.length > 0 ? <Link href="/beranda" className="small" style={{ color: 'var(--brand-fg)', opacity: 0.85 }}>← Aplikasi</Link>
               : <button className="ghost sm" style={{ color: 'var(--brand-fg)' }} onClick={async () => { await notifSignOut(); supabase.auth.signOut(); }}>Keluar</button>}
           </div>
