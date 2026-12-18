@@ -47,6 +47,7 @@ export default function Langganan() {
   return (
     <div className="stack">
       <div className="row"><h2>Langganan & pembayaran</h2><PageHelp page="admin-langganan" /></div>
+      {can(adminMe, 'finance.view') && <Link href="/admin/pendapatan">Lihat pendapatan langganan ›</Link>}
       <div className="grid">
         <Tile label="Menunggu verifikasi" value={pending.length} tone={pending.length ? 'bad' : ''} sub={pending.length ? `senilai ${rp(pending.reduce((s, r) => s + Number(r.amount), 0))}` : 'tidak ada'} />
         <Tile label="Langganan aktif" value={active.length} sub={`dari ${kos.length} bisnis`} />
@@ -57,7 +58,7 @@ export default function Langganan() {
       {openRecon.length > 0 && (
         <section className="panel"><h3>Pembayaran perlu dicocokkan ({openRecon.length})</h3>
           <p className="small muted" style={{ margin: 0 }}>Pembayaran gateway yang belum cocok otomatis. Cocokkan ke tagihan yang menunggu, atau abaikan bila bukan pembayaran langganan.</p>
-          <div className="list">{openRecon.map((c) => <ReconItem key={c.id} c={c} requests={reqs} onDone={() => { load(); loadKos(); }} />)}</div>
+          <div className="list">{openRecon.map((c) => <ReconItem key={c.id} c={c} requests={reqs} canResolve={can(adminMe, 'payments.verify')} onDone={() => { load(); loadKos(); }} />)}</div>
         </section>
       )}
       {!['aktif', 'paket'].includes(tab) && (shown.length === 0 ?<Empty title={tab === 'menunggu' ? 'Tidak ada pembayaran yang menunggu' : 'Belum ada pembayaran'} /> : (
@@ -117,7 +118,7 @@ const ALASAN_RECON = {
 };
 
 // Satu pembayaran yang perlu dicocokkan: pilih tagihan menunggu dengan nominal sama, beri alasan, lalu cocokkan atau abaikan
-function ReconItem({ c, requests, onDone }) {
+function ReconItem({ c, requests, canResolve, onDone }) {
   const d = c.detail || {};
   const nominal = Number(d.amount || 0);
   const kandidat = requests.filter((r) => r.status === 'menunggu' && Number(r.amount) === nominal);
@@ -143,16 +144,16 @@ function ReconItem({ c, requests, onDone }) {
         <span className="small muted">{c.provider || 'gateway'} · ref {d.ref || '-'}{c.received_at ? ` · ${tgl(String(c.received_at).slice(0, 10))}` : ''}</span>
         <span className="small">{ALASAN_RECON[c.reason] || c.reason}</span>
       </div>
-      {!ulang && c.reason !== 'tanda_tangan' && (kandidat.length > 0
+      {canResolve && !ulang && c.reason !== 'tanda_tangan' && (kandidat.length > 0
         ? <select value={pilih} onChange={(e) => setPilih(e.target.value)} style={{ width: '100%', marginTop: 6 }}>
             <option value="">Pilih tagihan…</option>
             {kandidat.map((r) => <option key={r.id} value={r.id}>{r.number || r.id.slice(0, 8)} · {r.kos_name} · {r.plan_name || r.plan} {r.months} bulan</option>)}
           </select>
         : <span className="small muted" style={{ marginTop: 6 }}>Belum ada tagihan menunggu dengan nominal {rp(nominal)}.</span>)}
-      <div className="row" style={{ marginTop: 6 }}>
+      {canResolve && <div className="row" style={{ marginTop: 6 }}>
         {bisaCocok && <button className="sm primary" onClick={cocokkan} disabled={!ulang && !pilih}>{ulang ? 'Coba aktifkan ulang' : 'Cocokkan'}</button>}
         <button className="sm ghost" onClick={abaikan}>Abaikan</button>
-      </div>
+      </div>}
     </div>
   );
 }
