@@ -1,0 +1,48 @@
+name: Master Admin Foundation
+on:
+  pull_request:
+    paths:
+      - 'app/admin/**'
+      - 'lib/admin.js'
+      - 'supabase/migrations/*master_admin*'
+      - 'supabase/tests/master_admin*'
+      - '.github/workflows/master-admin.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  admin-access:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: local_ci_fixture
+          POSTGRES_DB: master_admin_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d master_admin_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      NEXT_TELEMETRY_DISABLED: 1
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:55321
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: local-test-publishable
+      PGHOST: 127.0.0.1
+      PGUSER: postgres
+      PGPASSWORD: local_ci_fixture
+      PGDATABASE: master_admin_ci
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Exercise authorization and consent on a synthetic database
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f supabase/tests/master_admin_foundation_fixture.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261218214000_master_admin_foundation.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/tests/master_admin_foundation.sql
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build -- --no-lint

@@ -7,7 +7,7 @@ import { Loading, Empty, Field, run } from '@/components/ui';
 import { tgl, errMsg } from '@/lib/format';
 import { can, ROLE, ROLE_DESC } from '@/lib/admin';
 
-// Staf & hak akses (khusus Super Admin). Izin diperiksa di database untuk setiap tindakan.
+// Staf & hak akses (khusus pemilik platform). Izin diperiksa di database untuk setiap tindakan.
 export default function Staf() {
   const { adminMe } = useKos();
   const [rows, setRows] = useState(null);
@@ -16,7 +16,7 @@ export default function Staf() {
   const [role, setRole] = useState('support');
   const load = () => supabase.rpc('admin_staff_list').then(({ data, error }) => (error ? setErr(errMsg(error)) : setRows(data)));
   useEffect(() => { if (can(adminMe, 'staff.manage')) load(); }, [adminMe]);
-  if (!can(adminMe, 'staff.manage')) return <Empty title="Khusus Super Admin" />;
+  if (!can(adminMe, 'staff.manage')) return <Empty title="Khusus Owner Platform" />;
   if (err) return <div className="notice bad">{err}</div>;
   if (!rows) return <Loading />;
   const save = async (e, r, a) => { if (await run(() => supabase.rpc('admin_staff_save', { p_email: e, p_role: r, p_active: a }), 'Staf diperbarui', errMsg)) { setEmail(''); load(); } };
