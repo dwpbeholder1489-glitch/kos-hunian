@@ -16,6 +16,7 @@ const NAV = [
   ['/admin/pendaftaran', 'Pendaftaran', 'customers.view'],
   ['/admin/tiket', 'Tiket', 'tickets.view'],
   ['/admin/langganan', 'Langganan & pembayaran', 'payments.view'],
+  ['/admin/pendapatan', 'Pendapatan Langganan', 'finance.view'],
   ['/admin/paket', 'Paket & harga', 'payments.view'],
   ['/admin/pertumbuhan', 'Pertumbuhan', 'finance.view'],
   ['/admin/kampanye', 'Kampanye', 'finance.view'],
@@ -43,7 +44,7 @@ export default function AdminLayout({ children }) {
     );
   }
   if (adminMe.needs_code) return <div className="adm"><main className="wrap">{<MfaGate />}</main></div>;
-  const nav = [...NAV.filter(([href, , perm]) => can(adminMe, perm) && (href !== '/admin/pendaftaran' || canViewRegistration(adminMe))), ['/admin/keamanan', 'Keamanan akun']];
+  const nav = [...NAV.filter(([href, , perm]) => can(adminMe, perm) && (href !== '/admin/pendaftaran' || canViewRegistration(adminMe)) && (href !== '/admin/pendapatan' || can(adminMe, 'payments.view'))), ['/admin/keamanan', 'Keamanan akun']];
   const active = (href) => path === href || (href !== '/admin' && path.startsWith(href + '/'));
   const shortcuts = nav.filter(([href]) => ['/admin', '/admin/pelanggan', '/admin/tiket'].includes(href));
   const links = nav.map(([href, label]) => (
