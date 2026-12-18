@@ -1,16 +1,19 @@
 'use client';
 import Link from 'next/link';
+import { useState } from 'react';
+import styles from './master.module.css';
 import { LogoMark } from '@/components/Logo';
 import { usePathname } from 'next/navigation';
 import { useKos } from '@/components/KosProvider';
-import { ROLE, can } from '@/lib/admin';
+import { ROLE, can, canViewRegistration } from '@/lib/admin';
 import MfaGate from '@/components/MfaGate';
 import { supabase } from '@/lib/supabase';
 import { notifSignOut } from '@/lib/notif';
 
 const NAV = [
   ['/admin', 'Dashboard', 'dashboard.view'],
-  ['/admin/pelanggan', 'Pelanggan', 'customers.view'],
+  ['/admin/pelanggan', 'Pelanggan & Bisnis', 'customers.view'],
+  ['/admin/pendaftaran', 'Pendaftaran', 'customers.view'],
   ['/admin/tiket', 'Tiket', 'tickets.view'],
   ['/admin/langganan', 'Langganan & pembayaran', 'payments.view'],
   ['/admin/paket', 'Paket & harga', 'payments.view'],
@@ -29,6 +32,7 @@ const NAV = [
 export default function AdminLayout({ children }) {
   const { session, adminMe, list } = useKos();
   const path = usePathname();
+  const [menuOpen, setMenuOpen] = useState(false);
   if (session === undefined || (session && adminMe === undefined)) return <div className="adm"><main className="wrap" style={{ padding: 24 }}><p className="muted">Memeriksa hak akses…</p></main></div>;
   if (!session) return null;
   if (!adminMe) {
@@ -39,23 +43,37 @@ export default function AdminLayout({ children }) {
     );
   }
   if (adminMe.needs_code) return <div className="adm"><main className="wrap">{<MfaGate />}</main></div>;
-  const nav = [...NAV.filter(([, , perm]) => can(adminMe, perm)), ['/admin/keamanan', 'Keamanan akun']];
-  const active = (href) => (href === '/admin' ? path === '/admin' : path.startsWith(href));
+  const nav = [...NAV.filter(([href, , perm]) => can(adminMe, perm) && (href !== '/admin/pendaftaran' || canViewRegistration(adminMe))), ['/admin/keamanan', 'Keamanan akun']];
+  const active = (href) => path === href || (href !== '/admin' && path.startsWith(href + '/'));
+  const shortcuts = nav.filter(([href]) => ['/admin', '/admin/pelanggan', '/admin/tiket'].includes(href));
+  const links = nav.map(([href, label]) => (
+    <Link key={href} href={href} onClick={() => setMenuOpen(false)}
+      className={active(href) ? styles.selected : undefined} aria-current={active(href) ? 'page' : undefined}>{label}</Link>
+  ));
   return (
-    <div className="adm">
-      <header className="top">
-        <div className="wrap">
-          <div className="brandrow">
-            <div className="brand"><LogoMark size={30} /><div><h1>Management Center</h1><small>PRASARA · {adminMe.platform_owner ? 'Owner Platform' : ROLE[adminMe.role] || adminMe.role}</small></div></div>
-            {list?.length > 0 ? <Link href="/beranda" className="small" style={{ color: 'var(--brand-fg)', opacity: 0.85 }}>← Aplikasi</Link>
-              : <button className="ghost sm" style={{ color: 'var(--brand-fg)' }} onClick={async () => { await notifSignOut(); supabase.auth.signOut(); }}>Keluar</button>}
-          </div>
-          <nav className="tabs" aria-label="Menu admin">
-            {nav.map(([href, label]) => <Link key={href} href={href} className={active(href) ? 'on' : ''} aria-current={active(href) ? 'page' : undefined}>{label}</Link>)}
-          </nav>
-        </div>
-      </header>
-      <main className="wrap" style={{ paddingTop: 20, paddingBottom: 60 }}>{children}</main>
+    <div className={`adm ${styles.shell}`}>
+      <aside className={styles.sidebar}>
+        <div className={styles.brand}><LogoMark size={30} /><div><b>PRASARA</b><small>MASTER ADMIN</small></div></div>
+        <nav aria-label="Menu admin" className={styles.navigation}>{links}</nav>
+      </aside>
+      <div className={styles.workspace}>
+        <header className={styles.header}>
+          <div className={styles.mobileBrand}><LogoMark size={26} /><b>PRASARA Master Admin</b></div>
+          <div className={styles.role}>{adminMe.platform_owner ? 'Owner Platform' : ROLE[adminMe.role] || adminMe.role}</div>
+          {list?.length > 0 ? <Link href="/beranda">Aplikasi</Link>
+            : <button className="ghost sm" onClick={async () => { await notifSignOut(); await supabase.auth.signOut(); }}>Keluar</button>}
+        </header>
+        <main className={styles.content}>{children}</main>
+      </div>
+      {menuOpen && <nav id="master-admin-mobile-menu" aria-label="Semua menu admin" className={`${styles.navigation} ${styles.mobileMenu}`}>{links}</nav>}
+      <nav aria-label="Pintasan admin" className={styles.bottom}>
+        {shortcuts.map(([href, label]) => <Link key={href} href={href} onClick={() => setMenuOpen(false)}
+          className={active(href) ? styles.selected : undefined} aria-current={active(href) ? 'page' : undefined}>
+          {href === '/admin/pelanggan' ? 'Pelanggan' : href === '/admin/tiket' ? 'Support' : label}
+        </Link>)}
+        <button aria-expanded={menuOpen} aria-controls={menuOpen ? 'master-admin-mobile-menu' : undefined}
+          onClick={() => setMenuOpen(!menuOpen)}>{menuOpen ? 'Tutup menu' : 'Menu'}</button>
+      </nav>
     </div>
   );
 }
