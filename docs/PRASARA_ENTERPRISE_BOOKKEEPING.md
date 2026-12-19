@@ -33,3 +33,24 @@ Kandidat pengaman posting menserialkan posting manual, sinkronisasi, dan pengunc
 3. Tetapkan dimensi entitas/unit/cabang/departemen/proyek pada sumber dan jurnal. Biarkan yang tidak bertanda tetap tidak dialokasikan; jangan gunakan satu filter yang seolah berlaku untuk seluruh dimensi sebelum cakupan lengkap. Rekonsiliasi subledger dengan general ledger sebelum mengaktifkan cakupan lintas dimensi.
 4. Buat gerbang tutup buku yang memeriksa versi laporan, jurnal draf/pending, saldo, rekonsiliasi, dan hak penutupan; pisahkan keputusan jurnal penutup dan eliminasi. Uji pembalikan lintas periode dan jejak audit. Tidak ada penutupan produksi sebagai tes.
 5. Verifikasi desain, kontrol akses, dan kompatibilitas PWA pada iOS/Android, ukuran layar sempit dan desktop; verifikasi laporan operasi dan jurnal pada tenant simulasi. Audit pengakuan, pengukuran dan pengungkapan per kebijakan, bukan hanya label standar. Pemilihan profil yang ada di Financial Statements bukan bukti kepatuhan terhadap [kerangka IAI](https://web.iaiglobal.or.id/SAK-IAI/Kerangka%2520Standar%2520Pelaporan%2520Keuangan%25C2%25A0Indonesia).
+
+## Uji lintas transaksi sebelum rilis pengaman database
+
+`tests/accounting-source-projection.test.cjs` menjalankan proyeksi asli yang dipilih dari migrasi pembukuan dan patch retur supplier serta tender campuran/PPN pada basis data PGlite terisolasi. Perbandingan memasang mesin lama dan kandidat, lalu memeriksa 17 jurnal dan baris akun: penjualan tunai/bank/kredit dengan PPN dan HPP, retur penjualan, pembelian tunai/kredit/sebagian, retur supplier (uang tunai/transfer/potong utang), pelunasan piutang/utang, biaya, modal/prive, transfer kas–bank, saldo awal/opname, dan pembayaran sewa terverifikasi. Draf, sumber batal, pembayaran menunggu verifikasi, atau sumber bisnis lain tidak ikut. Pemrosesan ulang menghasilkan nol posting baru. Pembatalan POS pada bulan terkunci tidak mengubah jurnal lama dan menghasilkan pembalik di periode berjalan yang terbuka.
+
+`tests/accounting-assets-education.test.cjs` menjalankan SELECT proyeksi aset tetap dan pendidikan dari migrasi, jadwal penyusutan asli, dan perhitungan periode Finance dari jurnal yang sama. Cek pembelian aset tidak ganda dengan register, penyusutan tidak dianggap kas keluar, rupiah sen dibulatkan kumulatif, dan pelepasan masuk arus investasi. Cek tagihan pendidikan menaikkan piutang dan pendapatan sekali, pembayaran parsial menurunkan piutang, koreksi kas tidak menggandakan pendapatan, serta tagihan masa depan dan bisnis lain tidak ikut.
+
+Contoh perintah lokal: `PGLITE_MODULE=/path/to/pglite/dist/index.cjs node --test tests/accounting-source-projection.test.cjs tests/accounting-assets-education.test.cjs tests/accounting-posting-integrity.test.cjs`. Hasil menguji proyeksi SQL atas baris simulasi, bukan alur UI hingga RPC operasional atau konkurensi pada klaster PostgreSQL produksi. Belum mencakup semua varian jasa, konsinyasi, proyek, pinjaman/bunga, PPh, ataupun penerapan urutan seluruh migrasi dari awal. Kandidat tetap di luar folder migrasi.
+
+### Syarat sebelum fitur Tutup Buku boleh menjadi pengunci wajib
+
+| Bukti | Sumber dan batas |
+| --- | --- |
+| Status periode | Bulan utuh WIB yang sudah lewat, seluruh unit bisnis, role pemilik; check `acct_periods` dan otorisasi server. |
+| Laporan terbaru | `finance_statement_review` untuk tanggal yang tepat dengan `scope='all'`; `validation.ready` dan sidik jari verifikasi yang sama. Status tutup buku boleh 'belum tersedia' sebelum aksi penutupan. |
+| Pengajuan jurnal | Hitung `journal_requests` berstatus `submitted` pada bulan bisnis tersebut, bukan jumlah baris halaman pertama. |
+| Rekonsiliasi bank | Gunakan bukti eksternal dari `bank_recons` dan `bank_recon_marks`; periksa saldo rekening koran dan selisih yang dihitung ulang. Hasil neraca kas jurnal bukan bukti cocok dengan rekening koran. Jika tidak ada bukti, jangan tandai lulus. |
+| Kelengkapan sumber | Cocokkan jumlah jurnal yang semestinya dari `acct_desired` dengan delta terposting berdasarkan dokumen dan akun. Kebijakan periode koreksi wajib diperhitungkan. Pemeriksaan POS saja tidak menyatakan semua transaksi sudah masuk. |
+| Konsistensi saat penutupan | Periksa kembali dengan kunci yang digunakan posting, review, pengajuan, dan rekonsiliasi; hentikan jalur lama yang melewati gerbang sebelum menyebut pengaman ini wajib. Sidik jari laporan tidak berubah hanya karena rekonsiliasi atau pengajuan berubah. |
+
+Belum dibuat persentase atau tombol eksekusi baru. Pratinjau wajib baca-saja; jangan jalankan sinkronisasi native untuk membuat pemeriksaan terlihat bersih. Uji lagi bila periode dibuka kembali atau sumber berubah setelah peninjauan.
