@@ -6,13 +6,13 @@ import { useEffect, useRef, useState } from 'react';
 import { barcodePreviewFrames, createBarcodeReader, loadFallbackDecoder, openBarcodeCamera, previewBarcodeCamera, stopCamera } from '@/lib/barcode-scanner.mjs';
 
 const NO_READ_MS = 8000;
-const GUIDED_NO_READ_MS = 1200;
+const PRODUCT_NO_READ_MS = 1200;
 const READ_INTERVAL_MS = 160;
 
 export function cameraMessage(error) {
   const name = error?.name;
   if (['NotAllowedError', 'SecurityError'].includes(name)) {
-    return 'Izin kamera belum diberikan. Di Safari iPhone, buka menu halaman → Pengaturan Situs Web → Kamera, lalu izinkan akses dan coba lagi.';
+    return 'Izin kamera belum diberikan. Izinkan kamera di pengaturan situs Safari atau Chrome, lalu coba lagi.';
   }
   if (name === 'NotSupportedError') return 'Kamera tidak tersedia di browser ini. Ketik kode atau gunakan scanner Bluetooth/USB.';
   if (name === 'NotFoundError') return 'Kamera tidak ditemukan. Ketik kode atau gunakan scanner Bluetooth/USB.';
@@ -21,7 +21,7 @@ export function cameraMessage(error) {
 }
 
 // onCode(code) boleh async; selama berjalan pembacaan berhenti. paused = ref boolean (mis. sedang membaca foto).
-export function useBarcodeCamera({ video, format, onCode, onFrame, paused, guideRef, facing = 'environment', attempt = 0, decode = true }) {
+export function useBarcodeCamera({ video, format, onCode, onFrame, paused, guideRef, previewFit = 'cover', facing = 'environment', attempt = 0, decode = true }) {
   const [camera, setCamera] = useState({ mode: 'loading', message: 'Membuka kamera…' });
   const [connection, setConnection] = useState(null);
   const preview = Boolean(connection && connection.video === video && connection.attempt === attempt && connection.facing === facing);
@@ -101,15 +101,19 @@ export function useBarcodeCamera({ video, format, onCode, onFrame, paused, guide
     let readTimer;
     let reader;
     let lastNativeRead;
+    let retryFallbackAfter = 0;
     const element = connection.video;
-    const waitForDecode = guideRef ? GUIDED_NO_READ_MS : NO_READ_MS;
+    const waitForDecode = format === 'linear' ? PRODUCT_NO_READ_MS : NO_READ_MS;
     const fail = message => { if (!stopped) connection.fail(message); };
 
     async function tick() {
       if (stopped) return;
       try {
         if (!paused?.current && element.readyState >= 2 && element.videoWidth > 0) {
-          if (reader.usingNative && Date.now() - lastNativeRead >= waitForDecode) await reader.useFallback();
+          const now = Date.now();
+          if (reader.usingNative && now >= retryFallbackAfter && now - lastNativeRead >= waitForDecode) {
+            reader.useFallback().catch(() => { retryFallbackAfter = Date.now() + NO_READ_MS; });
+          }
           if (stopped) return;
           const code = await reader.read(element);
           if (stopped) return;
@@ -134,22 +138,26 @@ export function useBarcodeCamera({ video, format, onCode, onFrame, paused, guide
             format,
             getScanFrames: guideRef ? (source, width, height) => {
               const guide = guideRef.current;
-              return guide && barcodePreviewFrames(width, height, source.getBoundingClientRect(), guide.getBoundingClientRect());
+              return guide && barcodePreviewFrames(width, height, source.getBoundingClientRect(), guide.getBoundingClientRect(), previewFit);
             } : undefined,
           }),
           format,
           onFallback: (state) => {
             if (stopped) return;
-            setCamera(state === 'loading'
-              ? { mode: 'loading', message: 'Menyiapkan pemindai cadangan…' }
-              : { mode: 'fallback', message: 'Arahkan kamera ke barcode produk' });
+            if (state === 'failed') {
+              setCamera({ mode: 'native', message: 'Pemindai utama masih aktif. Tahan kamera atau ketik kodenya.' });
+            } else if (state === 'ready') {
+              setCamera({ mode: 'fallback', message: 'Arahkan kamera ke barcode produk' });
+            } else if (!reader) {
+              setCamera({ mode: 'loading', message: 'Menyiapkan pemindai cadangan…' });
+            }
           },
         });
         if (stopped) return;
         if (reader.usingNative) setCamera({ mode: 'native', message: 'Arahkan kamera ke barcode produk' });
         lastNativeRead = Date.now();
         switchDecoder.current = () => {
-          reader.useFallback().catch(() => fail('Pemindai cadangan gagal dimuat. Coba lagi atau ketik kode di bawah.'));
+          reader.useFallback().catch(() => { retryFallbackAfter = Date.now() + NO_READ_MS; });
         };
         tick();
       } catch {
@@ -161,7 +169,7 @@ export function useBarcodeCamera({ video, format, onCode, onFrame, paused, guide
       clearTimeout(readTimer);
       switchDecoder.current = null;
     };
-  }, [connection, preview, decode, format, paused, guideRef]);
+  }, [connection, preview, decode, format, paused, guideRef, previewFit]);
 
   const setZoomLevel = (next) => {
     if (!zoom) return;

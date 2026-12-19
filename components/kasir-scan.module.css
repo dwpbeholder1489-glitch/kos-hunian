@@ -263,3 +263,7 @@
   .scanModes button { min-height:38px; }
   .frame.visualFrame { left:46%; width:67%; }
 }
+
+.barcodePhoto { position: relative; display: flex; min-height: 44px; align-items: center; justify-content: center; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; font-weight: 650; }
+.barcodePhoto input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.barcodePhoto:focus-within { outline: 2px solid var(--good); outline-offset: 2px; }
