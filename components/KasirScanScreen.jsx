@@ -14,6 +14,7 @@ import { useBarcodeCamera } from './useBarcodeCamera';
 import useLiveVisualProduct from './useLiveVisualProduct';
 import KasirVisualChoices from './KasirVisualChoices';
 import { holdScanAudio, playScanError, playScanSuccess, prepareScanSound } from '@/lib/scan-sound';
+import { readBarcodePhoto } from '@/lib/barcode-scanner.mjs';
 import { createCameraBarcodeGate } from '@/lib/kasir-barcode.mjs';
 import { createWedge, isTypingTarget } from '@/lib/scanner-wedge.mjs';
 import { logoUrl } from '@/lib/logo';
@@ -74,6 +75,7 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
   const [opts, setOpts] = useState(false);
   const [soundTest, setSoundTest] = useState(null);
   const [typed, setTyped] = useState('');
+  const [barcodePhoto, setBarcodePhoto] = useState({ reading: false, message: '' });
   const [auto, setAuto] = useState(() => { try { return localStorage.getItem(AUTO_KEY) === '1'; } catch { return false; } });
   const [mounted, setMounted] = useState(false);
   const [cameraGate] = useState(createCameraBarcodeGate);
@@ -81,11 +83,12 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
   const guideRef = useRef(null);
   const pendingCommitted = useRef(null);
   const paused = useRef(false);
+  const readingBarcodePhoto = useRef(false);
   const refreshing = useRef(false);
   const closed = useRef(false);
   const [reloadBusy, setReloadBusy] = useState(false);
   const [fill, setFill] = useState({ value: '', busy: false, error: '' }); // isi harga kosong dari layar pindai
-  paused.current = opts || editPrice || Boolean(reg) || Boolean(visualChoices) || found?.reason === 'katalog';
+  paused.current = opts || barcodePhoto.reading || editPrice || Boolean(reg) || Boolean(visualChoices) || found?.reason === 'katalog';
 
   useEffect(() => {
     setMounted(true);
@@ -162,6 +165,29 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
       else if (result.kind==='suggestions' && result.choices?.length) setVisualChoices(result.choices);
     },
   });
+
+  async function scanBarcodePhoto(event) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = '';
+    if (!file || readingBarcodePhoto.current) return;
+    readingBarcodePhoto.current = true;
+    setBarcodePhoto({ reading: true, message: '' });
+    try {
+      const code = await readBarcodePhoto(file, 'linear');
+      if (closed.current || modeRef.current !== 'barcode') return;
+      if (code) {
+        setTyped(code);
+        setBarcodePhoto({ reading: false, message: 'Periksa kode yang terbaca, lalu tekan Cari kode.' });
+      } else {
+        setBarcodePhoto({ reading: false, message: 'Barcode belum terbaca. Coba foto yang lebih tajam atau ketik kodenya.' });
+      }
+    } catch {
+      if (!closed.current) setBarcodePhoto({ reading: false, message: 'Foto tidak bisa dibaca. Coba foto lain atau ketik kodenya.' });
+    } finally {
+      readingBarcodePhoto.current = false;
+      if (!closed.current) setBarcodePhoto((value) => value.reading ? { reading: false, message: '' } : value);
+    }
+  }
 
   function switchMode(next) {
     if (next===mode) return;
@@ -395,7 +421,7 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
         </div>}
         {mode==='barcode'&&!found && <div className={css.card + ' ' + css.empty}>
           <b>Belum ada barang terpindai</b>
-          <span>Masukkan seluruh barcode ke kotak hijau. Jika kecil, gunakan 2× bila tersedia. {auto ? 'Barang langsung masuk keranjang.' : 'Barang tertumpuk otomatis saat Anda memindai barang berikutnya atau menekan Selesai. Ubah jumlah/satuan dulu bila perlu.'}</span>
+          <span>Masukkan seluruh barcode ke kotak hijau dan tahan sebentar. Jika buram, jauhkan sedikit; jika gelap, gunakan Flash bila tersedia. {auto ? 'Barang langsung masuk keranjang.' : 'Barang tertumpuk otomatis saat Anda memindai barang berikutnya atau menekan Selesai. Ubah jumlah/satuan dulu bila perlu.'}</span>
         </div>}
 
         {found?.unknown && found.reason === 'harga' && <div className={css.card + ' ' + css.bad} role="alert">
@@ -539,11 +565,16 @@ export default function KasirScanScreen({ kos, products, thumbs = {}, cart, unit
             <input type="checkbox" checked={auto} onChange={(e) => { setAuto(e.target.checked); try { localStorage.setItem(AUTO_KEY, e.target.checked ? '1' : '0'); } catch { /* perangkat menolak penyimpanan */ } }} />
             <span><b>Langsung masuk keranjang</b><small>Barang yang terpindai langsung ditambah 1 tanpa menekan + Keranjang.</small></span>
           </label>}
-          <form className={css.manual} onSubmit={(e) => { e.preventDefault(); if (typed.trim()) { if(mode==='visual') switchMode('barcode'); show(typed.trim()); setTyped(''); setOpts(false); } }}>
+          {mode==='barcode'&&<label className={css.barcodePhoto}>
+            <span>{barcodePhoto.reading ? 'Membaca foto…' : 'Pindai barcode dari foto'}</span>
+            <input type="file" accept="image/*" disabled={barcodePhoto.reading} onChange={scanBarcodePhoto} />
+          </label>}
+          {mode==='barcode'&&barcodePhoto.message&&<small className={css.note} role="status">{barcodePhoto.message}</small>}
+          <form className={css.manual} onSubmit={(e) => { e.preventDefault(); if (!barcodePhoto.reading && typed.trim()) { if(mode==='visual') switchMode('barcode'); show(typed.trim()); setTyped(''); setOpts(false); } }}>
             <label>Ketik kode barcode
               <input value={typed} onChange={(e) => setTyped(e.target.value)} autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="off" enterKeyHint="done" placeholder="Masukkan kode" />
             </label>
-            <button type="submit" disabled={!typed.trim()}>Cari kode</button>
+            <button type="submit" disabled={barcodePhoto.reading || !typed.trim()}>Cari kode</button>
           </form>
           <button type="button" className={css.close} disabled={soundTest === 'testing'} onClick={async () => {
             setSoundTest('testing');
