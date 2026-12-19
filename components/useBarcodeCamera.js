@@ -3,7 +3,7 @@
 // SATU mesin kamera pemindai untuk semua layar (lembar Pindai barcode & layar pindai Kasir):
 // buka kamera, fokus terus, zoom, senter, ganti kamera, baca barcode (BarcodeDetector → ZXing cadangan).
 import { useEffect, useRef, useState } from 'react';
-import { barcodePreviewFrames, createBarcodeReader, loadFallbackDecoder, openBarcodeCamera, previewBarcodeCamera, stopCamera } from '@/lib/barcode-scanner.mjs';
+import { barcodeCameraControls, barcodePreviewFrames, createBarcodeReader, loadFallbackDecoder, openBarcodeCamera, previewBarcodeCamera, stopCamera } from '@/lib/barcode-scanner.mjs';
 
 const NO_READ_MS = 8000;
 const PRODUCT_NO_READ_MS = 1200;
@@ -28,6 +28,7 @@ export function useBarcodeCamera({ video, format, onCode, onFrame, paused, guide
   const [zoom, setZoom] = useState(null);
   const [torch, setTorch] = useState({ supported: false, on: false });
   const trackRef = useRef(null);
+  const controlsRef = useRef(null);
   const switchDecoder = useRef(null);
   const codeRef = useRef(onCode);
   codeRef.current = onCode;
@@ -45,7 +46,10 @@ export function useBarcodeCamera({ video, format, onCode, onFrame, paused, guide
     function release() {
       controller.abort();
       track?.removeEventListener('ended', ended);
-      trackRef.current = null;
+      if (trackRef.current === track) {
+        trackRef.current = null;
+        controlsRef.current = null;
+      }
       stopCamera(stream);
       if (element.srcObject === stream) element.srcObject = null;
       stream = null;
@@ -70,14 +74,16 @@ export function useBarcodeCamera({ video, format, onCode, onFrame, paused, guide
         track = stream.getVideoTracks()[0];
         track?.addEventListener('ended', ended);
         trackRef.current = track || null;
+        const controls = barcodeCameraControls(track);
+        controlsRef.current = controls;
         const caps = track?.getCapabilities?.() || {};
         if (caps.focusMode?.includes('continuous')) {
-          track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+          controls({ focusMode: 'continuous' }).catch(() => {});
         }
         // HP dengan beberapa lensa sering tidak bisa fokus dari dekat: perbesar 2× agar barcode bisa dipindai dari jarak ±20 cm.
         const zoomRange = caps.zoom && caps.zoom.max >= 1.5 ? { min: caps.zoom.min || 1, max: Math.min(caps.zoom.max, 3) } : null;
         setZoom(zoomRange ? { ...zoomRange, value: track.getSettings?.().zoom || zoomRange.min } : null);
-        setTorch({ supported: Boolean(caps.torch), on: false });
+        setTorch({ supported: caps.torch === true || (Array.isArray(caps.torch) && caps.torch.includes(true)), on: false });
         await previewBarcodeCamera(element, stream, signal);
         if (signal.aborted) return;
         setConnection({ video: element, attempt, facing, fail });
@@ -174,14 +180,18 @@ export function useBarcodeCamera({ video, format, onCode, onFrame, paused, guide
   const setZoomLevel = (next) => {
     if (!zoom) return;
     const value = Math.min(Math.max(next, zoom.min), zoom.max);
-    trackRef.current?.applyConstraints({ advanced: [{ zoom: value }] })
-      .then(() => setZoom((z) => z && { ...z, value })).catch(() => {});
+    const controls = controlsRef.current;
+    controls?.({ zoom: value }).then((settings) => {
+      if (settings && controlsRef.current === controls) setZoom((z) => z && { ...z, value: settings.zoom ?? value });
+    }).catch(() => {});
   };
   const toggleTorch = () => {
     if (!torch.supported) return;
     const on = !torch.on;
-    trackRef.current?.applyConstraints({ advanced: [{ torch: on }] })
-      .then(() => setTorch((t) => ({ ...t, on }))).catch(() => {});
+    const controls = controlsRef.current;
+    controls?.({ torch: on }).then((settings) => {
+      if (settings && controlsRef.current === controls) setTorch((t) => ({ ...t, on: settings.torch ?? on }));
+    }).catch(() => {});
   };
   return { camera, preview, zoom, setZoomLevel, torch, toggleTorch, useFallback: () => switchDecoder.current?.() };
 }

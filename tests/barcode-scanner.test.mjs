@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { barcodeFrame, barcodePreviewFrames, createBarcodeReader, loadFallbackDecoder, openBarcodeCamera, previewBarcodeCamera } from '../lib/barcode-scanner.mjs';
+import { barcodeCameraControls, barcodeFrame, barcodePreviewFrames, createBarcodeReader, loadFallbackDecoder, openBarcodeCamera, previewBarcodeCamera } from '../lib/barcode-scanner.mjs';
 
 test('camera retries flexible constraints when the preferred camera is unavailable', async () => {
   const requests = [];
@@ -249,4 +249,24 @@ test('preview mapping excludes letterboxing in the contain-based product sheet',
     'contain');
   assert.deepEqual(result.visible, { x: 0, y: 0, width: 1280, height: 720 });
   assert.deepEqual(result.target, { x: 203, y: 225, width: 874, height: 270 });
+});
+
+test('camera controls keep the capture profile and each accepted camera preference', async () => {
+  const trace = [];
+  const constraints = { width: { ideal: 1920 }, facingMode: { ideal: 'environment' } };
+  const track = {
+    getConstraints: () => constraints, getSettings: () => ({ zoom: 2 }), readyState: 'live',
+    async applyConstraints(value) {
+      trace.push(value);
+      if (value.advanced.at(-1).torch) throw new Error('Flash not available');
+    },
+  };
+  const adjust = barcodeCameraControls(track);
+  await Promise.all([adjust({ focusMode: 'continuous' }), adjust({ zoom: 2 }),
+    assert.rejects(adjust({ torch: true }), /Flash not available/)]);
+  assert.deepEqual(await adjust({ zoom: 1 }), { zoom: 2 });
+  assert.deepEqual(trace.at(-1), { ...constraints, advanced: [{ focusMode: 'continuous', zoom: 1 }] });
+  track.readyState = 'ended';
+  await adjust({ torch: false });
+  assert.equal(trace.length, 4);
 });
