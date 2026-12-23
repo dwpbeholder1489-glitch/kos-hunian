@@ -27,7 +27,7 @@ export { plusDays };
 export function StartLeaseSheet({ d, roomId: fixedRoom, occupantId: fixedOcc, onClose }) {
   const { kosId, bump } = useKos();
   const free = d.rooms.filter((r) => r.status === 'tersedia' && !d.bookByRoom?.get(r.id)); // kamar dibooking: isi lewat Booking › Check-in
-  const idleOcc = d.occupants.filter((o) => !d.activeByOcc.has(o.id));
+  const idleOcc = d.occupants.filter((o) => !d.isOccupying(o.id));
   const [roomId, setRoom] = useState(fixedRoom || free[0]?.id || '');
   const [mode, setMode] = useState(fixedOcc ? 'lama' : idleOcc.length ? 'lama' : 'baru');
   const [occId, setOcc] = useState(fixedOcc || idleOcc[0]?.id || '');
@@ -139,6 +139,7 @@ export function EndLeaseSheet({ d, lease, onClose }) {
     <Sheet title={`Akhiri sewa · ${d.occName(lease.occupant_id)}`} onClose={onClose}>
       {out > 0 && !(end && end < lease.start_date) && <div className="notice">Masih ada tagihan belum lunas {rp(out)}. Tagihan itu tetap tercatat setelah sewa diakhiri.</div>}
       {dep > 0 && <div className="notice">Deposit {rp(dep)} masih dipegang. Setelah sewa diakhiri, selesaikan di Penghuni › {d.occName(lease.occupant_id)} › Deposit: <b>Kembalikan</b>, <b>Potong</b> untuk kerusakan, atau lunasi tunggakan lewat Tagihan (metode “Dipotong dari deposit”).</div>}
+      {d.activeCompanions(lease.id).length>0 && <div className="notice">Mengakhiri sewa ini juga mencatat keluar seluruh {d.activeCompanions(lease.id).length} penghuni pendamping. Bila hanya pendamping yang keluar, gunakan menu Penghuni di kamar.</div>}
       <Field label="Tanggal keluar" hint="boleh lebih awal atau lebih lambat dari rencana"><input type="date" value={end} onChange={(e) => setEnd(e.target.value)} /></Field>
       {end > today() ? <div className="notice">Tanggal ini belum tiba, jadi disimpan sebagai <b>Rencana selesai</b>: kamar tetap terisi dan tagihan berhenti di tanggal itu. Bila penghuni ternyata keluar lebih cepat atau lebih lama, akhiri lagi dengan tanggal sebenarnya.</div>
         : end && end < lease.start_date ? <div className="notice">Tanggal ini sebelum tanggal masuk ({tgl(lease.start_date)}) — sewa ditutup sebagai <b>batal sebelum masuk</b> dan semua tagihan yang belum dibayar dibatalkan.</div> : null}
@@ -162,7 +163,7 @@ function addMonths(iso, n) {
 // Server: lease_move_room.
 export function MoveRoomSheet({ d, lease, onClose }) {
   const { bump } = useKos();
-  const free = d.rooms.filter((r) => r.status === 'tersedia' && r.id !== lease.room_id && !d.bookByRoom?.get(r.id));
+  const free = d.rooms.filter((r) => r.status === 'tersedia' && r.id !== lease.room_id && !d.bookByRoom?.get(r.id) && (r.capacity == null || r.capacity >= 1+d.activeCompanions(lease.id).length));
   const [roomId, setRoom] = useState(free[0]?.id || '');
   const room = d.roomById.get(roomId);
   const [rent, setRent] = useState(room?.rent ? angka(room.rent) : angka(lease.rent));
@@ -204,6 +205,7 @@ export function MoveRoomSheet({ d, lease, onClose }) {
           <span>• Tanggal tagihan tetap sama. {curStart && next > date ? <>Periode berjalan (sampai {tgl(plusDays(next, -1))}) tetap memakai tagihan kamar lama; harga baru mulai tagihan <b>{tgl(next)}</b>.</> : <>Harga baru langsung berlaku mulai <b>{tgl(next)}</b>.</>}</span>
           <span>• Tagihan bulan depan yang belum dibayar diterbitkan ulang dengan harga baru; yang sudah dibayar di muka ikut pindah.</span>
           {dep > 0 && <span>• Deposit {rp(dep)} ikut pindah ke kamar baru.</span>}
+          {d.activeCompanions(lease.id).length>0 && <span>• Semua penghuni pendamping ikut pindah ke kamar baru.</span>}
           <span>• Kamar {d.roomCode(lease.room_id)} kembali <b>Tersedia</b>.</span>
         </div>
         {curStart && next > date && <Field label="Tagihan selisih bulan ini (opsional)" hint={newRent > lease.rent ? 'kosongkan bila tidak ada selisih' : 'biasanya kosong bila pindah ke kamar lebih murah'}>

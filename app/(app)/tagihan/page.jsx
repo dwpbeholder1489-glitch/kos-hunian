@@ -18,6 +18,7 @@ import { Sheet, Field, Loading, Empty, InvChip, PayChip, run, toast } from '@/co
 import { hasFeature } from '@/lib/plan';
 import { rp, tgl, today, parseRp, angka, invTitle, METHOD, errMsg } from '@/lib/format';
 import PaySheet from '@/components/PaySheet';
+import InvoiceShareBox from '@/components/InvoiceShareBox';
 
 const FILTERS = [['terbuka', 'Belum lunas'], ['menunggak', 'Menunggak'], ['lunas', 'Lunas'], ['semua', 'Semua']];
 
@@ -213,6 +214,7 @@ function InvDetail({ d, inv, go, owner, onClose }) {
         <dt>Status</dt><dd><InvChip inv={inv} /></dd>
         {inv.cancel_reason && <><dt>Alasan batal</dt><dd>{inv.cancel_reason}</dd></>}
       </dl>
+      <InvoiceShareBox d={d} inv={inv} />
       {inv.status !== 'batal' && inv.outstanding > 0 && <button className="cta" onClick={() => go({ t: 'pay', id: inv.id })}>Catat pembayaran</button>}
       <InvoicePdf kos={kos} inv={inv} d={d} />
       {owner && isOpen(inv) && hasReminderPhone(d.occById.get(inv.occupant_id)) && <button onClick={() => go({ t: 'reminder', id: inv.id })}>Kirim pengingat WhatsApp</button>}
@@ -220,7 +222,7 @@ function InvDetail({ d, inv, go, owner, onClose }) {
       {pays.length > 0 && (
         <section className="panel"><span className="label">Riwayat pembayaran</span>
           <div className="list">{pays.map((p) => (
-            <div className="li" key={p.id}><div className="main"><b>{rp(p.amount)}</b><span className="small muted">{tgl(p.paid_at)} · {METHOD[p.method]}</span>
+            <div className="li" key={p.id}><div className="main"><b>{rp(p.amount)}</b><span className="small muted">{tgl(p.paid_at)} · {METHOD[p.method]} · {d.occName(p.payer_occupant_id||inv.occupant_id)}</span>
               {p.status === 'terverifikasi' && <Link href={'/kwitansi/' + p.id} className="small" onClick={(e) => { if (!canReceipt) { e.preventDefault(); toast('Kwitansi PDF tersedia mulai Paket Dasar'); } }}>🧾 Kwitansi{!canReceipt && ' 🔒'}</Link>}</div><PayChip status={p.status} /></div>
           ))}</div>
         </section>
