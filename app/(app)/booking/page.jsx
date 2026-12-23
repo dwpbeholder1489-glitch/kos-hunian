@@ -318,7 +318,7 @@ function CheckIn({ d, b, settle, onDone }) {
   const normalizedPhone = (value) => (value || '').replace(/\D/g, '').replace(/^0/, '62');
   const normalizedName = (value) => value.trim().toLocaleLowerCase('id').replace(/\s+/g, ' ');
   const matches = normalizedPhone(b.phone).length >= 8 ? d.occupants.filter((o) => normalizedPhone(o.phone) === normalizedPhone(b.phone) && normalizedName(o.name) === normalizedName(b.name)) : [];
-  const reusable = matches.length === 1 && !d.activeByOcc.has(matches[0].id) ? matches[0].id : '';
+  const reusable = matches.length === 1 && !d.isOccupying(matches[0].id) ? matches[0].id : '';
 
   const [start, setStart] = useState(b.check_in < today() ? today() : b.check_in);
   const [due, setDue] = useState(addDays(b.check_in < today() ? today() : b.check_in, 3));
@@ -328,7 +328,7 @@ function CheckIn({ d, b, settle, onDone }) {
   const [occ, setOcc] = useState(reusable);
   const [apply, setApply] = useState(b.dp_amount > 0);
   const [busy, setBusy] = useState(false);
-  const free = d.occupants.filter((o) => !d.activeByOcc.get(o.id));
+  const free = d.occupants.filter((o) => !d.isOccupying(o.id));
   const go = async () => {
     if (!start || !due) return toast('Isi tanggal masuk dan batas bayar.');
     if (!occ && matches.length) return toast('Penghuni dengan nama dan nomor ini sudah terdaftar. Pilih datanya, atau periksa sewa aktifnya.');

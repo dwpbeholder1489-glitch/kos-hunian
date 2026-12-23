@@ -316,7 +316,7 @@ function Center({ kos, kosId, ver }) {
       docs: ['pesanan'], links: [['/pesanan', 'Buka Pesanan'], [`/laporan-jasa?bulan=${ym}`, 'Laporan jasa'], o.kuliner && ['/resep', 'Resep & food cost'], o.kuliner && ['/meja', 'Meja']] }; },
     sewa: () => { const o = c.operasional || {}; const s = c.sewa || {}; const occ = o.kamar && o.hari ? (o.kamar_hari * 100) / (o.kamar * o.hari) : null; return { title: 'Rekap sewa & hunian', value: rp(o.uang_masuk),
       formula: 'Hunian = hari kamar terisi ÷ (kamar × hari). Uang masuk = pembayaran terverifikasi (kas, bukan pendapatan akrual). Tunggakan = tagihan jatuh tempo s.d. akhir periode yang belum dibayar per akhir periode.',
-      rows: [['Kamar disewakan', angka(o.kamar)], ['Tingkat hunian', occ == null ? 'Belum dapat dihitung' : pctTxt(occ)], ['Kamar terisi di akhir periode', angka(o.terisi_akhir)], ['Penghuni aktif', angka(s.penghuni_aktif)], ['Penghuni masuk / keluar', `${angka(o.masuk)} / ${angka(o.keluar)}`],
+      rows: [['Kamar disewakan', angka(o.kamar)], ['Tingkat hunian', occ == null ? 'Belum dapat dihitung' : pctTxt(occ)], ['Kamar terisi di akhir periode', angka(o.terisi_akhir)], ['Penyewa utama aktif', angka(s.penghuni_aktif)], ['Sewa masuk / keluar', `${angka(o.masuk)} / ${angka(o.keluar)}`],
         ['Tagihan terbit', `${rp(s.tagihan_terbit)} (${angka(s.tagihan_terbit_n)})`], ['Tagihan jatuh tempo di periode', rp(o.tagihan)], ['Pembayaran diterima', rp(o.uang_masuk)], ['Tunggakan per akhir periode', rp(s.tunggakan_total)],
         ['Tepat waktu', `${angka(o.tepat_bayar)} dari ${angka(o.tagihan_n)} tagihan`], ['Booking baru', angka(s.booking_baru)], liveIssues?.menunggu_verifikasi ? ['Bukti bayar menunggu verifikasi', angka(liveIssues.menunggu_verifikasi)] : null],
       docs: ['bayar_sewa'], links: [[`/pembayaran?bulan=${ym}`, 'Buka Pembayaran'], ['/tagihan', 'Tagihan'], ['/penghuni', 'Penghuni'], ['/kamar', 'Kamar']] }; },
@@ -346,7 +346,7 @@ function Center({ kos, kosId, ver }) {
       !o.kuliner && n(o.kg) > 0 && ['Kilogram', `${qty(o.kg)} kg`], o.kuliner && ['Di tempat / bungkus', `${angka(o.tempat)} / ${angka(o.bungkus)}`]])}
       {c.layanan?.length > 0 && tableRows([isKuliner(kos) ? 'Menu' : 'Layanan', 'Jumlah', 'Nilai'], c.layanan.slice(0, 4).map((x) => ({ cells: [x.name, qty(x.qty), rp(x.nilai)], onClick: () => open(['pesanan']) })))}</>; },
     sewa: () => { const o = c.operasional || {}; const s = c.sewa || {}; const occ = o.kamar && o.hari ? (o.kamar_hari * 100) / (o.kamar * o.hari) : null;
-      return kv([['Tingkat hunian', occ == null ? 'Belum dapat dihitung' : pctTxt(occ)], ['Penghuni aktif', angka(s.penghuni_aktif)], ['Masuk / keluar', `${angka(o.masuk)} / ${angka(o.keluar)}`], ['Tagihan terbit', rp(s.tagihan_terbit)],
+      return kv([['Tingkat hunian', occ == null ? 'Belum dapat dihitung' : pctTxt(occ)], ['Penyewa utama aktif', angka(s.penghuni_aktif)], ['Sewa masuk / keluar', `${angka(o.masuk)} / ${angka(o.keluar)}`], ['Tagihan terbit', rp(s.tagihan_terbit)],
         ['Pembayaran diterima', rp(o.uang_masuk), () => open(['sewa'])], ['Tunggakan', rp(s.tunggakan_total), null, n(s.tunggakan_total) > 0 ? 'warnRow' : null]]); },
     pembelian: () => { const b = c.pembelian; return tableRows(['Supplier', 'Transaksi', 'Nilai Pembelian'], (b.supplier || []).slice(0, 4).map((x) => ({ cells: [x.name, angka(x.n), rp(x.total)], onClick: () => open(['pembelian', x]) })),
       ['Total', angka(b.n), rp(b.total)]); },

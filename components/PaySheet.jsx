@@ -7,19 +7,35 @@ import { Sheet, Field, run, toast } from '@/components/ui';
 import { rp, today, parseRp, angka, invTitle, METHOD, errMsg } from '@/lib/format';
 import { printVerifiedPayment } from '@/lib/print-payment';
 import { uid } from '@/lib/retail';
+import InvoiceShareBox from '@/components/InvoiceShareBox';
+import {invoicePeople,payerAmounts} from '@/lib/sharedOccupancy';
 
 export default function PaySheet({ d, inv, onClose }) {
   const { kos, bump } = useKos();
-  const [amt, setAmt] = useState(inv ? angka(inv.outstanding) : '');
+  const [amt, setAmt] = useState(()=>{
+    if(!inv)return '';
+    const ownShare=d.sharesByInvoice?.get(inv.id)?.find(s=>s.occupant_id===inv.occupant_id);
+    const own=ownShare&&payerAmounts(d.payments,inv).get(inv.occupant_id);
+    return angka(ownShare?Math.max(0,Math.min(inv.outstanding-inv.pending,Number(ownShare.amount)-(own?.paid||0)-(own?.pending||0))):inv.outstanding);
+  });
   const [date, setDate] = useState(today());
   const [method, setMethod] = useState('tunai');
   const [ref, setRef] = useState('');
   const [notes, setNotes] = useState('');
   const [verified, setVerified] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [payer,setPayer]=useState(inv?.occupant_id||'');
+  const [shareDraft,setShareDraft]=useState(null);
   const [opId] = useState(uid); // satu kali kirim walau tombol ditekan dua kali
   if (!inv) return null;
   const dep = d.depByLease?.get(inv.lease_id) || 0; // saldo deposit penghuni (bisa dipotong untuk tagihan ini)
+  const shares=shareDraft??(d.sharesByInvoice?.get(inv.id)||[]);
+  const people=d.multiReady?invoicePeople(inv,d.companionsByLease.get(inv.lease_id)||[],shares):[inv.occupant_id];
+  function choosePayer(id,rows=shares){
+    setPayer(id);
+    const share=rows.find(x=>x.occupant_id===id);
+    if(share){const own=payerAmounts(d.payments,inv).get(id)||{paid:0,pending:0};setAmt(angka(Math.max(0,Math.min(inv.outstanding-inv.pending,Number(share.amount)-own.paid-own.pending))));}
+  }
   const methods = Object.entries(METHOD).filter(([k]) => k !== 'deposit' || dep > 0);
   async function save() {
     const a = parseRp(amt);
@@ -37,6 +53,7 @@ export default function PaySheet({ d, inv, onClose }) {
     setBusy(true);
     const payment = {
       id: opId, invoice_id: inv.id, kos_id: inv.kos_id, amount: a, paid_at: date, method, ref: ref.trim() || null, notes: notes.trim() || null,
+      ...(d.multiReady && people.length>1 ? {payer_occupant_id:payer} : {}),
       status: verified ? 'terverifikasi' : 'menunggu', verified_at: verified ? new Date().toISOString() : null,
     };
     const ok = await run(() => supabase.from('payments').insert(payment), 'Pembayaran dicatat', errMsg);
@@ -50,9 +67,11 @@ export default function PaySheet({ d, inv, onClose }) {
   }
   return (
     <Sheet title={`Bayar · ${d.occName(inv.occupant_id)}`} onClose={onClose}
-      footer={<button className="cta" onClick={save} disabled={busy}>{busy ? 'Menyimpan…' : parseRp(amt) >= inv.outstanding ? `Simpan · tagihan lunas` : 'Simpan pembayaran'}</button>}>
+      footer={<button className="cta" onClick={save} disabled={busy}>{busy ? 'Menyimpan…' : (verified || method==='deposit') && parseRp(amt) >= inv.outstanding ? `Simpan · tagihan lunas` : 'Simpan pembayaran'}</button>}>
       <p className="small muted" style={{ margin: 0 }}>{invTitle(inv)} · sisa {rp(inv.outstanding)}</p>
-      <span className="small">Jumlah sudah terisi <b>sisa tagihan</b> — tekan <b>Simpan pembayaran</b> untuk melunasi. Bayar sebagian? Ubah jumlahnya.</span>
+      <InvoiceShareBox d={d} inv={inv} onChange={rows=>{setShareDraft(rows);choosePayer(payer,rows);}} />
+      {people.length>1&&method!=='deposit'&&<Field label="Dibayar oleh"><select value={payer} onChange={e=>choosePayer(e.target.value)}>{people.map(id=><option key={id} value={id}>{d.occName(id)}</option>)}</select></Field>}
+      <span className="small">{people.length>1?'Masukkan jumlah yang benar-benar dibayar orang ini. Pembayaran berikutnya dicatat terpisah.':'Jumlah sudah terisi sisa tagihan. Bayar sebagian? Ubah jumlahnya.'}</span>
       <div className="row">
         <Field label="Jumlah"><input inputMode="numeric" value={amt} onChange={(e) => setAmt(e.target.value)} /></Field>
         <Field label="Tanggal bayar"><input type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} /></Field>
@@ -67,4 +86,3 @@ export default function PaySheet({ d, inv, onClose }) {
     </Sheet>
   );
 }
-

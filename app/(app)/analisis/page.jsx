@@ -583,9 +583,9 @@ function CustomerCard({ d, T, k, lanjut, lock, onSeg, onDetail }) {
     return <section className={styles.card}><div className={styles.cardH}><h2 className={styles.cardT}><span className={styles.tIco}><Ico d={I.users} /></span>Perilaku Penghuni</h2>
       <button type="button" className={styles.link} onClick={onDetail}>Detail <NavIcon name="next" size={14} /></button></div>
       <div className={styles.minis}>
-        <Link href="/penghuni"><small>Penghuni aktif</small><b>{angka(h.terisi)}</b></Link>
-        <Link href="/penghuni"><small>Masuk periode ini</small><b>{angka(h.masuk)}</b></Link>
-        <Link href="/penghuni"><small>Keluar periode ini</small><b>{angka(h.keluar)}</b></Link>
+        <Link href="/penghuni"><small>Kamar terisi</small><b>{angka(h.terisi)}</b></Link>
+        <Link href="/penghuni"><small>Sewa baru periode ini</small><b>{angka(h.masuk)}</b></Link>
+        <Link href="/penghuni"><small>Sewa berakhir periode ini</small><b>{angka(h.keluar)}</b></Link>
       </div>
       <p className={styles.note}>{T.avg}: {k.avg == null ? '—' : rp(k.avg)} · {angka(d.cur.transaksi)} pembayaran terverifikasi.</p>
     </section>;
@@ -766,7 +766,7 @@ function DetailView({ education, detail, d, k, T, health, ins, proj, extra, kosI
   }
   if (key === 'pelanggan') {
     if (d.jenis === 'properti') { const h = d.hunian || {};
-      return <DetailSheet {...common} title="Analisis perilaku penghuni" rows={[['Penghuni aktif', angka(h.terisi)], ['Masuk periode ini', angka(h.masuk)], ['Keluar periode ini', angka(h.keluar)], [T.avg, k.avg == null ? '—' : rp(k.avg)]]}
+      return <DetailSheet {...common} title="Analisis perilaku penghuni" rows={[['Kamar terisi', angka(h.terisi)], ['Sewa baru periode ini', angka(h.masuk)], ['Sewa berakhir periode ini', angka(h.keluar)], [T.avg, k.avg == null ? '—' : rp(k.avg)]]}
         formula="Masuk = sewa baru (bukan pindah kamar) yang dimulai di periode ini; keluar = sewa yang berakhir di periode ini." links={[['/penghuni', 'Penghuni'], ['/crm', 'Calon penghuni']]} />; }
     const cu = d.pelanggan;
     return <DetailSheet {...common} title={`Analisis perilaku ${T.pelanggan.toLowerCase()}`} links={[['/kontak', 'Pelanggan & supplier'], ['/crm', 'Prospek & tindak lanjut']]}

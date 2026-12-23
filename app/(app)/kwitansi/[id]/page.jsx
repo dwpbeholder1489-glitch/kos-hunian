@@ -25,7 +25,7 @@ export default function Kwitansi() {
   if (!p || !inv) return <Empty title="Kwitansi tidak ditemukan" />;
   if (p.status !== 'terverifikasi') return <Empty title="Pembayaran belum terverifikasi" text="Kwitansi hanya untuk pembayaran yang sudah diterima." />;
 
-  const occ = d.occById.get(inv.occupant_id);
+  const occ = d.occById.get(p.payer_occupant_id || inv.occupant_id);
   const no = receiptNumber(p);
   const words = terbilang(p.amount);
   const receipt = {

@@ -7,6 +7,7 @@ import { useData } from '@/lib/useData';
 import { Sheet, Field, Loading, Empty, run } from '@/components/ui';
 import { StartLeaseSheet, EndLeaseSheet, MoveRoomSheet } from '@/components/LeaseForms';
 import PaySheet from '@/components/PaySheet';
+import RoomCompanions from '@/components/RoomCompanions';
 import { rp, tgl, angka, parseRp, ROOM_ST, errMsg, thisMonth, bulan, invTitle, PAY_ST, METHOD } from '@/lib/format';
 import Link from 'next/link';
 import { moduleOn, canArea, pathAllowed } from '@/lib/business';
@@ -88,7 +89,7 @@ export default function Kamar() {
   const cards = d.rooms.map((room) => {
     counts[room.status] = (counts[room.status] || 0) + 1;
     const lease = d.activeByRoom.get(room.id);
-    return { room, lease, name: lease ? d.occName(lease.occupant_id) : ROOM_ST[room.status],
+    return { room, lease, name: lease ? [d.occName(lease.occupant_id), ...d.activeCompanions(lease.id).map(c=>d.occName(c.occupant_id))].join(' & ') : ROOM_ST[room.status],
       billing: lease ? roomBilling(byLease.get(lease.id) || [], month) : null, booking: d.bookByRoom.get(room.id) };
   });
   const occupied = d.rooms.length ? Math.round(counts.terisi * 100 / d.rooms.length) : 0;
@@ -259,7 +260,7 @@ function RoomDetail({ d, card, go, onClose }) {
       <EntityPhotos kosId={kosId} entity="room" entityId={room.id} category="kamar" title="Foto kamar" max={8} canEdit={canArea(kos, 'rent')}
         hint="Belum ada foto. Foto kamar tampil di halaman bisnis saat kamar tersedia." />
       {occ && <section className="panel">
-        <span className="label">Penghuni sekarang</span><b>{occ.name}</b>
+        <span className="label">Penghuni utama</span><b>{occ.name}</b>
         <dl className="kv">
           {occ.phone && <><dt>WhatsApp</dt><dd><a href={`https://wa.me/${occ.phone.replace(/\D/g, '').replace(/^0/, '62')}`}>{occ.phone}</a></dd></>}
           <dt>Masuk</dt><dd>{tgl(lease.start_date)}</dd>
@@ -272,6 +273,7 @@ function RoomDetail({ d, card, go, onClose }) {
           {['jam', 'hari', 'khusus'].includes(lease.cycle) && <button onClick={() => go({ t: 'extend', lease })}>Perpanjang</button>}
           <button className="danger" onClick={() => go({ t: 'end', lease })}>{['jam', 'hari', 'khusus'].includes(lease.cycle) ? 'Check-out' : 'Akhiri sewa'}</button></div>
       </section>}
+      {lease && <RoomCompanions d={d} lease={lease} />}
       {billing?.next && <button className="primary" onClick={() => pay(billing.next.id)}>Catat pembayaran / tandai lunas</button>}
       {!lease && room.status === 'tersedia' && !booking && <button className="cta" onClick={start}>+ Sewa / Isi Penghuni</button>}
       {booking && pathAllowed(kos, '/booking') ? <Link href="/booking" className="notice">Dibooking {booking.name} ({booking.number}), masuk {tgl(booking.check_in)}. Check-in lewat menu Booking.</Link>
@@ -280,13 +282,13 @@ function RoomDetail({ d, card, go, onClose }) {
       {pathAllowed(kos, '/inventaris') && <Link href={`/inventaris?kamar=${room.id}`}>Inventaris & pemeriksaan masuk/keluar</Link>}
       <button onClick={() => go({ t: 'edit', room })}>Ubah data kamar</button>
     </>}
-    {tab === 'occupancy' && <History rows={d.leases.filter((item) => item.room_id === room.id)} empty="Belum ada riwayat penghuni." render={(item) => <>
+    {tab === 'occupancy' && <>{lease && <RoomCompanions d={d} lease={lease} />}<History rows={d.leases.filter((item) => item.room_id === room.id)} empty="Belum ada riwayat penghuni." render={(item) => <>
       <div className={styles.historyHead}><b>{d.occName(item.occupant_id)}</b><span>{item.status === 'aktif' ? 'Aktif' : 'Selesai'}</span></div>
       <small>{tgl(item.start_date)} – {item.end_date ? tgl(item.end_date) : 'Sekarang'} · {rentText(item)}</small>
-    </>} />}
+    </>} />{d.companions.filter(c=>d.leaseById.get(c.lease_id)?.room_id===room.id).map(c=><div key={c.id} className="panel"><b>{d.occName(c.occupant_id)}</b><small className="muted">Pendamping · {tgl(c.joined_on)} – {c.left_on?tgl(c.left_on):'Sekarang'}</small></div>)}</>}
     {tab === 'bills' && <InvoiceList d={d} rows={roomInvoices} pay={pay} />}
     {tab === 'payments' && <History rows={d.payments.filter((item) => ids.has(item.invoice_id))} empty="Belum ada pembayaran untuk kamar ini." render={(item) => <>
-      <div className={styles.historyHead}><b>{METHOD[item.method] || 'Pembayaran'}</b><b>{rp(item.amount)}</b></div>
+      <div className={styles.historyHead}><b>{METHOD[item.method] || 'Pembayaran'}{item.payer_occupant_id&&` · ${d.occName(item.payer_occupant_id)}`}</b><b>{rp(item.amount)}</b></div>
       <small>{tgl(item.paid_at)} · {PAY_ST[item.status]?.[0]} · {invTitle(d.invById.get(item.invoice_id))}</small>
       {item.status === 'terverifikasi' && <Link href={`/kwitansi/${item.id}`}>Buka kwitansi</Link>}
     </>} />}

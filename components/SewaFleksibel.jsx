@@ -88,7 +88,7 @@ export function RentalStartSheet({ d, roomId, onClose }) {
   const [phone, setPhone] = useState('');
   const [busy, setBusy] = useState(false);
   const q = useQuote(kosId, room, unit, span);
-  const free = d.occupants.filter((o) => !d.activeByOcc.get(o.id));
+  const free = d.occupants.filter((o) => !d.isOccupying(o.id));
   const rooms = d.rooms.filter((r) => r.status === 'tersedia');
   const go = async () => {
     if (!room) return toast('Pilih kamar.');

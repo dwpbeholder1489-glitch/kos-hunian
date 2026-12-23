@@ -112,7 +112,7 @@ function WaSend({ kos, kosId, c, slug, onClose }) {
   const list = useMemo(() => {
     if (!d.ready) return [];
     if (who === 'prospek') return leads.map((l) => ({ id: l.id, name: l.name, phone: l.phone }));
-    return d.occupants.filter((o) => o.phone && (who === 'penghuni' ? d.activeByOcc.has(o.id) : !d.activeByOcc.has(o.id))).map((o) => ({ id: o.id, name: o.name, phone: o.phone }));
+    return d.occupants.filter((o) => o.phone && (who === 'penghuni' ? d.isOccupying(o.id) : !d.isOccupying(o.id))).map((o) => ({ id: o.id, name: o.name, phone: o.phone }));
   }, [d, who, leads]);
   if (!d.ready) return null;
   const link = slug ? `${location.origin}/b/${slug}` : '';

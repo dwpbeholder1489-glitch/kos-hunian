@@ -60,7 +60,7 @@ function PaymentCenter({ kos, bump }) {
     return (status === 'semua' || (status === 'received' ? p.status === 'terverifikasi' && p.method !== 'deposit' : p.status === status))
       && (!room || room === i?.room_id) && (!method || method === p.method)
       && (!source || source === (p.source || 'pengelola'))
-      && (!match || [i && d.occName(i.occupant_id),i && d.roomCode(i.room_id),METHOD[p.method],p.ref,tgl(p.paid_at),i && invTitle(i)].join(' ').toLocaleLowerCase('id').includes(match));
+      && (!match || [i && d.occName(p.payer_occupant_id || i.occupant_id),i && d.roomCode(i.room_id),METHOD[p.method],p.ref,tgl(p.paid_at),i && invTitle(i)].join(' ').toLocaleLowerCase('id').includes(match));
   }).sort((a,b) => b.paid_at.localeCompare(a.paid_at) || String(b.created_at || '').localeCompare(String(a.created_at || '')));
   const drill = (key) => { setStatus(key); setRoom(''); setMethod(''); setSource(''); setQuery(''); setLimit(24); };
   const close = () => setSheet(null);
@@ -104,7 +104,7 @@ function PaymentCenter({ kos, bump }) {
         const i = d.invById.get(p.invoice_id);
         return <button key={p.id} className={styles.card} onClick={() => setSheet({ t:'detail',id:p.id })} aria-haspopup="dialog">
           <span className={styles.avatar}><NavIcon name="bed" /></span>
-          <span className={styles.person}><strong>{i ? `${d.occName(i.occupant_id)} · ${d.roomCode(i.room_id)}` : 'Pembayaran'}</strong>
+          <span className={styles.person}><strong>{i ? `${d.occName(p.payer_occupant_id || i.occupant_id)} · ${d.roomCode(i.room_id)}` : 'Pembayaran'}</strong>
             <small>{i && invTitle(i)}</small><small>{tgl(p.paid_at)} · {METHOD[p.method]}</small>
             {p.source === 'penghuni' && <span className="chip info">Portal penghuni</span>}</span>
           <span className={styles.amount}><b>{rp(p.amount)}</b><PayChip status={p.status} /></span><NavIcon name="next" size={16} />
@@ -167,7 +167,7 @@ function PaymentDetail({ p,d,kos,bump,onClose }) {
     if (ok) { bump(); onClose(); }
   }
 
-  return <Sheet title="Detail pembayaran" subtitle={i && `${d.occName(i.occupant_id)} · ${d.roomCode(i.room_id)}`} icon="wallet" wide onClose={onClose}>
+  return <Sheet title="Detail pembayaran" subtitle={i && `${d.occName(p.payer_occupant_id || i.occupant_id)} · ${d.roomCode(i.room_id)}`} icon="wallet" wide onClose={onClose}>
     <div className={styles.summary}><NavIcon name="wallet" /><b>{rp(p.amount)}</b><PayChip status={status} /></div>
     <dl className="kv"><dt>Tanggal transaksi</dt><dd>{tgl(p.paid_at)}</dd><dt>Metode</dt><dd>{METHOD[p.method]}</dd>
       <dt>Sumber</dt><dd>{SOURCES[p.source] || SOURCES.pengelola}</dd>

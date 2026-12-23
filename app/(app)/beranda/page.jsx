@@ -121,7 +121,7 @@ function PropertyHome() {
     { id: 'hunian', icon: <NavIcon name='/penghuni' />, label: 'Tingkat hunian', value: `${occ}%`, sub: `${filled} dari ${rentable.length} kamar terisi` },
     { id: 'total_kamar', icon: <NavIcon name='/kamar' />, label: 'Total kamar', value: String(d.rooms.length), sub: `${filled} terisi · ${kosong} kosong` },
     { id: 'kosong', label: 'Kamar kosong', value: String(kosong), sub: 'siap disewa', tone: kosong > 0 && occ < 70 ? 'gold' : '' },
-    { id: 'penghuni', label: 'Penghuni aktif', value: String(d.activeByOcc.size), sub: `${d.rooms.length} kamar terdaftar` },
+    { id: 'penghuni', label: 'Penghuni aktif', value: String(d.activePeople), sub: `${d.rooms.length} kamar terdaftar` },
     moduleOn(kos, 'p_booking') && { id: 'booking', label: 'Booking aktif', value: String(activeBk.length), sub: `${checkins.length} masuk ≤ 7 hari` },
     { id: 'tagihan', label: 'Tagihan bulan ini', value: rp(billedMonth), sub: `Sudah dibayar ${rp(paidAgainstMonth)}` },
     { id: 'terkumpul', label: `Pembayaran diterima ${per.label}`, value: rp(sumA(paidP)), sub: `${paidP.length} pembayaran terverifikasi` },
@@ -193,7 +193,7 @@ function PropertyHome() {
       <Widget title="Status kamar" action={has('/kamar') && <Link href="/kamar">Peta kamar</Link>}>
         <div className={styles.rooms}>{d.rooms.slice(0, 10).map(r => {
           const lease = d.activeByRoom.get(r.id);
-          return <article key={r.id}><b>{r.code}</b><span className="chip">{({ terisi: 'Terisi', tersedia: 'Tersedia', perbaikan: 'Perbaikan', tidak_disewakan: 'Tidak disewakan' })[r.status] || r.status}</span><small>{lease ? d.occName(lease.occupant_id) : '—'}</small><small>{rp(lease?.rent ?? r.rent)}</small></article>;
+          return <article key={r.id}><b>{r.code}</b><span className="chip">{({ terisi: 'Terisi', tersedia: 'Tersedia', perbaikan: 'Perbaikan', tidak_disewakan: 'Tidak disewakan' })[r.status] || r.status}</span><small>{lease ? [d.occName(lease.occupant_id), ...d.activeCompanions(lease.id).map(c=>d.occName(c.occupant_id))].join(' & ') : '—'}</small><small>{rp(lease?.rent ?? r.rent)}</small></article>;
         })}</div>
       </Widget>
     ) },
