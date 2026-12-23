@@ -54,7 +54,7 @@ const MENUS = [
   ['Kontrak sewa', 'Kontrak dari template, persetujuan penyewa lewat link, jejak audit, PDF'],
   ['Pembelian & supplier', 'Persediaan, biaya langsung, aset tetap, rekap per supplier'],
   ['Referral & Kampanye', 'Imbalan penghuni yang mengajak, promo/voucher, WhatsApp manual'],
-  ['Penghuni', 'Data penghuni, tunggakan, deposit/uang jaminan, pengingat WhatsApp, dan akhiri sewa'],
+  ['Penghuni', 'Penghuni utama dan pendamping, tunggakan, deposit, pengingat WhatsApp, dan keluar kamar'],
   ['Tagihan', 'Tagihan sewa otomatis, tagihan tambahan, dan mencatat pembayaran'],
   ['Pembayaran', 'Memverifikasi pembayaran dan riwayat uang masuk per bulan'],
   ['Booking kamar', 'Pesan kamar untuk tanggal masuk, uang tanda jadi, check-in, batal/hangus'],
@@ -104,7 +104,7 @@ const PARTS = [
       <>Pilih <b>Penghuni baru</b>, isi <b>Nama lengkap</b> dan <b>No. WhatsApp</b>.</>,
       <>Isi <b>Harga sewa per bulan</b> dan <b>Tanggal masuk</b>.</>,
       <><b>Sewa dihitung mulai</b> biarkan sama dengan tanggal masuk (penghuni baru). Pilih <b>Batas bayar sewa bulan pertama</b>: <b>Hari masuk</b>, <b>+3 hari</b>, <b>+7 hari</b>, atau tanggal lain — sebelum tanggal itu tagihan tidak dianggap telat dan tidak ikut pengingat. Ada uang jaminan? Isi <b>Deposit diterima</b> (lihat Langkah 51). Tekan <b>Mulai sewa</b>.</>,
-      <>Tagihan sewa langsung terbit otomatis dan kamar menjadi <b>Terisi</b>.</>,
+      <>Tagihan sewa langsung terbit otomatis dan kamar menjadi <b>Terisi</b>. Bila tinggal berdua, buka detail kamar dan pilih <b>+ Penghuni pendamping</b>. Isi data dan tanggal masuk masing-masing. Satu kamar tetap memiliki satu kontrak dan tagihan.</>,
     ], <><b>Penghuni lama</b> (sudah tinggal sebelum memakai aplikasi): isi <b>Sewa dihitung mulai</b> dengan awal periode <b>berikutnya yang belum dibayar</b>. Jika diisi tanggal masuk dulu, bulan-bulan yang sudah lunas ikut ditagih. Batas bayar bulan pertama bisa diubah lagi di <b>Penghuni › ketuk nama › Batas bayar bulan pertama</b> selama belum lunas.</>, 'warn', <ScrStartLease />],
     ['Periksa peta kamar', 'Kamar', [
       <>Warna kotak: <b>hijau</b> terisi, <b>biru</b> tersedia, <b>kuning</b> perbaikan, <b>abu</b> tidak disewakan.</>,
@@ -126,7 +126,8 @@ const PARTS = [
       <>Jika transaksi perlu dikoreksi, buka detail, pilih <b>Batalkan pembayaran</b>, isi alasan, lalu konfirmasi. Pembayaran yang sudah diposting mendapat jurnal pembalik.</>,
       <>Isi <b>Tanggal bayar</b> dan <b>Metode</b>: tunai, transfer, QRIS, atau <b>Dipotong dari deposit</b> (muncul bila penghuni punya deposit).</>,
       <>Centang <b>Uang sudah saya terima</b> bila uang sudah dicek masuk.</>,
-      <>Tekan <b>Simpan pembayaran</b>. Status tagihan berubah otomatis.</>,
+      <>Untuk sewa bersama, ketuk <b>Bagi tagihan</b>, pilih Bagi rata atau isi porsi berbeda, lalu Simpan pembagian. Pilih <b>Dibayar oleh</b> dan catat nominal yang benar-benar diterima dari orang tersebut. Ulangi untuk pembayaran berikutnya.</>,
+       <>Tekan <b>Simpan pembayaran</b>. Tagihan baru lunas jika jumlah seluruh pembayaran terverifikasi sudah memenuhi nominal tagihan.</>,
     ], <>Untuk transfer dan QRIS, centang <b>Uang sudah saya terima</b> hanya setelah notifikasi uang masuk muncul di aplikasi bank Anda.</>, 'warn', <ScrPay />],
     ['Verifikasi pembayaran', 'Pembayaran', [
       <>Pembayaran yang belum dicentang, dan bukti yang dikirim penghuni lewat portal (label <b>Dikirim penghuni</b>), muncul di <b>Menunggu verifikasi</b>.</>,
