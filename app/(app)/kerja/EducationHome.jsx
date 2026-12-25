@@ -40,8 +40,11 @@ function ModuleGrid({ access, menu, studentPath, kos, participantLabel }) {
     ['/catatan/materi_tugas','Materi & Tugas','/buku-besar'],['/catatan/sertifikat','Sertifikat','/dokumen'],
     ['/laporan-analisis','Laporan','/laporan'],['/pengajar',kos.edu_settings?.instructor_label || 'Pengajar','/karyawan'],['/chat','Komunikasi','message'],['/operasional','Semua Modul','/operasional'],
   ];
-  return <nav className={styles.modules} aria-label="Pintasan modul pendidikan">{links.filter(([href]) => !educationModuleOff(kos,href)&&(href === '/operasional' || menu.has(href) || lockedModuleForPath(access,href))).map(([href,label,icon]) => {
-    const locked = lockedModuleForPath(access,href);
+  const swim=kos.edu_settings?.preset==='renang'||/\b(renang|swim|aquatic)\b/i.test(kos.name);
+  if(swim) links.splice(6,0,['/catatan/sesi?tab=kosong','Slot Pelatih','/jadwal'],['/catatan/sesi?tab=fasilitas','Data Kolam','/kamar']);
+  if(swim) links.push(['/kas','Kas','/kas'],['/catatan/tagihan?tab=payments','Pemasukan Les','/tagihan'],['/kas?baru=keluar','Catat Pengeluaran','/pengeluaran'],['/sdm?tab=gaji','Gaji & Honor','/sdm']);
+  return <nav className={styles.modules} aria-label="Pintasan modul pendidikan">{links.filter(([href]) => !educationModuleOff(kos,href.split('?')[0])&&(href === '/operasional' || menu.has(href.split('?')[0]) || lockedModuleForPath(access,href.split('?')[0]))).map(([href,label,icon]) => {
+    const locked = lockedModuleForPath(access,href.split('?')[0]);
     return <Link key={href} href={locked ? moduleDetailsPath(locked) : href} className={styles.module}>
       <NavIcon name={locked ? 'lock' : icon} size={23}/><span>{label}{locked && <small>Terkunci</small>}</span>
     </Link>;
@@ -171,7 +174,7 @@ export default function EducationHome() {
     {id:'tren',title:'Tren pendidikan',size:'full',node:data && <Trends data={data} featureOn={featureOn} participantLabel={participantLabel}/>},
     {id:'persiapan',title:'Persiapan bisnis',size:'full',node:canArea(kos,'settings') && <Persiapan kos={kos}/>},
   ];
-  const swim = /\b(renang|swim|aquatic)\b/i.test(kos.name);
+  const swim = kos.edu_settings?.preset==='renang'||/\b(renang|swim|aquatic)\b/i.test(kos.name);
   return <div className={styles.home}><Dashboard id="pendidikan" kosId={kosId} prefs={prefs} kpis={kpis} widgets={widgets} header={(configure) => <>
     <section className={styles.banner} aria-label="Pendidikan & Pelatihan" data-swim={swim || undefined}>
       <div><span>Pendidikan &amp; Pelatihan</span><h1>{kos.name}</h1><p>Pantau {participantLabel.toLowerCase()}, kelas, dan kegiatan belajar.</p></div>

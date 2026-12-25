@@ -48,3 +48,10 @@
   .session { gap: 4px; padding: 5px; }
   .sessionEnd .chip { max-width: 77px; }
 }
+
+.facilityList {display:grid;gap:6px}
+.facilityRow {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px;padding:9px;border:1px solid var(--line);border-radius:9px;background:var(--surface)}
+.facilityRow b,.facilityRow small {display:block;overflow-wrap:anywhere}
+.facilityRow small {font-size:.76rem;color:var(--muted)}
+.facilityRow .chip {white-space:normal;text-align:center;max-width:110px}
+.facilityActions {grid-column:1/-1;display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}

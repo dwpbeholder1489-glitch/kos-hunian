@@ -4,7 +4,7 @@ import { test } from 'node:test';
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
-    const resolved = specifier.startsWith('@/') ? new URL('../' + specifier.slice(2) + '.js', import.meta.url).href : specifier;
+    const resolved = specifier.startsWith('@/') ? new URL('../' + specifier.slice(2) + (/\.[cm]?js$/.test(specifier) ? '' : '.js'), import.meta.url).href : specifier;
     return nextResolve(resolved, context);
   },
 });
