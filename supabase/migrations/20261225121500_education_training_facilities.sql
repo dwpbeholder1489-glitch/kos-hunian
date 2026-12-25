@@ -108,6 +108,14 @@ begin
   if strpos(src,marker)=0 then raise exception 'Periksa validator jadwal pendidikan';end if;
   execute replace(src,marker,'  perform private.edu_facility_validate(p_kos,place,cid,roster,p_id);'||chr(10)||marker);
 end $$;
+-- The deferred guard already handles class-generated and Builder sessions.
+-- Attach the same validator so alternate write paths cannot bypass it.
+do $$ declare src text:=pg_get_functiondef('public.edu_schedule_record_guard()'::regprocedure);
+  marker text:='  collisions:=edu_schedule_conflicts(new.kos_id,s.id,';
+begin
+  if strpos(src,marker)=0 then raise exception 'Periksa guard catatan jadwal pendidikan';end if;
+  execute replace(src,marker,'  perform private.edu_facility_validate(new.kos_id,s.location,s.class_id,s.participants,s.id);'||chr(10)||marker);
+end $$;
 revoke all on function private.edu_facility_validate(uuid,text,uuid,uuid[],uuid) from public,anon,authenticated;
 revoke all on function public.edu_facility_list(uuid),public.edu_facility_save(uuid,uuid,jsonb),
   public.edu_training_availability(uuid,date,time,time,uuid) from public,anon,authenticated;
