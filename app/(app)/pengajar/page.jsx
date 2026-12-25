@@ -60,10 +60,12 @@ export default function Instructors() {
       <ModuleActions items={[
         {key:'add',label:'Tambah Pengajar',icon:'plus',primary:true,onClick:()=>setEditing(newProfile)},
         {key:'staff',label:'Karyawan & Shift',icon:'/sdm',href:'/sdm?tab=karyawan'},
+        canArea(kos,'ops') && {key:'free',label:'Cari Slot Kosong',icon:'/jadwal',href:'/catatan/sesi?tab=kosong'},
+        {key:'pay',label:'Total Gaji & Honor',icon:'/kas',href:payrollUrl(monthToday())},
       ]}/>
       <EducationStats items={[
         ['Total',people.length,'/karyawan','blue'],['Aktif',people.filter((p)=>p.active).length,'/penghuni','green'],
-        ['Tersedia hari ini',people.filter((p)=>p.available).length,'/jadwal','gold'],
+        ['Hari kerja / shift',people.filter((p)=>p.available).length,'/jadwal','gold'],
         ['Sesi minggu ini',people.reduce((sum,p)=>sum+p.week_count,0),'/jadwal','purple'],
       ]}/>
       <EducationTabs tabs={directoryTabs} active={tab} onChange={setTab}/>
@@ -78,7 +80,7 @@ export default function Instructors() {
           onClick={()=>setActive({id:p.staff_id,tab:tab==='work'?'work':'overview'})}>
           <Avatar name={p.name}/><span className={styles.copy}><strong>{p.name}</strong><small>{[p.role,p.specialties].filter(Boolean).join(' · ')}</small>
             <small>{p.class_count} kelas · {p.week_count} sesi minggu ini</small></span>
-          <span className={styles.end}><Status active={p.active}/>{p.available&&<small>Tersedia hari ini</small>}</span><NavIcon name="next" size={16}/>
+          <span className={styles.end}><Status active={p.active}/>{p.available&&<small>Hari kerja / shift</small>}</span><NavIcon name="next" size={16}/>
         </button>)}</div>
       </EducationPanel>
     </>}

@@ -16,6 +16,7 @@ import NavIcon from '@/components/NavIcon';
 import InstructorOptions from '@/components/InstructorOptions';
 import { ParticipantAvatar } from '../ParticipantViews';
 import styles from './Schedule.module.css';
+import { TrainingFacilities, TrainingAvailability, useTrainingFacilities } from './TrainingFacilities';
 
 const statuses = ['Terjadwal','Berlangsung','Selesai','Dibatalkan','Dijadwalkan Ulang'];
 const days = ['Sen','Sel','Rab','Kam','Jum','Sab','Min'];
@@ -38,7 +39,7 @@ const labelMonth = (day) => new Intl.DateTimeFormat('id-ID',{timeZone:'UTC',mont
 const chip = (status) => <span className={`chip ${status === 'Selesai' ? 'good' : status === 'Berlangsung' ? 'info' : status === 'Dibatalkan' ? 'bad' : status === 'Dijadwalkan Ulang' ? 'gold' : 'void'}`}>{status}</span>;
 
 function rangeFor(mode,anchor) {
-  if (mode === 'day') return [anchor,anchor];
+  if (['day','facilities','availability'].includes(mode)) return [anchor,anchor];
   if (mode === 'week') { const start=weekStart(anchor);return [start,addDays(start,6)]; }
   if (mode === 'month') { const start=weekStart(monthStart(anchor));return [start,addDays(start,41)]; }
   return [monthStart(anchor),addDays(monthStart(anchor,1),-1)];
@@ -48,7 +49,7 @@ export default function Schedule() {
   const {kos,kosId,ver,bump} = useKos();
   const search = useSearchParams();
   const queryId=search.get('buka'), queryNew=search.get('baru'), queryClass=search.get('kelas');
-  const queryTrainer=search.get('pengajar');
+  const queryTrainer=search.get('pengajar'), queryTab=search.get('tab');
   const replacement=search.get('pengganti'), queryProgram=search.get('program'), queryPerson=search.get('peserta');
   const newSession = () => ({class_id:queryClass || '',...(replacement && kos?.edu_settings?.replacement_sessions!==false ? {kind:'Pengganti',replaces:replacement,program_id:queryProgram || '',participants:queryPerson?[queryPerson]:[]} : {})});
   const nameKey=(value)=>value?.trim().toLowerCase().replace(/\s+/g,' ');
@@ -56,13 +57,21 @@ export default function Schedule() {
   const [calendar,setCalendar] = useState(null);
   const [error,setError] = useState('');
   const [anchor,setAnchor] = useState(today);
-  const [mode,setMode] = useState(()=>kos?.edu_settings?.schedule_mode==='Tetap'?'week':'day');
+  const swim=kos?.edu_settings?.preset==='renang'||/\b(renang|swim|aquatic)\b/i.test(kos?.name||'');
+  const [mode,setMode] = useState(()=>queryTab==='fasilitas'?'facilities':queryTab==='kosong'?'availability':kos?.edu_settings?.schedule_mode==='Tetap'?'week':'day');
+  const [slot,setSlot]=useState({start:'08:00',end:'09:00'});
+  const facilities=useTrainingFacilities();
+  const allModes=[...modes,['availability','Slot Kosong'],['facilities',swim?'Data Kolam':'Fasilitas']];
   const [q,setQ] = useState('');
   const [status,setStatus] = useState('');
   const [open,setOpen] = useState(queryId);
   const [editing,setEditing] = useState(queryNew ? newSession() : null);
   const [from,to] = rangeFor(mode,anchor);
   const canEdit=canArea(kos,'settings');
+  useEffect(() => {
+    if(queryTab==='fasilitas')setMode('facilities');
+    if(queryTab==='kosong')setMode('availability');
+  },[queryTab]);
   useEffect(() => {
     setOpen(queryId);
     if (queryNew) setEditing(newSession());
@@ -90,7 +99,7 @@ export default function Schedule() {
   const rows = calendar.sessions.filter((s) => (!queryClass || s.class_id===queryClass) && (!status || s.status===status) && (!queryTrainer || nameKey(s.trainer)===nameKey(queryTrainer)) &&
     [s.name,s.class_name,s.program_name,s.trainer,s.location].some((v) => v?.toLowerCase().includes(q.trim().toLowerCase())));
   const daily = rows.filter((s) => dateOf(s.start_at)===anchor);
-  const go = (dir) => setAnchor((current) => mode==='day' ? addDays(current,dir) : mode==='week' ? addDays(current,dir*7) : monthStart(current,dir));
+  const go = (dir) => setAnchor((current) => ['day','availability','facilities'].includes(mode) ? addDays(current,dir) : mode==='week' ? addDays(current,dir*7) : monthStart(current,dir));
   const calendarTitle = mode==='day' ? tgl(anchor) : mode==='week' ? `${tgl(from)} – ${tgl(to)}` : labelMonth(anchor);
   const nextSession = (s) => rows.find((item) => item.id!==s.id && item.start_at>s.start_at && item.status!=='Dibatalkan');
   return <ModulePage>
@@ -105,7 +114,20 @@ export default function Schedule() {
       ['Hari ini',angka(calendar.stats.today),'/jadwal','green'],['Minggu ini',angka(calendar.stats.week),'/jadwal','blue'],
       ['Berlangsung',angka(calendar.stats.running),'/aktivitas','gold'],['Total sesi',angka(calendar.stats.total),'/persetujuan','green'],
     ]}/>
-    <EducationTabs tabs={modes} active={mode} onChange={(value) => {setMode(value);setStatus('');}}/>
+    <EducationTabs tabs={allModes} active={mode} onChange={(value) => {setMode(value);setStatus('');}}/>
+    {mode==='facilities' ? <TrainingFacilities swim={swim} facilities={facilities} canEdit={canEdit}
+      onPick={name=>setEditing({date:anchor,location:name})}/> : mode==='availability' ? <>
+      <EducationPanel title="Cari Slot Kosong" icon="/jadwal">
+        <Field label="Tanggal"><input type="date" value={anchor} onChange={e=>{if(e.target.value)setAnchor(e.target.value);}}/></Field>
+        <div className={styles.pair}>
+          <Field label="Jam mulai"><input type="time" value={slot.start} onChange={e=>setSlot({...slot,start:e.target.value})}/></Field>
+          <Field label="Jam selesai"><input type="time" value={slot.end} onChange={e=>setSlot({...slot,end:e.target.value})}/></Field>
+        </div>
+      </EducationPanel>
+      <TrainingAvailability swim={swim} date={anchor} start={slot.start} end={slot.end}
+        onPickCoach={canEdit?name=>setEditing({date:anchor,...slot,trainer:name}):undefined}
+        onPickFacility={canEdit?name=>setEditing({date:anchor,...slot,location:name}):undefined}/>
+    </> : <>
     <div className={styles.controls}>
       <FilterToolbar q={q} onQ={setQ} placeholder="Cari sesi, kelas, pengajar, atau lokasi…"/>
       <select aria-label="Saring status sesi" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Semua status</option>{statuses.map((s) => <option key={s}>{s}</option>)}</select>
@@ -125,9 +147,10 @@ export default function Schedule() {
         <span key={p.id} {...color(p.id)}><i/>{p.name}</span>
       ))}</div>}
     </EducationPanel>
+    </>}
     {open && !editing && <SessionDetail key={open} id={open} canEdit={canEdit} nextSession={nextSession}
       onClose={() => setOpen(null)} onEdit={setEditing} onNext={setOpen}/>}
-    {editing && canEdit && <SessionForm key={editing.id || 'new'} initial={editing} catalog={catalog} sessions={calendar.sessions}
+    {editing && canEdit && <SessionForm key={editing.id || 'new'} initial={editing} catalog={catalog} sessions={calendar.sessions} facilities={facilities.rows} swim={swim}
       onClose={() => setEditing(null)} onSaved={(id) => {setEditing(null);setOpen(id);bump();}}/>}
   </ModulePage>;
 }
@@ -155,7 +178,7 @@ function SessionList({rows,onOpen,color}) {
   </button></li>)}</ul>;
 }
 
-function SessionForm({initial,catalog,sessions,onClose,onSaved}) {
+function SessionForm({initial,catalog,sessions,facilities,swim,onClose,onSaved}) {
   const {kosId,kos} = useKos();
   const settings=kos?.edu_settings;
   const preferredMethod=educationMethods(settings)[0];
@@ -165,8 +188,8 @@ function SessionForm({initial,catalog,sessions,onClose,onSaved}) {
   const [data,setData] = useState(() => {
     const preset=classes.find((c)=>c.id===initial.class_id);
     return ({...defaults,method:preferredMethod,...(preset ? {method:preset.method,location:preset.location || '',trainer:preset.trainer || ''} : {}),...Object.fromEntries(Object.entries(initial).filter(([,v]) => v!=null)),
-    date:initial.start_at ? dateOf(initial.start_at) : initial.date || today(),start:initial.start_at ? hm(initial.start_at) : defaults.start,
-    end:initial.start_at ? hm(endAt(initial)) : educationEndTime(defaults.start,educationDuration(settings),defaults.end),people_mode:editing && initial.participants!==null ? 'selected' : initial.class_id?'class':'selected',
+    date:initial.start_at ? dateOf(initial.start_at) : initial.date || today(),start:initial.start_at ? hm(initial.start_at) : initial.start || defaults.start,
+    end:initial.start_at ? hm(endAt(initial)) : initial.end || educationEndTime(initial.start||defaults.start,educationDuration(settings),defaults.end),people_mode:editing && initial.participants!==null ? 'selected' : initial.class_id?'class':'selected',
     participants:initial.participants || []});
   });
   const [requestKey] = useState(() => crypto.randomUUID());
@@ -183,8 +206,8 @@ function SessionForm({initial,catalog,sessions,onClose,onSaved}) {
         const klass=classes.find((c) => c.id===value);
         next.program_id=klass?.program_id || '';
         next.people_mode=klass?'class':'selected';
-        next.trainer=klass?.trainer || '';
-        next.location=klass?.location || '';
+        next.trainer=initial.trainer&&previous.trainer===initial.trainer?previous.trainer:klass?.trainer || '';
+        next.location=initial.location&&previous.location===initial.location?previous.location:klass?.location || '';
         next.method=klass?.method || preferredMethod;
         next.participants=[];
       }
@@ -239,6 +262,10 @@ function SessionForm({initial,catalog,sessions,onClose,onSaved}) {
             {data.replaces&&!possibleReplacements.some((s)=>s.id===data.replaces)&&<option value={data.replaces}>Sesi terkait</option>}</select></Field>}
           {input('date','Tanggal *',{required:true,type:'date'})}
           <div className={styles.pair}>{input('start','Mulai (WIB) *',{required:true,type:'time'})}{input('end','Selesai (WIB) *',{required:true,type:'time'})}</div>
+          {data.method!=='Online'&&facilities.some(f=>f.active)&&<Field label={swim?'Pilih kolam terdaftar':'Pilih fasilitas terdaftar'}>
+            <select value={facilities.some(f=>f.active&&f.name===data.location)?data.location:''} onChange={e=>update('location',e.target.value)}>
+              <option value="">Lokasi lain / isi manual</option>{facilities.filter(f=>f.active).map(f=><option key={f.id} value={f.name}>{f.name} · {f.capacity} peserta</option>)}
+            </select></Field>}
           {input('location',data.method==='Online'?'Ruang / tautan online':'Lokasi',{maxLength:300,placeholder:'Contoh: Kolam Utama'})}
           <Field label="Materi sesi"><textarea maxLength={2000} rows={2} value={data.material} onChange={(e)=>update('material',e.target.value)}/></Field>
           <Field label="Keterangan (opsional)"><textarea maxLength={2000} rows={2} value={data.note} onChange={(e)=>update('note',e.target.value)}/></Field>
@@ -257,6 +284,8 @@ function SessionForm({initial,catalog,sessions,onClose,onSaved}) {
               onChange={(e)=>update('participants',e.target.checked?[...data.participants,p.id]:data.participants.filter((id)=>id!==p.id))}/>{p.name}</label>)}
             {!participants.length && <p>Belum ada peserta.</p>}</fieldset>}
         </EducationPanel>
+        <TrainingAvailability swim={swim} date={data.date} start={data.start} end={data.end} skip={initial.id||null}
+          onPickCoach={name=>update('trainer',name)} onPickFacility={data.method==='Online'?undefined:name=>update('location',name)}/>
         <EducationPanel title="Pengingat Otomatis" icon="/pusat-notifikasi">{settings?.notifications===false&&<p className="muted">Pengingat dijeda dari Pengaturan Pendidikan. Pengaturan sesi lama tetap tersimpan.</p>}<Field label="Pengingat untuk tim di PRASARA">
           <select disabled={settings?.notifications===false} value={data.reminder_minutes} onChange={(e)=>update('reminder_minutes',e.target.value)}><option value="">Tanpa pengingat</option>
             {[[15,'15 menit'],[30,'30 menit'],[60,'1 jam'],[120,'2 jam'],[1440,'1 hari']].map(([value,text])=><option key={value} value={value}>{text} sebelum sesi</option>)}
