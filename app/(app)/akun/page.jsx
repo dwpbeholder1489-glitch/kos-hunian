@@ -7,6 +7,7 @@ import { supabase } from '@/lib/supabase';
 import { notifSignOut } from '@/lib/notif';
 import { useKos } from '@/components/KosProvider';
 import ThemeSwitch from '@/components/ThemeSwitch';
+import PortfolioShare from '@/components/PortfolioShare';
 import RenderStudioLink from '@/components/RenderStudioAccess';
 import NavIcon from '@/components/NavIcon';
 import { typeOf, roleOf, ROLES, homeOf, canArea, isDraft, SETUP_STATUS } from '@/lib/business';
@@ -32,6 +33,7 @@ export default function Akun() {
         {role === 'pemilik' && <Link href="/langganan" className="small">Lihat paket & langganan →</Link>}
       </section>
       <Profil user={user} />
+      <PortfolioShare />
       <section className="panel" style={{ gap: 8 }}>
         <span className="label">Bisnis Anda</span>
         <div className="bizlist">
