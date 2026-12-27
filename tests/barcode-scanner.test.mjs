@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { barcodeFrame, barcodePreviewFrames, createBarcodeReader, loadFallbackDecoder, openBarcodeCamera, previewBarcodeCamera } from '../lib/barcode-scanner.mjs';
+import { barcodeCameraControls, barcodeFrame, barcodePreviewFrames, createBarcodeReader, loadFallbackDecoder, openBarcodeCamera, previewBarcodeCamera } from '../lib/barcode-scanner.mjs';
 
 test('camera retries flexible constraints when the preferred camera is unavailable', async () => {
   const requests = [];
@@ -139,9 +139,15 @@ test('product (linear) camera mode reads a barcode on almost every frame across 
   const W = 1280;
   const H = 720;
   let label = { x: 400, y: 300, module: 5, height: 120 };
+  let faint = false;
   const pixel = (x, y) => {
     const i = Math.floor((x - label.x) / label.module);
-    return y > label.y && y < label.y + label.height && bars[i] === '1' ? 0 : 255;
+    if (!faint) return y > label.y && y < label.y + label.height && bars[i] === '1' ? 0 : 255;
+    const barAt = (dx) => y > label.y && y < label.y + label.height
+      && bars[Math.floor((x + dx - label.x) / label.module)] === '1';
+    // Low-contrast dim exposure plus a 3-tap blur around each printed edge.
+    return Math.round(59 - 11 * (0.25 * barAt(-1) + 0.5 * barAt(0) + 0.25 * barAt(1)));
+
   };
   let drawn;
   const documentBefore = globalThis.document;
@@ -187,8 +193,80 @@ test('product (linear) camera mode reads a barcode on almost every frame across 
       Array.from({ length: 4 }, () => readOffCenter({ videoWidth: W, videoHeight: H })),
       [null, null, null, '5901234123457'],
     );
+
+    faint = true;
+    label = { x: 400, y: 260, module: 4, height: 160 };
+    const readFaint = await loadFallbackDecoder({ format: 'linear' });
+    const camera = { videoWidth: W, videoHeight: H };
+    assert.equal(readFaint(camera), null, 'raw dim frame is insufficient');
+    assert.equal(readFaint(camera), '5901234123457', 'enhanced dim frame retains the exact digits and checksum');
+    const readPhoto = await loadFallbackDecoder({ format: 'linear', photo: true });
+    assert.equal(readPhoto({ naturalWidth: W, naturalHeight: H }), '5901234123457');
+
+    label = { ...label, height: 0 };
+    assert.deepEqual(Array.from({ length: 12 }, () => readFaint(camera)), Array(12).fill(null));
   } finally {
     if (documentBefore === undefined) delete globalThis.document;
     else globalThis.document = documentBefore;
   }
+});
+
+test('basic mobile retry prefers the selected camera without requiring 1080p', async () => {
+  const requests = [];
+  const stream = {};
+  const mediaDevices = { async getUserMedia(options) {
+    requests.push(options);
+    if (requests.length === 1) throw new DOMException('Profile unavailable', 'OverconstrainedError');
+    return stream;
+  } };
+  const signal = new AbortController().signal;
+  assert.equal(await openBarcodeCamera(mediaDevices, signal, { detailed: true, facing: 'environment' }), stream);
+  assert.equal(requests[0].video.width.ideal, 1920);
+  assert.deepEqual(requests[1], { video: { facingMode: { ideal: 'environment' } }, audio: false });
+});
+
+test('optional fallback download failure does not interrupt a working mobile detector', async () => {
+  let finish;
+  const states = [];
+  class Detector {
+    async detect() { return [{ rawValue: '5901234123457' }]; }
+  }
+  const reader = await createBarcodeReader({ Detector, loadFallback: () => new Promise((_, reject) => { finish = reject; }),
+    onFallback: (state) => states.push(state) });
+  const pending = reader.useFallback();
+  assert.equal(await reader.read({}), '5901234123457');
+  finish(new Error('temporary download failure'));
+  await assert.rejects(pending, /temporary/);
+  assert.equal(reader.usingNative, true);
+  assert.equal(await reader.read({}), '5901234123457');
+  assert.deepEqual(states, ['loading', 'failed']);
+});
+
+test('preview mapping excludes letterboxing in the contain-based product sheet', () => {
+  const result = barcodePreviewFrames(1280, 720,
+    { left: 0, right: 400, top: 0, bottom: 400, width: 400, height: 400 },
+    { left: 90, right: 310, top: 170, bottom: 230, width: 220, height: 60 },
+    'contain');
+  assert.deepEqual(result.visible, { x: 0, y: 0, width: 1280, height: 720 });
+  assert.deepEqual(result.target, { x: 203, y: 225, width: 874, height: 270 });
+});
+
+test('camera controls keep the capture profile and each accepted camera preference', async () => {
+  const trace = [];
+  const constraints = { width: { ideal: 1920 }, facingMode: { ideal: 'environment' } };
+  const track = {
+    getConstraints: () => constraints, getSettings: () => ({ zoom: 2 }), readyState: 'live',
+    async applyConstraints(value) {
+      trace.push(value);
+      if (value.advanced.at(-1).torch) throw new Error('Flash not available');
+    },
+  };
+  const adjust = barcodeCameraControls(track);
+  await Promise.all([adjust({ focusMode: 'continuous' }), adjust({ zoom: 2 }),
+    assert.rejects(adjust({ torch: true }), /Flash not available/)]);
+  assert.deepEqual(await adjust({ zoom: 1 }), { zoom: 2 });
+  assert.deepEqual(trace.at(-1), { ...constraints, advanced: [{ focusMode: 'continuous', zoom: 1 }] });
+  track.readyState = 'ended';
+  await adjust({ torch: false });
+  assert.equal(trace.length, 4);
 });

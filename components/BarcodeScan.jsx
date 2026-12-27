@@ -21,6 +21,7 @@ export function ScanButton({ onCode, label = 'Pindai', icon = '📷', className 
 
 function Scanner({ onCode, onClose, productUnit, product, continuous }) {
   const [video, setVideo] = useState(null);
+  const guideRef = useRef(null);
   const lastCameraCode = useRef({ code: null, at: 0 });
   const busy = useRef(false);
   const readingPhoto = useRef(false);
@@ -101,8 +102,8 @@ function Scanner({ onCode, onClose, productUnit, product, continuous }) {
     }
   }
 
-  const { camera, preview, zoom, setZoomLevel, useFallback } = useBarcodeCamera({
-    video, format, attempt, paused: readingPhoto,
+  const { camera, preview, zoom, setZoomLevel, torch, toggleTorch, useFallback } = useBarcodeCamera({
+    video, format, attempt, paused: readingPhoto, guideRef: format === 'linear' ? guideRef : undefined, previewFit: 'contain',
     onCode: (code) => handleLatest.current(code, 'camera'),
   });
 
@@ -117,18 +118,19 @@ function Scanner({ onCode, onClose, productUnit, product, continuous }) {
       </div>}
       <div className={styles.preview} hidden={!preview && camera.mode === 'error'}>
         <video ref={setVideo} muted autoPlay playsInline aria-label="Pratinjau kamera" />
-        {preview && <span className={format === 'linear' ? styles.frame : styles.guide} aria-hidden="true" />}
+        {preview && <span ref={guideRef} className={format === 'linear' ? styles.frame : styles.guide} aria-hidden="true" />}
         {preview && zoom && <button type="button" className={styles.zoom} aria-pressed={zoom.value > zoom.min}
           onClick={() => setZoomLevel(zoom.value > zoom.min ? zoom.min : 2)}>{zoom.value > zoom.min ? '1×' : '2×'}</button>}
       </div>
+      {preview && torch.supported && <button type="button" className="sm ghost" aria-pressed={torch.on} onClick={toggleTorch}>{torch.on ? 'Matikan senter' : 'Nyalakan senter'}</button>}
       <div className={camera.mode === 'error' ? 'notice bad' : 'small muted'} role="status">{camera.message}</div>
-      {product && format === 'linear' && <p className="small muted" style={{ margin: 0 }}>Penuhi kotak dengan barcode garis (jarak ±15–20 cm). Bila buram, jauhkan sedikit{zoom ? ' atau tekan 2×' : ''}. Miringkan sedikit jika ada pantulan.</p>}
+      {product && format === 'linear' && <p className="small muted" style={{ margin: 0 }}>Masukkan seluruh barcode ke kotak, lalu tahan sebentar. Bila buram, jauhkan sedikit{zoom ? ' atau gunakan 2×' : ''}. Miringkan kemasan jika memantul.</p>}
       {added && <div className="notice good" role="status">✓ {added.n} kode diterima · terakhir <b>{added.label || added.code}</b>. Arahkan ke barang berikutnya, atau tekan Selesai. Barang yang sama: jauhkan kamera sebentar lalu pindai lagi, atau tambah jumlahnya di keranjang.</div>}
       {camera.mode === 'native' && <button type="button" className="sm ghost" onClick={useFallback}>Pakai pemindai cadangan</button>}
       {camera.mode === 'error' && <button type="button" className="sm ghost" onClick={() => setAttempt((value) => value + 1)}>Coba kamera lagi</button>}
       {unknown && <div className="notice" role="status"><b>{unknown}</b> belum terdaftar. Periksa kodenya atau daftarkan melalui Barang &amp; stok.</div>}
       {submitError && <div className="notice bad" role="alert">{submitError}</div>}
-      {productUnit && <label className={styles.photo}>
+      {product && <label className={styles.photo}>
         <span>{photoPending ? 'Membaca foto…' : 'Pindai dari foto'}</span>
         <input type="file" accept="image/*" disabled={photoPending || checking} onChange={fromPhoto} />
       </label>}
