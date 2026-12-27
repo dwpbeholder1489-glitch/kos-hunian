@@ -1,6 +1,6 @@
 # Audit Halaman Depan (landing) dengan skill `unslop`
 
-Tanggal: 27 Des 2026 · Kode: commit `c22f76a` · Status: **hanya audit, tampilan belum diubah.**
+Tanggal: 27 Des 2026 · Kode: commit `c22f76a` · Status: **bagian A (A1–A7) sudah diperbaiki 27 Des 2026; B dan C belum, menunggu keputusan pemilik.**
 Skill: unslop oleh Damir Sokolovsky ([@heydamir](https://x.com/heydamir)), https://github.com/heydamir/unslop, CC BY 4.0.
 
 **Cara periksa:** halaman dijalankan lokal, dibuka di Chromium 390×844 (HP) dan 1440×900 (laptop), semua 14 bagian difoto, lalu ukuran huruf, kontras, dan tinggi sentuh diukur dari halaman yang tampil.
@@ -19,6 +19,8 @@ Tergolong **ringan** (mode polish): identitas sudah jelas, tanpa gradien ungu, e
 | A5 | "Setup otomatis (15 kategori)" sudah usang | `lib/plan.js:32`; uji `adaptive_experience.sql` mensyaratkan ≥20 kategori aktif | Perbarui angka setelah dicek di database |
 | A6 | Kartu Dasar: "Semua fitur Gratis, ditambah: akun karyawan 1 orang", padahal Gratis juga 1 orang | `cardRows` di `app/page.jsx` selalu memuat batas berupa teks | Sembunyikan batas yang sama dengan Gratis |
 | A7 | FAQ menyebut bayar QRIS/transfer saja, bagian Langganan juga menyebut halaman pembayaran | `FAQ` vs `SUBS` di `app/page.jsx` | Samakan |
+
+**Hasil perbaikan A** (diukur ulang di Chromium, memakai data paket dari database): A1 label bagian kini di 96px, di bawah bilah 64px · A2 tombol utama `#15803D` (±5:1) · A3 "modul Proyek mulai Paket Dasar" · A4 Event & Acara dan Kursus & Pendidikan ditambahkan, pilihan di laptop menjadi 2 baris × 6 agar tidak terpotong, FAQ ikut diperbarui · A5 "lebih dari 20 kategori" (database: 21 aktif) · A6 batas yang sama dengan Gratis tidak lagi ditulis sebagai tambahan (karyawan, produk, pelanggan, supplier) · A7 FAQ menyebut halaman pembayaran dan QRIS/transfer.
 
 ## B. Tanda "kelihatan buatan AI"
 | # | Temuan | Bukti | Usulan |
