@@ -18,6 +18,7 @@
 .cx .cx-kick{display:block;font-size:12px;font-weight:800;letter-spacing:.2em;text-transform:uppercase;color:var(--green);margin-bottom:12px}
 .cx .cx-lead{font-size:clamp(16px,2.3vw,19px);color:var(--mute);max-width:620px;margin-top:14px}
 .cx .cx-sec{padding-block:clamp(64px,11vw,128px);position:relative}
+.cx #biaya,.cx #modul{scroll-margin-top:96px} /* tanpa jarak atas: judul jangan tertutup bilah navigasi */
 .cx .cx-head{margin-bottom:clamp(28px,5vw,52px)}
 .cx .cx-note{font-size:13px;color:var(--mute)}
 .cx .cx-tagdemo{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--mute);border:1px solid var(--ln);border-radius:99px;padding:3px 10px;background:#fff}
@@ -25,8 +26,8 @@
 /* Tombol */
 .cx .cx-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:50px;padding:0 24px;border-radius:99px;font-weight:800;font-size:15px;border:1.5px solid transparent;transition:transform .2s var(--ease),background .2s,box-shadow .2s,border-color .2s;white-space:nowrap}
 .cx .cx-btn:active{transform:scale(.97)}
-.cx .cx-btn.pri{background:var(--acc);color:#fff;box-shadow:0 10px 26px -10px rgba(34,160,107,.75)}
-.cx .cx-btn.pri:hover{background:var(--green);transform:translateY(-2px)}
+.cx .cx-btn.pri{background:var(--green);color:#fff;box-shadow:0 10px 26px -10px rgba(21,128,61,.75)}
+.cx .cx-btn.pri:hover{background:#166534;transform:translateY(-2px)}
 .cx .cx-btn.out{border-color:var(--ln);background:#fff;color:var(--ink)}
 .cx .cx-btn.out:hover{border-color:var(--acc);transform:translateY(-2px)}
 .cx .cx-btn.dark{border-color:rgba(255,255,255,.4);color:#fff}
@@ -235,7 +236,8 @@ html[data-cx-scrolled] .cx .cx-nav-links a::after{background:var(--acc)}
 .cx .cx-steps i{font-style:normal;color:var(--acc)}
 .cx .cx-exp-dash{position:relative}
 .cx .cx-exp-dash .cx-dash{box-shadow:0 30px 60px -36px rgba(6,78,59,.55),0 0 0 1px var(--ln);animation:cxSwap .55s var(--ease) both}
-@media (min-width:900px){.cx .cx-exp{grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:52px;align-items:start}.cx .cx-cols{grid-template-columns:1fr 1fr}.cx .cx-swipe{display:none}}
+@media (min-width:900px){.cx .cx-exp{grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:52px;align-items:start}.cx .cx-cols{grid-template-columns:1fr 1fr}.cx .cx-swipe{display:none}
+  .cx .cx-chips{display:grid;grid-template-columns:repeat(6,1fr);overflow:visible}.cx .cx-chip{width:auto}}
 
 /* ---------- 05 Sebelum → sesudah (scroll-linked morph) ---------- */
 .cx .cx-ba{--p:1;position:relative;height:230vh;background:#fff}
@@ -361,7 +363,7 @@ html[data-cx-scrolled] .cx .cx-nav-links a::after{background:var(--acc)}
 .cx .cx-plans{display:grid;gap:16px;margin-top:22px}
 .cx .cx-plan{background:#fff;border:1.5px solid var(--ln);border-radius:24px;padding:24px;display:flex;flex-direction:column;position:relative;min-width:0}
 .cx .cx-plan.best{border-color:var(--acc);box-shadow:0 30px 60px -40px rgba(6,78,59,.7)}
-.cx .cx-plan-flag{position:absolute;top:-12px;left:22px;background:var(--acc);color:#fff;font-size:11.5px;font-weight:800;padding:4px 12px;border-radius:99px}
+.cx .cx-plan-flag{position:absolute;top:-12px;left:22px;background:var(--green);color:#fff;font-size:11.5px;font-weight:800;padding:4px 12px;border-radius:99px}
 .cx .cx-plan-tag{color:var(--mute);font-size:14px;min-height:44px;margin-top:4px}
 .cx .cx-was{font-size:13.5px;color:var(--mute);min-height:22px}.cx .cx-was b{color:var(--green);margin-left:6px}
 .cx .cx-amt{font-size:clamp(28px,6vw,34px);font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums;display:block;animation:cxNum .4s var(--ease) both}
