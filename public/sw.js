@@ -1,10 +1,15 @@
 // PRASARA — penyimpan halaman untuk Kasir offline (Tahap 4 Retail) + penerima notifikasi push (Notification Engine).
 // Yang disimpan di HP: halaman Kasir & pembuka aplikasi (+ file JS/CSS-nya), ikon, dan huruf.
 // Data bisnis TIDAK disimpan di sini (katalog Kasir & antrean ada di IndexedDB lewat lib/offline.js).
-// Permintaan ke server data (Supabase) & /api tidak disentuh.
+// Permintaan ke server data (Supabase) & /api tidak disentuh, KECUALI foto kecil publik bucket media (…_t.jpg, lihat MEDIA).
 const VER = 'v1';
 const STATIC = 'prasara-static-' + VER;
 const PAGES = 'prasara-pages-' + VER;
+// Foto kecil produk/kamar/layanan (…/object/public/media/…_t.jpg). Alamatnya tidak pernah ditimpa (ganti foto = alamat baru),
+// jadi aman disimpan di HP: tiap foto kecil diunduh SEKALI per HP (hemat kuota Supabase, audit 29 Des 2026).
+const MEDIA = 'prasara-media-' + VER;
+const MEDIA_MAX = 2000;
+const isMediaThumb = (u) => u.hostname.endsWith('.supabase.co') && u.pathname.startsWith('/storage/v1/object/public/media/') && u.pathname.endsWith('_t.jpg');
 const OFFLINE_PAGES = ['/kasir', '/buka'];
 
 self.addEventListener('install', (e) => {
@@ -13,7 +18,7 @@ self.addEventListener('install', (e) => {
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
-    for (const k of await caches.keys()) if (k.startsWith('prasara-') && ![STATIC, PAGES].includes(k)) await caches.delete(k);
+    for (const k of await caches.keys()) if (k.startsWith('prasara-') && ![STATIC, PAGES, MEDIA].includes(k)) await caches.delete(k);
     await self.clients.claim();
   })());
 });
@@ -51,6 +56,7 @@ self.addEventListener('fetch', (e) => {
   const u = new URL(r.url);
   if (u.origin !== self.location.origin) {
     if (u.hostname === 'fonts.googleapis.com' || u.hostname === 'fonts.gstatic.com') e.respondWith(cacheFirst(r, true));
+    else if (isMediaThumb(u)) e.respondWith(mediaThumb(u));
     return;
   }
   if (u.pathname.startsWith('/api/')) return;
@@ -68,6 +74,17 @@ async function cacheFirst(r, refresh) {
   }
   const res = await fetch(r);
   if (res.ok || res.type === 'opaque') c.put(r, res.clone()).catch(() => {});
+  return res;
+}
+
+// Foto kecil: dari HP bila sudah ada; bila belum, unduh sekali (mode CORS agar bukan respons "opaque") lalu simpan.
+async function mediaThumb(u) {
+  const c = await caches.open(MEDIA);
+  const key = u.origin + u.pathname;
+  const hit = await c.match(key);
+  if (hit) return hit;
+  const res = await fetch(key, { mode: 'cors', credentials: 'omit' });
+  if (res.ok) c.put(key, res.clone()).then(() => trim(c, MEDIA_MAX)).catch(() => {});
   return res;
 }
 
