@@ -3,14 +3,22 @@
 // Tidak ada foto → tidak menampilkan apa-apa (daftar tetap ringkas); gagal muat → disembunyikan.
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
-import { mediaUrl } from '@/lib/media';
+import { mediaEpoch, mediaUrl } from '@/lib/media';
+import { sharedRequest } from '@/lib/shared-request.mjs';
+
+// Peta foto dipakai bersama 5 menit per bisnis + jenis daftar: membuka ulang Barang/Kasir tidak mengunduh ulang peta
+// (±68 KB untuk ±700 foto produk). `ver` berubah atau foto diunggah/dihapus di HP ini → langsung diambil ulang.
+const thumbCache = new Map();
 
 export function useThumbs(kosId, entity, ver) {
   const [map, setMap] = useState({});
   useEffect(() => {
     if (!kosId) return;
     let live = true;
-    supabase.rpc('media_thumbs', { p_kos: kosId, p_entity: entity }).then(({ data, error }) => { if (live) setMap(error ? {} : data || {}); });
+    const group = kosId + ':' + entity;
+    sharedRequest(thumbCache, { key: group + ':' + ver + ':' + mediaEpoch(), group, ttl: 5 * 60000 },
+      () => supabase.rpc('media_thumbs', { p_kos: kosId, p_entity: entity }))
+      .then((r) => { if (live) setMap(r.ok ? r.data || {} : {}); });
     return () => { live = false; };
   }, [kosId, entity, ver]);
   return map;

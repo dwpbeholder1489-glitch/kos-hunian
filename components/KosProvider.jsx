@@ -119,9 +119,12 @@ export default function KosProvider({ children }) {
   // or submodule. Explicit reload and periodic access checks stay available.
   useEffect(() => {
     if (!userId || !workspace) return;
-    const refresh = () => loadKos({ dedupe:true }).catch(() => {});
+    // Kembali ke aplikasi memuat ulang daftar bisnis paling sering sekali per menit (dulu tiap kali layar menyala):
+    // tiap muat = 1 daftar bisnis + 6 panggilan akses (~30 KB). Internet kembali & tombol muat ulang tetap langsung.
+    let lastAt = 0;
+    const refresh = () => { lastAt = Date.now(); return loadKos({ dedupe:true }).catch(() => {}); };
     refresh();
-    const onVisible = () => { if (!document.hidden) refresh(); };
+    const onVisible = () => { if (!document.hidden && Date.now() - lastAt >= 60000) refresh(); };
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('online', refresh);
     const timer = window.setInterval(onVisible, 120000);

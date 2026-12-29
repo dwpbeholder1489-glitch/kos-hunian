@@ -333,7 +333,7 @@ const PARTS = [
       <>Di <b>Stok minus per lokasi</b>, ketuk baris barang untuk membuka <b>Kartu stok</b> lokasi tersebut. Misalnya, outlet A minus 3 pcs dan outlet B punya 10 pcs. Outlet A tetap diperingatkan meski totalnya 7 pcs. Peringatan juga muncul di <b>Dashboard toko › Perlu perhatian</b> dan <b>Barang &amp; stok</b>.</>,
       <>Ketuk lonceng. Tekan <b>Ingatkan WA</b> untuk kasbon, atau <b>Pesan / belanja barang</b> untuk stok.</>,
       <>Pemilik bisa menyalakan <b>email pengingat setiap pagi</b> pukul 07.00 di halaman itu (paket Dasar ke atas).</>,
-    ], <>Stok menipis memakai <b>peringatan stok minimum</b> yang diisi di setiap barang. Email hanya dikirim bila ada yang perlu ditindaklanjuti.</>, null, null],
+    ], <>Stok menipis memakai <b>peringatan stok minimum</b> yang diisi di setiap barang. Email hanya dikirim bila ada yang perlu ditindaklanjuti. Agar hemat kuota internet server, angka lonceng diperbarui paling lambat setiap 1 menit saat Anda berpindah menu (langsung setelah Anda mencatat transaksi); daftar lengkap di halaman Pengingat selalu terbaru.</>, null, null],
     ['Barang tanpa barcode & label', 'Barang & stok › ☆ dan Cetak label', [
       <>Tekan <b>☆</b> di samping barang yang sering dijual. Barang itu tampil <b>paling depan</b> di Kasir dengan tanda ★ — satu ketukan <b>+</b> = +1.</>,
       <>Untuk label barcode sendiri: buka <b>Barang & stok › Cetak label</b>. Barang yang belum punya kode: tekan <b>Buat kode otomatis</b>.</>,

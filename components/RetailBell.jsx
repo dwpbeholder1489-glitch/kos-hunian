@@ -7,8 +7,13 @@ import { supabase } from '@/lib/supabase';
 import { usePortalInbox } from '@/components/PortalInbox';
 import { useKos } from '@/components/KosProvider';
 import { NotifBellMenu } from '@/components/NotifCenter';
+import { sharedRequest } from '@/lib/shared-request.mjs';
 
 export const alertCount = (a) => (a ? ['habis', 'menipis', 'pesanan', 'kasbon', 'utang', 'offline', 'stok_minus'].reduce((s, k) => s + (a[k]?.length || 0), 0) : 0);
+
+// Angka lonceng dipakai bersama 60 detik: pindah menu tidak lagi mengunduh ulang seluruh daftar pengingat
+// (±56 KB untuk toko ±900 barang). Data berubah (`ver`) → langsung diambil ulang. Halaman Pengingat tetap memuat penuh.
+const alertCache = new Map();
 
 // Hitungan pengingat toko: stok habis/menipis, pesanan terlambat, kasbon & utang jatuh tempo, transaksi offline perlu dicek
 export function useRetailTodo() {
@@ -18,7 +23,9 @@ export function useRetailTodo() {
   const count = n + usePortalInbox().length + useCrmDue();
   useEffect(() => {
     let alive = true;
-    supabase.rpc('retail_alerts', { p_kos: kosId }).then(({ data }) => { if (alive) setN(alertCount(data)); }, () => {});
+    if (!kosId) return;
+    sharedRequest(alertCache, { key: kosId + ':' + ver, group: kosId, ttl: 60000 }, () => supabase.rpc('retail_alerts', { p_kos: kosId }))
+      .then((r) => { if (alive && r.ok) setN(alertCount(r.data)); });
     return () => { alive = false; };
   }, [kosId, ver, path]);
   return count;

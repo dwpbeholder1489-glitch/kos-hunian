@@ -3,6 +3,7 @@
 PRASARA: platform bisnis multi-usaha, berawal dari SaaS manajemen kos (Next.js App Router + Supabase + Vercel). Pemilik: Dewo, mengerjakan dari HP — semua instruksi ke pengguna harus bisa dilakukan dari HP, dalam Bahasa Indonesia.
 
 ## Aturan tetap
+- Hemat kuota egress Supabase (audit 29 Des 2026; paket Free = 5 GB/bulan untuk SEMUA proyek org kos-hunian, termasuk Invitation Studio): data baca berulang yang tidak mendesak (angka lonceng, peta foto daftar) dipakai bersama lewat `lib/shared-request.mjs` (TTL + kunci versi). Jangan `select('*')` seluruh tabel barang/satuan bila hanya butuh beberapa kolom; jangan panggil RPC besar (mis. `kasir_catalog` ±1,2 MB) tanpa alasan; foto selalu lewat thumbnail `_t.jpg` (cache 1 tahun).
 - **Setiap perubahan/fitur baru WAJIB ikut memperbarui panduan**, dalam commit yang sama:
   - `app/panduan/page.jsx` (panduan lengkap bergaya buku, langkah bernomor + layar contoh di `components/demo/Screens.jsx`)
   - `lib/guide.js` (isi tombol "? Panduan" per menu; `step` = nomor langkah di /panduan — perbarui bila penomoran bergeser)
